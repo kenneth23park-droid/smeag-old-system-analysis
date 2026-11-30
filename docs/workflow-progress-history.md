@@ -745,3 +745,32 @@
   · **영향**: 임베드된 실학생 데이터(실명·기숙사 배정)가 URL 아는 누구에게나 공개됨. `/api/*` 는 각자 세션 검사가 남아 있어 쓰기·라이브 조회는 계속 401(DB 자체도 다운). `/api/auth` 함수는 남겨둠.
   · **배포·검증**: `vercel deploy --prod` → `vercel alias set … smeag-bay.vercel.app`. 라이브 `/` 200, `/login` 307→`/`, 헤드리스 Chrome 에서 로그인 오버레이·authBox 미표시, 대시보드 바로 표시 확인.
   · **되돌리기**: `git checkout -- deploy/middleware.js deploy/vercel.json deploy/index.html` 후 재배포 + alias set.
+
+- **2026-11-10** **신전산 사용·운용 총서 (나레이션 인포그래픽, 코드·DB 변경 0건)**:
+  · **산출물**: `docs/operations-manual.html` → 아티팩트 https://claude.ai/artifact/3gVSinmusRzkANdYKWPRmc (비공개). 14장 — 시작하기 · 화면 구성(상단바 9요소 도해) · 9개 카테고리 지도 · 부서/권한(5부서×9카테고리, Lv8/Lv10) · 주간 리듬(목→수, FROM+6 자동) · 학생 관리 · 배치도 읽기 · 빈 방/방 이동(상태머신·⛔⚠❓) · 입퇴실/픽업/기타 · 재무/인보이스 · 안전장치 3겹 + 500행 칩 · **기숙사 데이터 이전(기존 아티팩트 ChKgHfFzQsfKCnQbQWsS2r 내용 통합)** · 현재 운영 상태(로그인 제거·DB 대기·쓰기 불가·PII 주의) · 단축키/FAQ/용어집.
+  · **음성**: Hope · Natural 프리셋(브라우저 TTS, 문장 단위 하이라이트) + ElevenLabs Hope MP3 불러오기(파일명 숫자=장, _ko/_en). 피치(±6반음)·스피드(0.7~1.3×) — MP3는 리샘플(피치)+preservesPitch(스피드)로 **독립 조절**. "ElevenLabs 설정 복사"로 장별 대본 JSON 제공. **(v2) 실제 Hope 음원 내장** — 사용자 제공 API 키로 ElevenLabs REST 직접 호출(키는 파일·저장소에 미저장). voice `OYTbf65OHHFELVut7v2H` = "Hope - natural conversations"(professional, 여/미국식) 확인, eleven_multilingual_v2 · speed 0.95 · stability 0.5/similarity 0.75/style 0.15, 14장×한/영 = MP3 28개(16MB, 약 11,944자 소모, Creator 잔여 약 37k자). 아티팩트 `audio/chNN_{ko|en}.mp3` 로 게시, 재생 시 지연 로드 + 다음 장 프리페치, '브라우저 음성 사용' 체크로 TTS 폴백. 원본 사본 `artifacts/operations-manual-audio/audio/`(미추적, 아티팩트에서 회수).
+  · **한영 전환**: 버튼 + 단축키 `한/영`(HangulMode/Lang1)·`L`·`ㅣ`, 선택 기억(om-lang). `Space` 재생, `←/→` 장 이동, `Esc` 정지.
+  · 검증: 스크립트 구문 OK, 헤드리스 1280/400px 가로 넘침 0 · 콘솔 오류 0 · L 키 전환 동작.
+  · **(v3) 메모·수정요청 입력** — 아티팩트 `db`+`user`(profile·email) 기능. 저장 경로 `notes/<uid>/items/<id>`(필드 kind memo|request · chapter · text · status open|doing|done|hold · author · createdAt · updatedAt). 규칙: `notes` read=view·write=admin, `notes/{self}` write=interact → **본인 글만 수정·삭제, 소유자/편집자만 상태 변경·정리**. 등록자 계정 ID 자동 기록, 화면엔 이름·이메일 표시. 등록 버튼 잠금 + 폼당 고정 문서 ID로 더블서밋 시 1건([[project_dedup_requirement]]). 각 장 제목 옆 ✎ 버튼 → 해당 장 선택. 비로그인·보기전용은 안내문만.
+  · **팀 사용 전제**: 아티팩트는 비공개 — Share 에서 **Contributor 이상**으로 공유해야 등록 가능. 2026-11-24 기준 등록 0건.
+  · ⚠ 사용자가 ElevenLabs API 키를 대화에 붙여넣음 → **키 교체(rotate) 권고**함.
+
+- **2026-11-24** **운영 매뉴얼 (업무 중심, 나레이션 인포그래픽, 코드·DB 변경 0건)**:
+  · **산출물**: `docs/ops-manual.html`(원본 내용 `docs/ops-manual-content.js`) → 아티팩트 https://claude.ai/artifact/RtnjJzA1uwk8fbQn9U9ydc (비공개). 기존 '운용 총서'(시스템 투어)와 별개로 **업무 SOP** 11장 — 시작 전(현재 상태·5원칙) · 운영 리듬(목→수 주간, 마닐라 시간 하루 SOP) · 기숙사 예약(구역→방→침대, 캠퍼스 코드, 방막기) · 방 정리(13:00 퇴실, 청소 60분, 보증금 ₱2,500/300/200, 이동 차단/경고) · 연장·재배정(A~D, 승인 전 불변, 무료체류표) · 수강등록(컬럼·필터·상태 5종) · 교육비(등록비 ₩100,000, 단기 45/65/85/100%, 현지비용, 통화 미정) · 인보이스(2판·회차·중복방지 4겹·커미션) · 변경/환불/홀딩과 안내(환불 공제표, 3가지 동시 처리, 학생·에이전시 안내 체크리스트=권장안) · 출국/졸업/센딩/미성년 · 총정리(체크리스트·권한·미정 목록). 미결정 규칙은 '미정' 배지.
+  · **음성**: ElevenLabs MCP로 Hope - natural conversations(`OYTbf65OHHFELVut7v2H`) · eleven_multilingual_v2, 11장×한/영 = MP3 22개(17MB, 장당 40~59초). 한국어 대본의 'Lv' 는 '레벨' 로 읽도록 치환. 크레딧 약 24.4k 소모(기본 2테이크 생성 → 1번 테이크 채택). 원본 `artifacts/ops-manual/audio/`(미추적). 플로우: ElevenLabs flow WfRnOYCoTTbmZpVdZFEl.
+  · **한영 전환**: 버튼 + `한/영`·`L`·`ㅣ` 단축키(저장 키 opm-lang). 플레이어 엔진은 총서에서 재사용(메모 기능 제외).
+  · 검증: 시스템 Chrome 헤드리스 1280/390px 가로 넘침 0 · 콘솔 오류 0 · L 키 전환 동작 · 11장 렌더.
+- **2026-11-24** **기획: 챗봇 콜로 예약·변경·취소 + 학생앱 전체 구현계획 (코드·DB 변경 0건)**:
+  · **산출물**: `docs/기획_챗봇예약_학생앱_2026-11-24.md`. 핵심 = 챗봇·학생앱·메신저·음성 콜이 **단일 Edge Function `booking`**(→ 기존 `reservation_preflight`·`reserve_*`·`room_move_*`)만 사용, 쓰기는 **propose → 학생 확인(토큰=멱등키) → confirm** 2단계, LLM 에는 confirm tool 미노출.
+  · 신규 설계: `app.booking_requests`(상태머신)·`booking_slots/holds`·`booking_policies`·`student_identities`·`chat_*`·`notify_outbox`. 단계 P0 기반 → P1 학생앱 버튼UI → P2 승인함·알림 → P3 앱내 챗봇 → P4 메신저 → P5 음성(선택), 약 10~13주.
+  · 선결 🔴: 학생 로그인 부재(현 `auth` 는 g4_member 직원·유학원 전용) → OTP + 입학 시 초대 QR 안. 결정 필요 5건(1차 예약대상·로그인·정책·채널·PWA/앱스토어).
+- **2026-11-27** **오프라인 모드(PWA) — 인터넷이 끊겨도 화면·조회·저장 동작 (DB 변경 0건)**:
+  · **신규**: `deploy/sw.js`(서비스워커) · `deploy/offline.js`(등록+좌측하단 상태배지+자동동기화) · `deploy/manifest.webmanifest` · `deploy/icon.svg`. `index.html`·`m/index.html` 에 manifest·스크립트 1줄씩 추가.
+  · **동작**: ① 화면 = 네트워크 우선(8초 시간초과)→캐시 ② GET `/api/*` = 네트워크 우선, 200 응답 캐시 → 오프라인 시 마지막 값(`X-SME-Offline`) ③ POST `/api/edit|moves|blocks` 중 **멱등키(idem) 있는 것만** IndexedDB 대기열 → 202 `{ok:true,queued:true}`, 온라인 복귀·1분 주기·Background Sync 로 순서대로 재전송(서버 idem 재생으로 중복 0). 서버 거절(4xx)은 '실패' 목록으로 → 배지 클릭 시 확인. idem 없는 작업(이동 확정/취소 등)·방막기 해제(비번 재확인)·`/api/auth` 는 대기열 금지(503 안내).
+  · **인보이스 발행 오프라인 차단**(`publishInvoice` 진입부 `navigator.onLine` 검사) — 번호 중복 위험.
+  · 검증: 로컬 스텁서버 Playwright(오프라인 재로드·캐시조회·대기열 저장·복귀 후 1회 전송·배지 소멸, 콘솔 오류 0) + 라이브 smeag-bay(배포 smeag-o2wjukyfz…, alias set) 오프라인 재로드 데스크톱·`/m/` 정상.
+  · ⚠ 현재 라이브 `/api/data` 는 401(세션 없음 — 11-10 게이트 제거 이후 기존 상태) → 실데이터는 아직 캐시되지 않음. 로그인/DB 복구되면 자동으로 오프라인 캐시 대상.
+  · ⚠ 학생 개인정보가 브라우저 캐시(Cache Storage)에 남음 → 공용 PC 사용 시 로그아웃 때 캐시 삭제 기능 필요(후속).
+- **2026-11-30** **ElevenLabs API 키 교체 + 총서 메모 점검 (코드·DB 변경 0건)**:
+  · 키 저장 위치는 `~/.zshrc` 81행 `ELEVENLABS_API_KEY` 1곳뿐(레포·아티팩트에는 키 없음) → 새 키로 교체, 구 키 흔적(백업 포함) 삭제. Hope 음성(`OYTbf65OHHFELVut7v2H`) 조회 200 으로 동작 확인. 기존 터미널은 `source ~/.zshrc` 필요. 구 키는 ElevenLabs 대시보드에서 폐기 권장.
+  · 운용 총서(https://claude.ai/artifact/3gVSinmusRzkANdYKWPRmc) 메모·수정요청 등록 0건.
