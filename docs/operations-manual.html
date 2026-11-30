@@ -1,0 +1,944 @@
+<title>SMEAG 운용 총서</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a narrated "book" — sticky player on top, chapter index on the left (wide screens), one reading column of chapters; the legacy room-grid cell is the recurring motif */
+:root{
+  --bg:#f2f5f4; --surface:#ffffff; --fg:#13211f; --muted:#576866; --line:#d4dedb;
+  --accent:#0f766e; --accent-soft:#d6eeea; --ink2:#1d4f4a;
+  --male:#2563eb; --female:#dc2626; --family:#d9a400;
+  --good:#15803d; --warn:#b45309; --bad:#b91c1c; --warn-soft:#fef3c7;
+  --in:#e0312b; --out:#a77ee8; --move:#16833a;
+  --f-display:"Space Grotesk","IBM Plex Sans KR",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1716; --surface:#142120; --fg:#e2ebe9; --muted:#93a6a2; --line:#28403c;
+  --accent:#3cc4b4; --accent-soft:#153a35; --ink2:#a9e3db;
+  --male:#6b9bff; --female:#ff6b6b; --family:#f2c94c;
+  --good:#4ade80; --warn:#fbbf24; --bad:#f87171; --warn-soft:#3a2f12;
+  --in:#ff5d55; --out:#c6a2ff; --move:#3ccf6d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1716; --surface:#142120; --fg:#e2ebe9; --muted:#93a6a2; --line:#28403c;
+  --accent:#3cc4b4; --accent-soft:#153a35; --ink2:#a9e3db;
+  --male:#6b9bff; --female:#ff6b6b; --family:#f2c94c;
+  --good:#4ade80; --warn:#fbbf24; --bad:#f87171; --warn-soft:#3a2f12;
+  --in:#ff5d55; --out:#c6a2ff; --move:#3ccf6d; color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:150px}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:16px;line-height:1.7;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;line-height:1.25;margin:0}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+a{color:var(--accent)}
+
+/* player */
+.player{position:sticky;top:env(safe-area-inset-top,0px);z-index:6;background:var(--surface);border-bottom:1px solid var(--line);
+  margin:0 calc(-1 * max(16px,env(safe-area-inset-left,0px)));padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
+.prow{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.btn{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:8px;padding:7px 12px;cursor:pointer;line-height:1.2}
+.btn:hover{border-color:var(--accent)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,.seg button:focus-visible,.toc a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.primary{background:var(--accent);color:var(--surface);border-color:var(--accent);font-weight:700}
+.btn.sq{padding:7px 10px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{font:inherit;font-size:13px;border:0;background:transparent;color:var(--muted);padding:7px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--fg);font-weight:700}
+.ctl{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.ctl input[type=range]{width:110px;accent-color:var(--accent)}
+.ctl output{min-width:52px;color:var(--fg)}
+.prog{font-size:12px;color:var(--muted)}
+.voice{font-size:12px;color:var(--muted);flex-basis:100%;line-height:1.5}
+.voice b{color:var(--fg)}
+details.adv{flex-basis:100%;font-size:13px;color:var(--muted)}
+details.adv summary{cursor:pointer;width:max-content;max-width:100%}
+.advbox{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding-top:8px}
+.advbox .hint{flex-basis:100%;font-size:12px}
+select{font:inherit;font-size:13px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;max-width:100%}
+@media (max-width:640px){
+  .prow{gap:6px 10px}
+  .voice,#preset{display:none}
+  .ctl input[type=range]{width:72px}
+  .ctl output{min-width:40px}
+  html{scroll-padding-top:200px}
+}
+.kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--surface);color:var(--fg);white-space:nowrap}
+
+/* frame */
+.frame{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:220px minmax(0,1fr);gap:40px}
+@media (max-width:980px){.frame{grid-template-columns:minmax(0,1fr)}.toc{display:none}}
+.toc{position:sticky;top:150px;align-self:start;padding-block:28px;font-size:13px;max-height:calc(100vh - 160px);overflow:auto}
+.toc .t{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.toc ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.toc a{display:grid;grid-template-columns:26px 1fr;gap:4px;padding:5px 8px;border-radius:6px;text-decoration:none;color:var(--muted)}
+.toc a:hover{color:var(--fg);background:var(--surface)}
+.toc a.on{background:var(--accent-soft);color:var(--fg);font-weight:700}
+.toc a span:first-child{font-family:var(--f-mono)}
+.wrap{min-width:0;padding-block:0 64px}
+
+/* hero */
+.hero{padding-block:40px 28px;display:grid;gap:18px}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.hero h1{font-size:clamp(30px,5.4vw,50px)}
+.hero p{color:var(--muted);max-width:64ch;margin:0}
+.grid{display:grid;grid-template-columns:repeat(28,1fr);gap:2px}
+.grid i{aspect-ratio:1;border:1px solid var(--line);display:block}
+.grid i.m{background:var(--male);border-color:var(--male)} .grid i.f{background:var(--female);border-color:var(--female)} .grid i.y{background:var(--family);border-color:var(--family)}
+.grid i.in{background:var(--in);border-color:var(--in)} .grid i.out{background:var(--out);border-color:var(--out)}
+.quick{display:flex;flex-wrap:wrap;gap:8px}
+.quick a{font-size:13px;text-decoration:none;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:5px 10px;border-radius:99px}
+.quick a:hover{border-color:var(--accent)}
+
+/* chapters */
+.ch{padding-block:30px;border-top:1px solid var(--line);display:grid;gap:16px;transition:background .3s}
+.ch.on{background:linear-gradient(90deg,var(--accent-soft),transparent 75%);margin-inline:-14px;padding-inline:14px;border-radius:8px}
+.chead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.cnum{font-family:var(--f-mono);font-size:13px;color:var(--accent);font-weight:600;border:1px solid var(--accent);border-radius:6px;padding:1px 7px}
+.chead h2{font-size:clamp(21px,3.2vw,28px)}
+.play1{font-size:12px;padding:4px 10px}
+.ch p{margin:0;max-width:66ch}
+.lead{color:var(--muted)}
+.say{font-size:15px;max-width:68ch;color:var(--fg);border-left:3px solid var(--accent);padding:2px 0 2px 14px}
+.say .snt.cur{background:var(--accent-soft);border-radius:3px}
+.cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:760px){.cols2,.cols3{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.box h3{font-size:15px;margin-bottom:6px}
+.box ul{margin:0;padding-left:18px}
+.box p{font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
+.stat .n{font-family:var(--f-mono);font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.stat .l{font-size:13px;color:var(--muted)}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;border-radius:99px;background:var(--accent);color:var(--surface);white-space:nowrap}
+.pill.alt{background:var(--accent-soft);color:var(--fg)}
+.pill.low{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.pill.new{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.tscroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--surface)}
+.tscroll table{min-width:560px}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:500}
+td.c,th.c{text-align:center}
+.yes{color:var(--accent);font-weight:700} .no{color:var(--line)}
+.note{font-size:13px;color:var(--muted)}
+.warnbox{background:var(--warn-soft);border:1px solid var(--warn);border-radius:10px;padding:12px 14px;font-size:14px}
+.warnbox b{color:var(--warn)}
+.steps{display:grid;gap:8px;counter-reset:s;margin:0;padding:0;list-style:none}
+.steps li{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}
+.steps li::before{counter-increment:s;content:counter(s);font-family:var(--f-mono);font-size:13px;width:24px;height:24px;border-radius:50%;
+  display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);font-weight:600}
+code.blk{display:block;white-space:pre;overflow-x:auto;font-family:var(--f-mono);font-size:12.5px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px}
+
+/* mock top bar */
+.mock{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.mbar{display:flex;align-items:center;gap:10px;padding:10px 12px;min-width:820px;font-size:12px;border-bottom:1px solid var(--line)}
+.mbar .lg{font-family:var(--f-display);font-weight:700;display:flex;align-items:center;gap:6px}
+.mbar .lg b{width:20px;height:20px;border-radius:5px;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-size:12px}
+.mbar .cat{padding:3px 6px;border-radius:5px;color:var(--muted)}
+.mbar .cat.on{background:var(--accent-soft);color:var(--fg);font-weight:700}
+.mbar .sp{flex:1}
+.mbar .ui{border:1px solid var(--line);border-radius:5px;padding:2px 7px;white-space:nowrap}
+.mbar .live{color:var(--muted)}
+.call{position:relative}
+.call::after{content:attr(data-n);position:absolute;top:-9px;right:-9px;width:17px;height:17px;border-radius:50%;background:var(--fg);color:var(--bg);
+  font:600 10px/17px var(--f-mono);text-align:center}
+.mbody{display:grid;grid-template-columns:150px 1fr;min-width:820px;font-size:12px}
+.mside{border-right:1px solid var(--line);padding:10px;display:grid;gap:4px;align-content:start;color:var(--muted)}
+.mside .h{font-family:var(--f-mono);font-size:10px;letter-spacing:.08em;color:var(--fg)}
+.mside .on{color:var(--fg);font-weight:700}
+.mmain{padding:10px 12px;display:grid;gap:8px;align-content:start}
+.mmain .row{height:10px;border-radius:3px;background:var(--line)}
+.legendlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 18px;margin:0;padding:0;list-style:none;font-size:14px}
+.legendlist li{display:grid;grid-template-columns:22px 1fr;gap:8px}
+.legendlist li b.n{width:18px;height:18px;border-radius:50%;background:var(--fg);color:var(--bg);font:600 10px/18px var(--f-mono);text-align:center;margin-top:3px}
+
+/* category tiles */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:6px;align-content:start}
+.tile.hot{border-color:var(--accent)}
+.tile .th{display:flex;align-items:center;gap:8px;font-family:var(--f-display);font-weight:700}
+.tile .ic{width:26px;height:26px;border-radius:6px;background:var(--accent-soft);display:grid;place-items:center;font-size:14px}
+.tile ul{margin:0;padding:0;list-style:none;font-size:13px;display:grid;gap:2px}
+.tile li{display:flex;gap:6px;align-items:baseline}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;transform:translateY(-1px)}
+.dot.d{background:var(--accent)} .dot.s{background:transparent;border:1px solid var(--muted)} .dot.n{background:var(--warn)}
+.keyrow{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}
+.keyrow span{display:inline-flex;align-items:center;gap:6px}
+
+/* week strip */
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.day{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 6px;text-align:center;font-size:12px}
+.day b{display:block;font-family:var(--f-display);font-size:16px}
+.day.edge{border-color:var(--accent);background:var(--accent-soft)}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch}
+.flow .st{flex:1 1 150px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;min-width:0}
+.flow .st b{display:block;font-size:14px}
+.flow .st .mono{font-size:11px;color:var(--muted)}
+.flow .ar{align-self:center;color:var(--accent);font-family:var(--f-mono)}
+@media (max-width:640px){.flow .ar{display:none}}
+
+/* filters */
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12.5px;border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:3px 10px}
+.chip.k{border-color:var(--accent);color:var(--accent);font-weight:700}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
+.acts span{font-size:12.5px;border:1px solid var(--accent);color:var(--accent);border-radius:6px;padding:3px 10px;font-weight:700}
+
+/* room chart */
+.rc{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.rct{display:grid;grid-template-columns:150px repeat(31,18px);min-width:720px;font-size:11px;font-family:var(--f-mono)}
+.rct div{height:22px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);display:flex;align-items:center;justify-content:center;position:relative}
+.rct .lab{justify-content:flex-start;padding-left:8px;position:sticky;left:0;background:var(--surface);z-index:1;font-family:var(--f-body);white-space:nowrap;overflow:hidden}
+.rct .hd{color:var(--muted);font-size:10px}
+.rct .hd.first{background:var(--accent-soft);color:var(--fg);font-weight:700}
+.rct .bm{background:color-mix(in srgb,var(--male) 28%,transparent)} .rct .bf{background:color-mix(in srgb,var(--female) 28%,transparent)} .rct .by{background:color-mix(in srgb,var(--family) 35%,transparent)}
+.rct .ci{background:var(--in);color:#fff} .rct .co{background:var(--out);color:#fff}
+.badge{font-size:10px;font-weight:700;border-radius:4px;padding:0 4px;font-family:var(--f-mono)}
+.badge.ing{background:var(--good);color:var(--surface)} .badge.iny{border:1px dashed var(--warn);color:var(--warn)} .badge.inb{background:var(--male);color:var(--surface)} .badge.out{background:var(--out);color:#fff}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:16px;height:16px;border:1px solid var(--line);display:inline-grid;place-items:center;font-family:var(--f-mono);font-size:10px;border-radius:3px}
+
+/* state machine */
+.sm{display:grid;gap:10px}
+.smrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.state{border:2px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--surface);font-size:13px;min-width:0}
+.state b{display:block;font-size:14px}
+.state.s1{border-color:var(--warn)} .state.s2{border-color:var(--male)} .state.s3{border-color:var(--accent)} .state.s4{border-color:var(--good);background:color-mix(in srgb,var(--good) 12%,var(--surface))}
+.state.x{border-style:dashed;color:var(--muted)}
+.sm .ar{color:var(--accent);font-family:var(--f-mono)}
+.checks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:640px){.checks{grid-template-columns:minmax(0,1fr)}}
+.chk{border-radius:10px;padding:12px;border:1px solid var(--line);background:var(--surface);font-size:14px}
+.chk .h{font-weight:700;display:flex;gap:8px;align-items:center}
+.chk.b{border-top:4px solid var(--bad)} .chk.w{border-top:4px solid var(--warn)} .chk.q{border-top:4px solid var(--male)}
+
+/* layers */
+.layers{display:grid;gap:6px}
+.layer{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.layer .ln{font-family:var(--f-mono);font-size:20px;font-weight:600;color:var(--accent)}
+.layer:nth-child(2){margin-inline:14px} .layer:nth-child(3){margin-inline:28px}
+@media (max-width:560px){.layer:nth-child(2),.layer:nth-child(3){margin-inline:0}}
+.trunc{display:inline-block;background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn);font-weight:800;font-size:12px;border-radius:99px;padding:1px 10px}
+
+/* status */
+.st-ok{color:var(--good);font-weight:700} .st-no{color:var(--bad);font-weight:700} .st-mid{color:var(--warn);font-weight:700}
+.badgerow{display:flex;flex-wrap:wrap;gap:10px}
+.lb{font-size:13px;border:1px solid var(--line);border-radius:6px;padding:3px 10px;background:var(--surface)}
+.lb.ok{color:var(--good);border-color:var(--good)} .lb.wait{color:var(--muted)} .lb.err{color:var(--bad);border-color:var(--bad)}
+dl.gl{display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:6px 16px;margin:0;font-size:14px}
+dl.gl dt{font-weight:700;font-family:var(--f-mono);font-size:13px}
+dl.gl dd{margin:0;color:var(--muted)}
+@media (max-width:560px){dl.gl{grid-template-columns:minmax(0,1fr)} dl.gl dd{margin-bottom:6px}}
+details.faq{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+details.faq summary{cursor:pointer;font-weight:700}
+details.faq p{margin-top:6px;font-size:14px}
+.faqs{display:grid;gap:8px}
+.foot{font-size:13px;color:var(--muted);padding-top:24px;border-top:1px solid var(--line)}
+/* memo & change requests */
+.notes{padding-block:30px;border-top:2px solid var(--accent);display:grid;gap:14px}
+.nform{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:10px}
+.nrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.nform textarea{font:inherit;font-size:15px;width:100%;min-height:96px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px}
+.nform textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.who{font-size:13px;color:var(--muted)} .who b{color:var(--fg)}
+.nfilter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.nlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.nitem{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:10px 14px;display:grid;gap:6px;min-width:0}
+.nitem.k-request{border-left-color:var(--warn)}
+.nitem.s-done{opacity:.72}
+.nmeta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
+.ntext{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+.nfoot{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12px;color:var(--muted)}
+.nfoot .sp{flex:1}
+.stp{font-size:11px;font-weight:700;border-radius:99px;padding:1px 8px;border:1px solid currentColor}
+.stp.open{color:var(--warn)} .stp.doing{color:var(--male)} .stp.done{color:var(--good)} .stp.hold{color:var(--muted)}
+.btn.sm{font-size:12px;padding:3px 9px}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.nbtn{font-size:12px;padding:4px 10px}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--muted);font-size:14px}
+@media (prefers-reduced-motion:reduce){.ch{transition:none}}
+</style>
+
+<div class="player" role="region" aria-label="narration">
+  <div class="prow">
+    <button class="btn primary" id="playAll" type="button"></button>
+    <button class="btn" id="stop" type="button"></button>
+    <button class="btn sq" id="prevC" type="button" aria-label="previous chapter">◀</button>
+    <button class="btn sq" id="nextC" type="button" aria-label="next chapter">▶</button>
+    <span class="prog mono" id="prog"></span>
+    <div class="seg" role="group" aria-label="language">
+      <button id="lkKo" type="button" aria-pressed="true">한국어</button><button id="lkEn" type="button" aria-pressed="false">English</button>
+    </div>
+    <label class="ctl" for="pitch"><span data-t="pitch"></span><input type="range" id="pitch" min="-6" max="6" step="1" value="0"><output id="pitchO" class="mono"></output></label>
+    <label class="ctl" for="speed"><span data-t="speed"></span><input type="range" id="speed" min="0.7" max="1.3" step="0.05" value="0.95"><output id="speedO" class="mono"></output></label>
+    <button class="btn" id="preset" type="button" data-t="preset"></button>
+    <div class="voice" id="voiceInfo"></div>
+    <details class="adv">
+      <summary data-t="adv"></summary>
+      <div class="advbox">
+        <label class="ctl" for="voiceSel"><span data-t="sysvoice"></span><select id="voiceSel"></select></label>
+        <label class="ctl" for="useTTS"><input type="checkbox" id="useTTS"><span data-t="usetts"></span></label>
+        <label class="ctl" for="mp3"><span data-t="mp3"></span><input type="file" id="mp3" accept="audio/*" multiple></label>
+        <button class="btn" id="copyCfg" type="button" data-t="copycfg"></button>
+        <span id="cfgMsg" class="mono"></span>
+        <span class="hint" data-t="mp3hint"></span>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div class="frame">
+  <nav class="toc" aria-label="chapters"><div class="t" data-t="toc"></div><ol id="toc"></ol></nav>
+  <div class="wrap">
+    <header class="hero">
+      <div class="eyebrow" data-t="eyebrow"></div>
+      <h1 data-t="h1"></h1>
+      <p data-t="hlead"></p>
+      <div class="grid" id="motif" aria-hidden="true"></div>
+      <div class="quick" id="quick"></div>
+    </header>
+    <main id="chapters"></main>
+    <section class="notes" id="notes" aria-labelledby="nTitle">
+      <div class="chead"><span class="cnum">✎</span><h2 id="nTitle"></h2></div>
+      <p class="lead" id="nLead"></p>
+      <div id="nState" class="note"></div>
+      <form id="nForm" class="nform" hidden>
+        <div class="nrow">
+          <div class="seg" role="group" id="nKindSeg">
+            <button type="button" id="nkMemo" aria-pressed="true"></button><button type="button" id="nkReq" aria-pressed="false"></button>
+          </div>
+          <label class="ctl" for="nChap"><span id="nChapL"></span><select id="nChap"></select></label>
+        </div>
+        <textarea id="nText" maxlength="2000"></textarea>
+        <div class="nrow"><span class="who" id="nWho"></span><span style="flex:1"></span>
+          <button type="button" class="btn" id="nCancel" hidden></button>
+          <button type="submit" class="btn primary" id="nSubmit"></button></div>
+        <span class="note" id="nMsg" role="status"></span>
+      </form>
+      <div class="nfilter">
+        <label class="ctl" for="nfKind"><select id="nfKind"></select></label>
+        <label class="ctl" for="nfStat"><select id="nfStat"></select></label>
+        <label class="ctl" for="nfChap"><select id="nfChap"></select></label>
+        <span id="nCount" class="mono"></span>
+      </div>
+      <ul class="nlist" id="nList"></ul>
+    </section>
+    <p class="foot" data-t="foot"></p>
+  </div>
+</div>
+
+<script>
+const T={
+ ko:{play:"▶ 전체 듣기",pause:"❚❚ 일시정지",resume:"▶ 이어서",stop:"■ 정지",pitch:"피치",speed:"스피드",preset:"Hope · Natural 기본값",
+  adv:"음성 설정 (ElevenLabs Hope · 브라우저 보이스)",sysvoice:"브라우저 보이스",mp3:"다른 MP3로 교체",usetts:"ElevenLabs 대신 브라우저 음성 사용",copycfg:"ElevenLabs 설정 복사",copied:"복사됨",
+  mp3hint:"파일 이름의 숫자가 장 번호입니다 (예: ch01_ko.mp3, ch02_en.mp3). _ko / _en 으로 언어를 구분합니다. 피치·스피드는 MP3에도 적용되며, 스피드를 바꿔도 목소리 높이는 유지됩니다.",
+  toc:"목차",eyebrow:"SMEAG ADMIN · 사용·운용 총서",h1:"SMEAG 신전산 운용 총서",
+  hlead:"새 관리자 웹앱(smeag-bay.vercel.app)을 처음 쓰는 분부터 매일 쓰는 분까지, 화면 구성·메뉴·업무 흐름·안전장치·데이터 이전·현재 운영 상태를 한 권에 정리했습니다. 각 장의 ▶ 듣기를 누르면 나레이션이 읽어 줍니다.",
+  listen:"▶ 듣기",ch:"장",
+  voiceTTS:v=>`나레이터: <b>Hope · Natural 프리셋</b> (현재 브라우저 음성: ${v}). ElevenLabs Hope MP3를 불러오면 그 목소리로 재생됩니다. 단축키 <span class="kbd">한/영</span> 또는 <span class="kbd">L</span> 언어 전환 · <span class="kbd">Space</span> 재생/일시정지 · <span class="kbd">←</span><span class="kbd">→</span> 이전/다음 장`,
+  voiceMP3:n=>`나레이터: <b>ElevenLabs Hope (natural conversations)</b> · 전 ${n}장 음원 내장 · eleven_multilingual_v2. 단축키 <span class="kbd">한/영</span> 또는 <span class="kbd">L</span> 언어 전환 · <span class="kbd">Space</span> 재생/일시정지 · <span class="kbd">←</span><span class="kbd">→</span> 이전/다음 장`,
+  foot:"기준일 2026년 11월 10일. 출처: 신전산 소스(deploy/index.html 메뉴·화면 정의), 진행이력(docs/workflow-progress-history.md), 레거시 메뉴 분석, 기숙사 데이터 이전 가이드. 대시보드 KPI 숫자는 화면에 들어 있는 예시값입니다."},
+ en:{play:"▶ Play all",pause:"❚❚ Pause",resume:"▶ Resume",stop:"■ Stop",pitch:"Pitch",speed:"Speed",preset:"Hope · Natural default",
+  adv:"Voice settings (ElevenLabs Hope · browser voice)",sysvoice:"Browser voice",mp3:"Replace with other MP3s",usetts:"Use the browser voice instead of ElevenLabs",copycfg:"Copy ElevenLabs settings",copied:"Copied",
+  mp3hint:"The number in each file name is the chapter (e.g. ch01_ko.mp3, ch02_en.mp3); _ko / _en marks the language. Pitch and speed apply to MP3s too, and changing speed keeps the voice at the same height.",
+  toc:"Contents",eyebrow:"SMEAG ADMIN · Operations Manual",h1:"SMEAG Admin Operations Manual",
+  hlead:"One book for the new admin web app (smeag-bay.vercel.app), for first-day and everyday users alike: the screen, the menus, daily work, the safety nets, the dorm data migration and the current operating status. Press ▶ Listen on any chapter to hear it read aloud.",
+  listen:"▶ Listen",ch:"Ch.",
+  voiceTTS:v=>`Narrator: <b>Hope · Natural preset</b> (browser voice: ${v}). Load ElevenLabs Hope MP3s to hear that voice instead. Keys <span class="kbd">Han/Eng</span> or <span class="kbd">L</span> switch language · <span class="kbd">Space</span> play/pause · <span class="kbd">←</span><span class="kbd">→</span> previous/next chapter`,
+  voiceMP3:n=>`Narrator: <b>ElevenLabs Hope (natural conversations)</b> · all ${n} chapters built in · eleven_multilingual_v2. Keys <span class="kbd">Han/Eng</span> or <span class="kbd">L</span> switch language · <span class="kbd">Space</span> play/pause · <span class="kbd">←</span><span class="kbd">→</span> previous/next chapter`,
+  foot:"As of November 10, 2026. Sources: the new admin source (deploy/index.html menu and screen definitions), the progress log (docs/workflow-progress-history.md), the legacy menu analysis and the dorm data migration guide. Dashboard KPI figures are sample values built into the screen."}
+};
+
+/* ---------- chapters ---------- */
+const CH=[
+{id:"start",
+ ko:{h:"시작하기",say:"SMEAG 신전산 운용 총서에 오신 것을 환영합니다. 이 웹앱은 예전 관리자 사이트인 smeadmin 닷컴을 대신하는 새 관리자 화면입니다. 메뉴 이름과 순서, 화면 구성은 예전과 똑같이 두고, 속도와 안전장치만 새로 만들었습니다. 그래서 예전 화면에 익숙한 분은 같은 자리에서 같은 메뉴를 찾으시면 됩니다. 주소는 smeag-bay 점 vercel 점 app 이고, 휴대폰에서는 주소 뒤에 슬래시 m 을 붙이면 모바일 화면이 열립니다."},
+ en:{h:"Getting started",say:"Welcome to the SMEAG admin operations manual. This web app replaces the old admin site, smeadmin dot com. The menu names, their order and the screen layout stay exactly as before; only the speed and the safety nets are new. If you know the old screens, you will find the same menus in the same places. The address is smeag-bay dot vercel dot app, and on a phone you add slash m to the address to open the mobile screen."},
+ body:t=>`
+ <div class="cols2">
+  <div class="box"><h3>${t("예전 (레거시)","Before (legacy)")}</h3><p class="mono">smeadmin.com/gnuboard4/adm</p><p class="note">${t("PHP 5.2 + MySQL 5.1 · 그누보드4 기반 · 하루에 한 줄씩 저장(1일 = 1행)","PHP 5.2 + MySQL 5.1 · built on gnuboard4 · one row per night stayed")}</p></div>
+  <div class="box"><h3>${t("지금 (신전산)","Now (new admin)")}</h3><p class="mono">smeag-bay.vercel.app · /m</p><p class="note">${t("Vercel 정적 화면 + Supabase(Postgres) · 입실~퇴실을 한 줄로 저장(구간 모델)","Static pages on Vercel + Supabase (Postgres) · one row per stay, check-in to check-out")}</p></div>
+ </div>
+ <div class="cols3">
+  <div class="box"><h3>${t("① 화면은 그대로","① Same screens")}</h3><p>${t("9개 카테고리·메뉴 번호(1.수강등록관리, 1.1.멀티수강관리…)·순서를 레거시 실측 그대로 옮겼습니다.","The 9 categories, menu numbers (1.Course Registration, 1.1 Multi-course…) and order were copied from the legacy site as measured.")}</p></div>
+  <div class="box"><h3>${t("② 속도는 새로","② Faster underneath")}</h3><p>${t("예약 약 8만 건이 280만 행으로 불어나던 구조를 예약 1건 = 1행으로 바꿨습니다.","About 80,000 bookings used to balloon into 2.8 million rows; now one booking is one row.")}</p></div>
+  <div class="box"><h3>${t("③ 실수는 막고","③ Mistakes blocked")}</h3><p>${t("저장·인보이스 발행을 두 번 눌러도 한 건만 기록되고, 침대 겹침은 DB가 거부합니다.","Pressing Save or Publish twice still records once, and the database refuses overlapping beds.")}</p></div>
+ </div>
+ <div class="stats">
+  <div class="stat"><div class="n">90,526</div><div class="l">${t("학생 기록 (수강등록관리)","Student records (Course Registration)")}</div></div>
+  <div class="stat"><div class="n">1,127</div><div class="l">${t("기숙사 방 (DORM LIST)","Dorm rooms (DORM LIST)")}</div></div>
+  <div class="stat"><div class="n">9</div><div class="l">${t("상단 카테고리","Top categories")}</div></div>
+  <div class="stat"><div class="n">552,177</div><div class="l">${t("방 변경 백업 로그","Room-change backup log entries")}</div></div>
+ </div>
+ <p class="note">${t("숫자는 레거시 화면 실측(2026-07) 기준입니다.","Figures as measured on the legacy screens (July 2026).")}</p>`},
+
+{id:"screen",
+ ko:{h:"화면 한눈에 보기",say:"화면은 세 부분으로 나뉩니다. 맨 위 상단바, 왼쪽 메뉴, 그리고 가운데 작업 영역입니다. 상단바 왼쪽의 아홉 개 카테고리 중 하나를 누르면, 왼쪽 메뉴가 그 카테고리의 하위 메뉴로 바뀝니다. 상단바 오른쪽에는 캠퍼스 선택, 데이터 상태 배지, 새로고침, 부서 선택, 영어와 한글 전환, 전체화면, 테마 버튼이 차례로 있습니다. 메뉴 이름 앞에 더하기 표시가 붙은 항목은 예전 시스템에 없던 새 기능입니다."},
+ en:{h:"The screen at a glance",say:"The screen has three parts: the top bar, the side menu on the left, and the work area in the middle. Click one of the nine categories on the left of the top bar, and the side menu switches to that category's items. On the right of the top bar you will find, in order, the campus selector, the data status badge, reload, the department selector, the English and Korean switch, full screen, and the theme button. Menu items marked with a plus sign are new features the old system never had."},
+ body:t=>`
+ <div class="mock" role="img" aria-label="${t("상단바와 화면 구성 도해","Diagram of the top bar and layout")}">
+  <div class="mbar">
+   <span class="lg call" data-n="1"><b>S</b>SMEAG <span class="note">ADMIN</span></span>
+   <span class="call" data-n="2" style="display:flex;gap:2px"><span class="cat">⚙ Setting</span><span class="cat">Member's</span><span class="cat">Board</span><span class="cat">Agency</span><span class="cat">⌂ Record</span><span class="cat on">👤 Student's</span><span class="cat">🏠 Dormitory</span><span class="cat">Financial</span><span class="cat">Cash</span></span>
+   <span class="sp"></span>
+   <span class="ui call" data-n="3">${t("캠퍼스","Campus")} ALL ▾</span>
+   <span class="ui live call" data-n="4">○ DB ${t("대기","wait")}</span>
+   <span class="ui call" data-n="5">⟳</span>
+   <span class="ui call" data-n="6">${t("원장/대표","Director")} ▾</span>
+   <span class="ui call" data-n="7">EN</span>
+   <span class="ui call" data-n="8">⛶</span>
+   <span class="ui call" data-n="9">◐</span>
+  </div>
+  <div class="mbody">
+   <div class="mside"><span class="h">STUDENT'S</span><span>STUDENT LIST</span><span class="on">1.${t("수강등록관리","Course Registration")}</span><span>1.1.${t("멀티수강관리","Multi-course")}</span><span>2.${t("변경환불홀딩","Change/Refund/Hold")}</span><span>4.DEPOSIT</span><span style="color:var(--accent)">＋ AGENCY PAGE</span></div>
+   <div class="mmain"><div class="row" style="width:40%;height:14px;background:var(--fg);opacity:.75"></div><div class="row" style="width:70%"></div><div class="row"></div><div class="row"></div><div class="row" style="width:85%"></div><div class="row"></div></div>
+  </div>
+ </div>
+ <ol class="legendlist">
+  <li><b class="n">1</b><span>${t("로고 · SMEAG ADMIN","Logo · SMEAG ADMIN")}</span></li>
+  <li><b class="n">2</b><span>${t("9개 카테고리. 누르면 왼쪽 메뉴가 바뀝니다.","9 categories. Clicking one swaps the side menu.")}</span></li>
+  <li><b class="n">3</b><span>${t("캠퍼스 필터: ALL · ENCANTO · CLASSIC · CAPITAL","Campus filter: ALL · ENCANTO · CLASSIC · CAPITAL")}</span></li>
+  <li><b class="n">4</b><span>${t("데이터 상태: ● DB 최신(실시간) · ○ DB 대기(내장 데이터) · DB 오류","Data status: ● DB latest (live) · ○ DB wait (built-in data) · DB error")}</span></li>
+  <li><b class="n">5</b><span>${t("⟳ 지금 보는 화면만 DB에서 다시 불러오기","⟳ Reload just this screen from the database")}</span></li>
+  <li><b class="n">6</b><span>${t("부서 선택. 고른 부서에 허락된 카테고리만 열립니다 (4장).","Department selector. Only that department's categories open (Ch. 4).")}</span></li>
+  <li><b class="n">7</b><span>${t("EN / 한 메뉴 언어 전환. 기본은 영어이고 브라우저에 기억됩니다.","EN / 한 menu language. English by default; the browser remembers your choice.")}</span></li>
+  <li><b class="n">8</b><span>${t("⛶ 전체화면 (주소창까지 숨김)","⛶ Full screen (hides the address bar)")}</span></li>
+  <li><b class="n">9</b><span>${t("◐ 밝은/어두운 테마","◐ Light / dark theme")}</span></li>
+ </ol>`},
+
+{id:"map",
+ ko:{h:"9개 카테고리 지도",say:"아홉 개 카테고리는 일의 종류별로 묶여 있습니다. 매일 가장 많이 쓰는 곳은 학생, 기숙사, 재무 세 곳입니다. 레코드에는 대시보드와 부서별 권한 설정이 있고, 에이전시에는 유학원 목록과 커미션 계약, 커미션 규칙이 있습니다. 세팅, 멤버, 보드는 시스템 관리용입니다. 테두리만 있는 점으로 표시된 메뉴는 공통 표 화면으로 열립니다. 예전 화면의 컬럼 구조 그대로 데이터를 보여주지만, 전용 기능은 아직 없습니다."},
+ en:{h:"Map of the nine categories",say:"The nine categories group the work by kind. The three you will use most every day are Students, Dormitory and Financial. Record holds the dashboard and the department permission settings, and Agency holds the agency list, commission contracts and commission rules. Setting, Members and Board are for system administration. Menus marked with a hollow dot open in a shared table screen: they show the data with the old screen's columns, but have no dedicated features yet."},
+ body:t=>{
+  const D=(x)=>`<li><i class="dot d"></i>${x}</li>`,S=(x)=>`<li><i class="dot s"></i>${x}</li>`,N=(x)=>`<li><i class="dot n"></i>${x}</li>`;
+  return `<div class="keyrow"><span><i class="dot d"></i>${t("전용 화면","Dedicated screen")}</span><span><i class="dot s"></i>${t("공통 표 화면","Shared table screen")}</span><span><i class="dot n"></i>${t("＋ 신전산 신규","＋ New in this system")}</span></div>
+  <div class="tiles">
+   <div class="tile hot"><div class="th"><span class="ic">👤</span>Student's</div><ul>${D("STUDENT LIST")}${D(t("1.수강등록관리","1.Course Registration"))}${S(t("1.1 멀티수강 · MC Report 1·2 · Graduate","1.1 Multi-course · MC Report 1·2 · Graduate"))}${D(t("2.변경환불홀딩 / CHG-REF-HOLD","2.Change-Refund-Hold"))}${D("4.DEPOSIT")}${S("FARM & GYM · POPULATION · STDNT STATUS")}${N("AGENCY PAGE "+t("(유학원 포털)","(agency portal)"))}</ul></div>
+   <div class="tile hot"><div class="th"><span class="ic">🏠</span>Dormitory</div><ul>${D("DORM SEARCH")}${D(t("1.기숙사현황 (배치도)","1.Dorm Status (room chart)"))}${D(t("2.기숙사이동관리 / ROOM M-LIST","2.Room move list"))}${N("2.ROOM MOVES "+t("(이동관리 보드)","(move board)"))}${D(t("3.일별 입실&퇴실","3.Daily In & Out"))}${D("ELEC&WATER · BACK-UP LOG · Admission Date")}${N(t("주간 픽업 리스트","Weekly pickup list"))}</ul></div>
+   <div class="tile hot"><div class="th"><span class="ic">📑</span>Financial</div><ul>${D(t("한국·외국 학생 등록현황","Korean / foreign registrations"))}${D(t("학생등록 · 연장학생 통합관리","Registration · extension overview"))}${D(t("변경환불홀딩관리","Change/refund/hold"))}${D("COURSE LIST · TUITION FEE")}</ul></div>
+   <div class="tile"><div class="th"><span class="ic">⌂</span>Record</div><ul>${N(t("대시보드","Dashboard"))}${N(t("권한설정 (부서별)","Permissions (by department)"))}</ul></div>
+   <div class="tile"><div class="th"><span class="ic">🌐</span>Agency</div><ul>${D("AGENCY LIST")}${D(t("COMMISSION (계약)","COMMISSION (contracts)"))}${D("BRANCH · GROUP · EACH NATIONALITY")}${N("COMMISSION RULES")}</ul></div>
+   <div class="tile"><div class="th"><span class="ic">💳</span>Cash Cards</div><ul>${D("Manage Cash")}${S("Group Students · Pre-paid Info")}</ul></div>
+   <div class="tile"><div class="th"><span class="ic">🧑‍💼</span>Member's</div><ul>${D(t("회원관리","Members"))}${S(t("포인트·메일·접속자·투표·게시판","Points · mail · visitors · polls · boards"))}</ul></div>
+   <div class="tile"><div class="th"><span class="ic">📋</span>Board</div><ul>${S("GAC BOARD · Campus Holding Info · SME_BOARD")}</ul></div>
+   <div class="tile"><div class="th"><span class="ic">⚙</span>Setting</div><ul>${S(t("세션 삭제 · phpMyAdmin (레거시 시스템 기능, 신전산은 Supabase가 대체)","Session delete · phpMyAdmin (legacy system tools; Supabase replaces them)"))}</ul></div>
+  </div>
+  <p class="note">${t("대시보드의 재학생·재실·입퇴실 KPI는 현재 화면에 들어 있는 예시 숫자입니다. 실제 집계로 읽지 마세요.","The dashboard's student, occupancy and in/out KPIs are sample numbers built into the screen. Don't read them as real totals.")}</p>`}},
+
+{id:"perms",
+ ko:{h:"부서와 권한",say:"누가 어떤 메뉴를 볼 수 있는지는 부서로 정합니다. 상단바의 부서 선택에서 원장, 학생관리부, 기숙사부, 재무부, 유학원관리부 중 하나를 고르면, 그 부서에 허락된 카테고리만 열립니다. 원장은 모든 메뉴를 볼 수 있고, 레코드는 모든 부서에 항상 열려 있습니다. 권한표는 레코드의 권한설정 화면에서 바꿉니다. 다만 지금은 이 표가 서버가 아니라 각자의 브라우저에 저장된다는 점을 기억하세요. 방 이동처럼 중요한 작업은 레벨을 따로 확인합니다. 레벨 8 이상은 등록, 확정, 완료를 할 수 있고, 예외 승인과 반려는 레벨 10 이상만 할 수 있습니다."},
+ en:{h:"Departments and permissions",say:"Departments decide who sees which menus. In the department selector on the top bar, choose Director, Student Affairs, Dormitory, Finance or Agency, and only the categories allowed for that department open. The Director sees everything, and Record is always open to every department. You change the table in the Permissions screen under Record. For now, remember that this table is saved in each person's browser, not on the server. Important actions such as room moves also check a level. Level 8 and above can register, confirm and complete; only level 10 and above can approve or reject exceptions."},
+ body:t=>{
+  const cats=["Setting","Member's","Board","Agency","Record","Student's","Dormitory","Financial","Cash"];
+  const ids=["setting","member","board","agency","record","student","dorm","financial","cash"];
+  const rows=[[t("원장/대표","Director"),ids],[t("학생관리부","Student Affairs"),["record","student","member","board","agency"]],[t("기숙사부","Dormitory"),["record","dorm","student","board"]],[t("재무부","Finance"),["record","financial","cash","student"]],[t("유학원관리부","Agency"),["record","agency","student","board"]]];
+  return `<div class="tscroll"><table><thead><tr><th>${t("부서","Department")}</th>${cats.map(c=>`<th class="c">${c}</th>`).join("")}</tr></thead><tbody>
+  ${rows.map(r=>`<tr><th>${r[0]}</th>${ids.map(i=>`<td class="c">${r[1].includes(i)?'<span class="yes">●</span>':'<span class="no">–</span>'}</td>`).join("")}</tr>`).join("")}
+  </tbody></table></div>
+  <p class="note">${t("기본 권한표입니다. 권한이 없는 메뉴를 열면 '접근 권한 없음'과 현재 부서가 표시됩니다.","Default table. Opening a menu you aren't allowed shows 'Access denied' with your current department.")}</p>
+  <div class="cols2">
+   <div class="box"><h3>${t("방 이동 레벨","Room-move levels")}</h3><ul><li><b>Lv8+</b> ${t("조회 · 등록 · 확정 · 취소 · 완료","view · register · confirm · cancel · complete")}</li><li><b>Lv10+</b> ${t("예외가 붙은 이동의 승인 · 반려","approve · reject moves flagged as exceptions")}</li></ul><p class="note" style="margin-top:6px">${t("Lv10 승인은 예외 건에만 필요합니다. 매 건 원장 승인이 아닙니다.","Lv10 approval is only for exception cases, not every move.")}</p></div>
+   <div class="warnbox"><b>${t("알아둘 점","Keep in mind")}</b> · ${t("권한표는 지금 브라우저(localStorage)에 저장됩니다. 다른 PC에서는 기본값으로 보이며, 서버 권한을 대신하지 않습니다. 실무자 다수가 Lv7이라 Lv8 확보가 오픈 전 선결 과제입니다.","The permission table is currently saved in the browser (localStorage). Another PC shows the defaults, and it does not replace server permissions. Many staff are Lv7, so granting Lv8 is a prerequisite before go-live.")}</div>
+  </div>`}},
+
+{id:"week",
+ ko:{h:"일주일 업무 리듬",say:"이 시스템은 목요일부터 다음 주 수요일까지를 한 주로 봅니다. 수강등록관리, 일별 입실과 퇴실, 주간 픽업 리스트는 모두 기간 기본값이 이번 주 목요일부터 다음 주 수요일입니다. 시작일을 바꾸면 종료일이 자동으로 엿새 뒤로 맞춰지니, 시작일만 고르시면 됩니다. 한 주의 흐름은 이렇습니다. 신규 학생을 등록하고, 빈 방을 찾아 배정하고, 도착 픽업을 정리하고, 인보이스를 발행하고, 입실과 퇴실을 확인합니다."},
+ en:{h:"The weekly rhythm",say:"The system treats Thursday through the following Wednesday as one week. Course Registration, Daily In and Out, and the Weekly Pickup List all default to this Thursday through next Wednesday. Change the start date and the end date moves to six days later on its own, so you only pick the start. The week flows like this: register new students, find and assign free rooms, sort out arrival pickups, publish invoices, and check the move-ins and move-outs."},
+ body:t=>{
+  const d=t(["목","금","토","일","월","화","수"],["Thu","Fri","Sat","Sun","Mon","Tue","Wed"]);
+  return `<div class="week">${d.map((x,i)=>`<div class="day${i===0||i===6?" edge":""}"><b>${x}</b>${i===0?t("FROM","FROM"):i===6?t("TO (자동)","TO (auto)"):"&nbsp;"}</div>`).join("")}</div>
+  <p class="note">${t("FROM 을 바꾸면 TO = FROM + 6일. 화면에 '기간 자동설정' 안내가 잠깐 뜹니다.","Change FROM and TO becomes FROM + 6 days; a short 'period set' notice appears.")}</p>
+  <div class="flow">
+   <div class="st"><b>${t("① 등록","① Register")}</b>${t("신규 등록 신청","New registration")}<div class="mono">Student's › 1.${t("수강등록관리","Course Registration")}</div></div><span class="ar">→</span>
+   <div class="st"><b>${t("② 방 찾기·배정","② Find & assign room")}</b>${t("빈 방 검색 → 배치도","Free-room search → chart")}<div class="mono">Dormitory › DORM SEARCH</div></div><span class="ar">→</span>
+   <div class="st"><b>${t("③ 픽업","③ Pickups")}</b>${t("도착일별 정리 · 엑셀","By arrival date · Excel")}<div class="mono">Dormitory › ${t("주간 픽업 리스트","Weekly pickup")}</div></div><span class="ar">→</span>
+   <div class="st"><b>${t("④ 인보이스","④ Invoice")}</b>${t("발행 · PDF","Publish · PDF")}<div class="mono">Financial › ${t("등록현황","Registrations")}</div></div><span class="ar">→</span>
+   <div class="st"><b>${t("⑤ 입·퇴실","⑤ In & out")}</b>${t("신규 · 연장 · 홀딩 확인","New · extension · hold")}<div class="mono">Dormitory › 3.${t("일별 입실&퇴실","Daily In & Out")}</div></div>
+  </div>`}},
+
+{id:"students",
+ ko:{h:"학생 관리",say:"학생 업무의 중심은 수강등록관리입니다. 위쪽 필터로 유학원, 국적, 상태, 출국일, 성별, 나이, 캠퍼스, 방번호, 코스를 골라 범위를 좁힙니다. 코스는 여러 개를 한 번에 체크할 수 있고, 이름이나 방번호를 입력하면 잠시 뒤 자동으로 검색됩니다. 이름을 누르면 상세정보가 열리고, 오른쪽 액션 버튼으로 수정, 변경, 연장, 상담, 약식을 바로 처리합니다. 화면 아래의 미처리 경고 패널을 펼치면 객실이 없는 학생, 인보이스가 없는 학생처럼 손이 필요한 학생이 모여 있습니다. 변경, 환불, 홀딩은 별도 접수 화면에서 확정 대기와 기한을 관리합니다."},
+ en:{h:"Students",say:"Course Registration is the heart of student work. Use the filters at the top to narrow down by agency, nationality, status, departure date, sex, age, campus, room number and course. You can tick several courses at once, and typing a name or room number searches automatically after a moment. Click a name to open the details, and use the action buttons on the right to edit, change, extend, counsel or open the short form. Expand the pending-work panel at the bottom to see students who need attention, such as those without a room or without an invoice. Changes, refunds and holds are handled in their own intake screen, which tracks pending items and due dates."},
+ body:t=>`
+ <div class="box"><h3>${t("필터 (위에서 아래로 좁히기)","Filters (narrow top-down)")}</h3><div class="chips">
+  ${[t("유학원","Agency"),t("국적","Nationality"),t("상태","Status"),t("출국일 FROM~TO","Departure FROM–TO"),t("성별","Sex"),t("나이 범위","Age range"),t("캠퍼스","Campus"),t("방번호","Room no."),t("코스 (다중 선택)","Courses (multi)"),t("검색 기준 + 검색어","Search by + keyword"),t("내 담당만","Mine only"),t("방 없음만","No room only")].map((x,i)=>`<span class="chip${i===8||i===11?" k":""}">${x}</span>`).join("")}
+ </div><p class="note" style="margin-top:8px">${t("드롭다운은 바꾸는 즉시, 입력칸은 타이핑을 멈추고 0.25초 뒤 반영됩니다. 엑셀 버튼은 지금 걸린 필터 결과를 내려받습니다.","Dropdowns apply at once; text boxes apply 0.25 s after you stop typing. The Excel button exports the current filtered result.")}</p></div>
+ <div class="cols2">
+  <div class="box"><h3>${t("행에서 하는 일","What you do on a row")}</h3><p>${t("이름 클릭 → 학생 상세정보","Click the name → student details")}</p><div class="acts" style="margin-top:8px"><span>${t("수정","Edit")}</span><span>${t("변경 (방 교체)","Change (room)")}</span><span>${t("연장","Extend")}</span><span>${t("상담","Counsel")}</span><span>${t("약식","Short form")}</span></div><p class="note" style="margin-top:8px">${t("행 전체를 눌러도 팝업은 뜨지 않습니다. 이름은 선택·복사할 수 있습니다. 상담이력·진단서·동의서·성적표 문서 칸은 준비 중입니다.","Clicking the row itself opens nothing, so names stay selectable for copying. The consult-log, medical, consent and report-card columns are placeholders for now.")}</p></div>
+  <div class="box"><h3>${t("미처리 경고 패널 (화면 하단, 접이식)","Pending-work panel (bottom, collapsible)")}</h3><ul><li>${t("객실 미배정","No room assigned")}</li><li>${t("인보이스 미발행","No invoice published")}</li><li>${t("인보이스는 있는데 객실 없음","Invoice but no room")}</li><li>${t("등록 후 N일 경과","N days since registration")}</li><li>${t("항공 정보 미등록","No flight info")}</li></ul><p class="note" style="margin-top:6px">${t("판정은 서버가 실제 배정·발행 기록으로 합니다(이름 문자열 비교 아님).","The server decides from actual room and invoice records, not by matching names.")}</p></div>
+ </div>
+ <div class="box"><h3>${t("변경 · 환불 · 홀딩","Change · Refund · Hold")}</h3><p>${t("Student's › 2.변경환불홀딩 은 접수 체크목록입니다. 접수 → 확정 대기 → 확정 순으로 보고, 기한이 다가오는 건을 먼저 처리합니다. 재무 쪽 정산은 Financial › 변경환불홀딩관리에서 봅니다.","Student's › 2.Change-Refund-Hold is an intake checklist: intake → pending → confirmed, handling items closest to their due date first. The money side lives in Financial › Change/refund/hold.")}</p></div>`},
+
+{id:"roomchart",
+ ko:{h:"기숙사 배치도 읽기",say:"기숙사현황은 방과 침대를 세로로, 날짜를 가로로 놓은 큰 달력입니다. 선택한 달을 중심으로 앞뒤 여섯 달, 모두 열세 달을 한 번에 볼 수 있고, 처음 열면 선택한 달의 1일이 왼쪽 고정 칸 바로 옆에 옵니다. 남자 방은 파랑, 여자 방은 빨강, 공용이나 가족 방은 노랑입니다. 센터, 성별, 그룹, 인실로 거르고, 왼쪽 고정 칸의 경계를 끌어 폭을 조절합니다. 앞으로 들어올 학생은 IN, 나갈 학생은 OUT 배지로 보입니다. 확정된 IN은 초록, 미확정은 노란 점선, 이미 재실 중이면 파랑입니다. 엑셀 버튼으로 한 달 또는 두 달치를 내려받습니다."},
+ en:{h:"Reading the room chart",say:"Dorm Status is a big calendar with rooms and beds running down and dates running across. It shows thirteen months at once, six before and six after the month you pick, and when it opens, the first day of that month sits right next to the frozen columns on the left. Male rooms are blue, female rooms red, shared or family rooms yellow. Filter by center, gender, group and room size, and drag the edge of the frozen columns to resize them. Students coming in show an IN badge and those leaving show OUT. A confirmed IN is green, an unconfirmed one is a yellow dashed outline, and blue means the student is already in the room. The Excel buttons export one or two months."},
+ body:t=>{
+  const days=Array.from({length:31},(_,i)=>i+1);
+  const row=(lab,cls,from,to,mark)=>`<div class="lab">${lab}</div>`+days.map(d=>{let c="";if(d>=from&&d<=to)c=cls;if(d===from&&mark==="in")c="ci";if(d===to&&mark==="out")c="co";return `<div class="${c}">${(d>=from&&d<=to)?(c==="ci"||c==="co"?"X":"·"):""}</div>`;}).join("");
+  return `<div class="rc" role="img" aria-label="${t("배치도 예시","Room chart example")}"><div class="rct">
+   <div class="lab hd">${t("구분 · 방 · 인실 · 이름","Area · room · size · name")}</div>${days.map(d=>`<div class="hd${d===1?" first":""}">${d}</div>`).join("")}
+   ${row("A · 302 · 3"+t("인실","p")+" · K. Aria","bm",1,20,"out")}
+   ${row("A · 302 · 3"+t("인실","p")+" · <span class='badge ing'>→IN</span>","bm",22,31,"in")}
+   ${row("B · 215 · 2"+t("인실","p")+" · N. Mei","bf",3,31,"in")}
+   ${row("B · 216 · 2"+t("인실","p")+" · <span class='badge iny'>→IN</span>","bf",12,25,"")}
+   ${row("F · 101 · "+t("가족","fam")+" · S. Linh","by",1,14,"out")}
+   ${row("A · 305 · 4"+t("인실","p")+" · <span class='badge out'>↗OUT</span>","bm",1,9,"")}
+  </div></div>
+  <div class="legend">
+   <span><i class="sw" style="background:color-mix(in srgb,var(--male) 28%,transparent)"></i>${t("남자 방","Male")}</span>
+   <span><i class="sw" style="background:color-mix(in srgb,var(--female) 28%,transparent)"></i>${t("여자 방","Female")}</span>
+   <span><i class="sw" style="background:color-mix(in srgb,var(--family) 35%,transparent)"></i>${t("공용 · 가족","Shared · family")}</span>
+   <span><i class="sw" style="background:var(--in);color:#fff;border-color:var(--in)">X</i>${t("체크인","Check-in")}</span>
+   <span><i class="sw" style="background:var(--out);color:#fff;border-color:var(--out)">X</i>${t("체크아웃","Check-out")}</span>
+   <span><span class="badge ing">→IN</span>${t("확정","confirmed")}</span><span><span class="badge iny">→IN</span>${t("미확정","unconfirmed")}</span><span><span class="badge inb">→IN</span>${t("재실","in room")}</span><span><span class="badge out">↗OUT</span>${t("이동 예정","moving out")}</span>
+  </div>
+  <div class="cols2">
+   <div class="box"><h3>${t("조작","Controls")}</h3><ul><li>${t("연/월 선택 → 그 달 중심 ±6개월","Pick year/month → ±6 months around it")}</li><li>${t("센터 · 성별 · 그룹 · 인실 필터, 인실 정렬","Center · gender · group · size filters, sort by size")}</li><li>${t("이름 열 폭 · 고정열 경계 드래그","Name width · drag the frozen-column edge")}</li><li>${t("[↔ 이동 등록] 버튼으로 바로 방 이동 등록","[↔ New move] registers a room move from here")}</li><li>${t("1개월 / 2개월 엑셀","1-month / 2-month Excel")}</li></ul></div>
+   <div class="box"><h3>${t("이름과 데이터","Names and data")}</h3><p>${t("이 예시의 이름은 가상입니다. 실제 화면에는 실명이 보이니 화면 캡처를 외부에 공유하지 마세요. 배치도 기준 데이터와 최신 여부는 상단 배지로 확인합니다.","Names here are made up. The real screen shows real names, so don't share screenshots outside. Check the top-bar badge for how fresh the chart's data is.")}</p></div>
+  </div>`}},
+
+{id:"moves",
+ ko:{h:"빈 방 찾기와 방 이동",say:"빈 방은 DORM SEARCH 에서 찾습니다. 기간 기본값은 오늘부터 4주이고, 방번호, 기간, 인실로 검색합니다. 학생을 다른 방으로 옮길 때는 방 이동 관리 보드를 씁니다. 가장 중요한 원칙은 하나입니다. 이동을 등록해도 지금 방은 바뀌지 않고, 완료를 눌러야만 실제 방이 바뀝니다. 등록할 때 시스템이 충돌을 바로 검사합니다. 빨간 차단은 진행할 수 없고, 노란 경고는 사유를 적고 승인을 받으면 되며, 파란 물음표는 빠진 정보를 그 자리에서 채우라는 뜻입니다. 상태는 검토, 예정, 확정, 완료 순서로 흐르고, 완료 전에는 언제든 취소할 수 있습니다."},
+ en:{h:"Finding rooms and moving students",say:"Find free rooms in DORM SEARCH. The period defaults to four weeks from today, and you search by room number, period and room size. To move a student to another room, use the Room Moves board. One rule matters most: registering a move does not change the current room; the room changes only when you press Complete. When you register, the system checks for conflicts right away. A red block cannot go ahead, a yellow warning needs a reason and an approval, and a blue question mark asks you to fill in missing information on the spot. A move flows through Review, Planned, Confirmed and Completed, and you can cancel any time before it is completed."},
+ body:t=>`
+ <div class="sm">
+  <div class="smrow">
+   <div class="state s1"><b>${t("검토 필요","Review")}</b>${t("경고·정보 부족","warnings / missing info")}</div><span class="ar">→</span>
+   <div class="state s2"><b>${t("이동 예정","Planned")}</b>${t("등록됨, 방은 그대로","registered, room unchanged")}</div><span class="ar">→</span>
+   <div class="state s3"><b>${t("이동 확정","Confirmed")}</b>${t("날짜·침대 확정","date & bed fixed")}</div><span class="ar">→</span>
+   <div class="state s4"><b>${t("이동 완료","Completed")}</b>${t("여기서만 실제 방 변경","only here the room changes")}</div>
+  </div>
+  <div class="smrow"><div class="state x"><b>${t("⚠ 승인 대기","⚠ Awaiting approval")}</b>${t("예외 건 → Lv10 승인/반려","exceptions → Lv10 approve/reject")}</div><div class="state x"><b>${t("이동 취소","Cancelled")}</b>${t("완료 전 언제든 · 현재 방 불변","any time before Complete · room unchanged")}</div></div>
+ </div>
+ <div class="checks">
+  <div class="chk b"><div class="h">⛔ ${t("차단","Block")}</div>${t("진행 불가. 예: 침대에 이미 사람이 있음, 기간 겹침, 성별 불일치.","Cannot proceed. E.g. bed occupied, overlapping dates, gender mismatch.")}</div>
+  <div class="chk w"><div class="h">⚠ ${t("경고","Warning")}</div>${t("예외 사유를 적고 등록 → Lv10 승인 후 진행. 예: 같은 학생의 중복 이동.","Write a reason and register → proceeds after Lv10 approval. E.g. a duplicate move for the same student.")}</div>
+  <div class="chk q"><div class="h">❓ ${t("정보 확인","Info needed")}</div>${t("퇴실일·도착일시 등 빠진 체류정보를 모달 안에서 바로 채워 보냅니다.","Fill missing stay details (check-out date, arrival time…) right in the dialog.")}</div>
+ </div>
+ <div class="cols2">
+  <div class="box"><h3>${t("이동 등록 순서","Registering a move")}</h3><ol class="steps"><li><div>${t("학생 검색","Search the student")}</div></li><li><div>${t("구역 → 방 → 침대 선택","Pick area → room → bed")}</div></li><li><div>${t("실시간 충돌검사 결과 확인 (⛔/⚠/❓)","Read the live conflict check (⛔/⚠/❓)")}</div></li><li><div>${t("필요하면 예외 사유 입력","Add an exception reason if needed")}</div></li><li><div>${t("등록 → 보드에서 확정 → 완료","Register → Confirm on the board → Complete")}</div></li></ol></div>
+  <div class="box"><h3>${t("보드 사용법","Using the board")}</h3><ul><li>${t("기간 기본: 오늘 ~ 60일 뒤","Default period: today to 60 days ahead")}</li><li>${t("상태 칩: 검토 · 예정 · 확정 · 완료 · ⚠승인대기","Status chips: Review · Planned · Confirmed · Completed · ⚠Approval")}</li><li>${t("행별 버튼: 확정 · 완료 · 취소 · 승인 · 반려","Row buttons: Confirm · Complete · Cancel · Approve · Reject")}</li><li>${t("학생 상세의 ROOM MOVES 표에 취소 건까지 이력으로 남음","The student's ROOM MOVES table keeps the history, cancellations included")}</li><li>${t("완료는 한 번에 처리되거나 전부 되돌려집니다(중간 상태 없음)","Complete either finishes entirely or rolls back entirely")}</li></ul></div>
+ </div>`},
+
+{id:"dorm-other",
+ ko:{h:"입퇴실 · 픽업 · 기타 기숙사 메뉴",say:"일별 입실과 퇴실 화면은 날짜별로 신규 입실, 연장 입실, 홀딩 사용 입실 수를 보여줍니다. 주간 픽업 리스트는 도착 날짜별로 묶여 있고, 새로 생긴 건은 따로 표시되며 엑셀로 내려받을 수 있습니다. 전기와 수도 화면은 계량기 검침을 날짜별로 보고 월별 기숙사 요금을 정산합니다. 백업 로그는 방 변경 기록을 기간, 학생 이름, 학생 아이디, 방번호, 작업자 등 열 가지 조건으로 찾고, 페이지를 넘기며 끝까지 볼 수 있습니다. 입학 가능일 화면은 캠퍼스와 인실별로 언제 입학할 수 있는지 보여줍니다."},
+ en:{h:"In/out, pickups and other dorm screens",say:"Daily In and Out shows, for each date, how many new move-ins, extension move-ins and hold move-ins there are. The Weekly Pickup List is grouped by arrival date, marks newly added entries, and exports to Excel. Elec and Water shows daily meter readings and settles the monthly dorm bill. The Backup Log finds room-change records by ten conditions, such as period, student name, student ID, room number and staff member, and you can page through every result. Admission Date shows when a student can start, by campus and room size."},
+ body:t=>`
+ <div class="tiles">
+  <div class="tile"><div class="th">3.${t("일별 입실&퇴실","Daily In & Out")}</div><p class="note">${t("열: 처리일자 · 신규 입실 · 연장 입실 · 홀딩사용 입실. 기본 기간 목→수, 해당 주가 비면 최근 14일.","Columns: date · new · extension · hold use. Thu→Wed by default; if empty, the last 14 days.")}</p></div>
+  <div class="tile"><div class="th">${t("주간 픽업 리스트","Weekly pickup list")}</div><p class="note">${t("도착일별 묶음 + 건수, 신규 건 표시, 엑셀(SMEAG_주간픽업.xls).","Grouped by arrival date with counts, new entries marked, Excel export.")}</p></div>
+  <div class="tile"><div class="th">ELEC & WATER</div><p class="note">${t("일자별 계량기 검침 조회 · 월별 기숙사 요금 정산. 검색: 기간 · 조건 · 이름.","Daily meter readings · monthly dorm bill. Search: period · condition · name.")}</p></div>
+  <div class="tile"><div class="th">BACK-UP LOG</div><p class="note">${t("검색 10종: 기간·학생명·학생ID·방번호·작업자·유형·캠퍼스·쪽·크기 등. 서버 페이징, 레거시 로그 + 신전산 감사로그 통합 조회.","10 search fields: period, name, student ID, room, staff, type, campus and more. Server paging; legacy log and new audit log in one view.")}</p><p class="note mono">E203:4bed:ENCANTO2=4weeks</p></div>
+  <div class="tile"><div class="th">Admission Date</div><p class="note">${t("캠퍼스 × 인실(1~4인실)별 '즉시' 또는 '대기' 표시 + 공지 영역.","'Now' or 'waitlist' by campus × room size (1–4) plus a notice area.")}</p></div>
+  <div class="tile"><div class="th">DORM LIST · VISIT · DAYOFF</div><p class="note">${t("방 목록 1,127실, 유학원 방문, 휴무 캘린더는 공통 표 화면입니다.","Room list (1,127), agency visits and the day-off calendar open in the shared table screen.")}</p></div>
+ </div>
+ <div class="box"><h3>${t("BACK-UP LOG 표기 읽는 법","Reading BACK-UP LOG entries")}</h3><p><span class="mono">E203 : 4bed : ENCANTO2 = 4weeks</span> → ${t("방 E203 · 4인실 · 캠퍼스 ENCANTO2 · 4주","room E203 · 4-bed · campus ENCANTO2 · 4 weeks")}</p></div>`},
+
+{id:"finance",
+ ko:{h:"재무와 인보이스",say:"재무 카테고리의 등록현황 화면들은 학생별 등록금과 인보이스 발행, PDF를 한 곳에서 다룹니다. 한국 학생, 외국 학생, 통합, 연장, 변경환불홀딩으로 대상이 나뉩니다. 등록금 요금표는 일본 시장 전용으로, 코스와 주차별 엔화 요금을 유학원가와 학생가로 보여줍니다. 커미션은 에이전시 카테고리에서 유학원별 계약과 변경 이력을 보고, 커미션 규칙에서 국적별, 코스별 비율을 정합니다. 인보이스 발행 버튼은 한 번만 누르세요. 두 번 눌러도 한 건만 만들어지도록 막혀 있습니다."},
+ en:{h:"Finance and invoices",say:"The registration screens under Financial handle each student's tuition, invoice publishing and PDFs in one place. They split the students into Korean, foreign, all, extensions, and change, refund or hold. The Tuition Fee table is for the Japanese market only and shows course and week prices in yen, for agencies and for students. For commissions, look up each agency's contracts and change history under Agency, and set the rates by nationality and course in Commission Rules. Press the invoice Publish button once. Even if it is pressed twice, only one invoice is created."},
+ body:t=>`
+ <div class="flow">
+  <div class="st"><b>${t("① 대상 선택","① Choose the group")}</b>${t("한국 · 외국 · 통합 · 연장 · 변경환불홀딩","Korean · foreign · all · extension · change/refund/hold")}</div><span class="ar">→</span>
+  <div class="st"><b>${t("② 금액 확인","② Check amounts")}</b>${t("등록금 · 커미션 · NET","tuition · commission · NET")}</div><span class="ar">→</span>
+  <div class="st"><b>${t("③ 발행 (1회)","③ Publish (once)")}</b>${t("멱등키로 중복 차단","idempotency key blocks duplicates")}</div><span class="ar">→</span>
+  <div class="st"><b>${t("④ 문서","④ Documents")}</b>${t("AGENCY / STUDENT 판 + PDF","AGENCY / STUDENT copies + PDF")}</div>
+ </div>
+ <div class="cols2">
+  <div class="box"><h3>${t("두 가지 인보이스","Two invoice copies")}</h3><div class="tscroll"><table style="min-width:0"><thead><tr><th></th><th>AGENCY</th><th>STUDENT</th></tr></thead><tbody>
+   <tr><th>TOTAL</th><td class="mono">15,300</td><td class="mono">15,300</td></tr><tr><th>COMMISSION</th><td class="mono">4,830</td><td class="no">–</td></tr><tr><th>NET</th><td class="mono">10,470</td><td class="no">–</td></tr></tbody></table></div>
+   <p class="note" style="margin-top:6px">${t("레거시 실측 예시. 학생용은 총액만, 유학원용은 커미션과 NET까지 보입니다.","Example measured on the legacy site. The student copy shows only the total; the agency copy adds commission and NET.")}</p></div>
+  <div class="box"><h3>${t("관련 화면","Related screens")}</h3><ul><li><b>TUITION FEE</b> · ${t("일본 시장 · 코스 × 주차 · YEN · 유학원가/학생가","Japan market · course × week · YEN · agency/student")}</li><li><b>COURSE LIST</b> · ${t("코스 코드와 이름","course codes and names")}</li><li><b>Agency › COMMISSION</b> · ${t("유효 계약 + 인상/변경 이력","current deals + change history")}</li><li><b>Agency › COMMISSION RULES</b> · ${t("국적별 % · 코스 키워드별 %","% by nationality · % by course keyword")}</li><li><b>Cash Cards › Manage Cash</b> · ${t("입금 · 출금 · 잔액","cash in · cash out · balance")}</li></ul></div>
+ </div>
+ <div class="warnbox"><b>${t("레거시와 다른 점","Different from legacy")}</b> · ${t("예전에는 발행 체크박스를 켠 채 SUBMIT 할 때마다 인보이스가 하나씩 더 생겼습니다(중복 방지 없음). 신전산은 같은 요청을 한 건으로만 기록합니다. 커미션 규칙은 현재 브라우저에 저장되므로, 정본 규칙은 팀에서 한 곳에 정해 두세요.","On the legacy site every SUBMIT with the publish box ticked added another invoice, with no duplicate protection. The new system records the same request once. Commission rules are currently stored in the browser, so agree on one master copy as a team.")}</div>`},
+
+{id:"safety",
+ ko:{h:"실수를 막는 안전장치",say:"새 시스템에는 실수를 막는 장치가 세 겹으로 들어 있습니다. 첫째, 저장이나 발행 버튼을 누르면 처리가 끝날 때까지 버튼이 잠기고, 다시 누르면 이미 실행 중이라는 안내가 뜹니다. 둘째, 요청마다 멱등키라는 고유 번호가 붙어서, 같은 요청이 두 번 와도 한 건만 기록됩니다. 셋째, 데이터베이스가 같은 학생, 같은 방, 같은 기간의 중복 기록과 침대 겹침을 아예 받지 않습니다. 그리고 표 위에 노란 오백 행 칩이 보이면, 서버가 최신 오백 행만 보낸 것이니 전체 집계나 정산 근거로 쓰지 마세요. 마지막으로, 예전 시스템의 원본 데이터는 절대 수정하지 않고 읽기만 합니다."},
+ en:{h:"Safety nets",say:"The new system has three layers that stop mistakes. First, when you press Save or Publish, the button locks until the work finishes, and pressing it again tells you it is already running. Second, every request carries a unique number called an idempotency key, so the same request arriving twice is recorded once. Third, the database itself refuses duplicate records for the same student, room and period, and refuses overlapping beds. Also, if you see a yellow five-hundred-row chip above a table, the server sent only the latest five hundred rows, so don't use it for full totals or settlements. Finally, the old system's original data is never changed; it is only read."},
+ body:t=>`
+ <div class="layers">
+  <div class="layer"><span class="ln">1</span><div><b>${t("버튼 잠금","Button lock")}</b> · ${t("처리 중에는 '처리 중…' 스피너, 재클릭 시 '이미 실행 중입니다' 안내","'Working…' spinner while running; a second click shows 'already running'")}</div></div>
+  <div class="layer"><span class="ln">2</span><div><b>${t("멱등키","Idempotency key")}</b> · ${t("같은 요청 번호는 서버가 한 번만 처리","the server processes a request number only once")}</div></div>
+  <div class="layer"><span class="ln">3</span><div><b>${t("DB 제약","Database constraints")}</b> · ${t("중복 예약 유니크 제약 + 침대 기간 겹침 배타 제약(직접 입력도 거부)","unique constraint on duplicate bookings + exclusion constraint on overlapping beds (even direct inserts are refused)")}</div></div>
+ </div>
+ <div class="cols2">
+  <div class="box"><h3>${t("500행 칩","The 500-row chip")}</h3><p><span class="trunc">${t("최신 500행","Latest 500 rows")}</span></p><p class="note" style="margin-top:6px">${t("이 칩이 붙은 표는 일부만 보여줍니다. 합계·정산은 전체 조회가 되는 화면이나 엑셀 원본으로 확인하세요.","A table with this chip is partial. Check totals and settlements on a screen with full results or the source export.")}</p></div>
+  <div class="box"><h3>${t("원본 불가침","Original data untouched")}</h3><p>${t("레거시 MySQL 원본은 읽기만 합니다. 신전산의 새 기록(배정·이동·감사로그)은 별도 app 영역에 쌓이고, 원본을 자르거나 고치지 않고 '덧씌워' 보여줍니다.","The legacy MySQL data is read-only. New records (assignments, moves, audit logs) go into a separate app area and are layered over the original, never cutting or editing it.")}</p></div>
+ </div>
+ <div class="box"><h3>${t("기록이 남는 것","What gets logged")}</h3><p>${t("메뉴 조회, 학생 수정·변경·연장 버튼, 방 이동 등록·확정·완료·취소·승인은 작업자와 시각이 함께 기록되고 BACK-UP LOG에서 다시 찾을 수 있습니다.","Menu views, student edit/change/extend actions and every room-move step are logged with the staff member and time, and can be found again in BACK-UP LOG.")}</p></div>`},
+
+{id:"migration",
+ ko:{h:"기숙사 데이터 이전",say:"이 장은 기숙사 데이터 이전 가이드의 요약입니다. 원본 관리자의 캐피탈 센터 11월 화면에는 침대 칠백이십일 개가 있고, 한 화면은 사십 일치를 보여줍니다. 신전산 배치도는 예전 덤프를 써서 침대 천십육 개, 기간 기록 만 이천팔백팔십칠 건이 있지만 최근 배정이 빠져 있습니다. 옮기는 방법은 세 가지입니다. 가장 좋은 것은 레거시 MySQL에서 이천이십오년 일월 이후 방, 침대, 배정 테이블을 한 번에 덤프하는 방법이고, DB 접근이 없으면 화면을 월별로 돌며 칸을 기간으로 이어 붙입니다. 엑셀 내려받기는 추천하지 않습니다. 적용할 때는 백업, 변경 전후 미리보기, 승인 후 교체, 배포, 검증 순서를 지킵니다."},
+ en:{h:"Dorm data migration",say:"This chapter summarizes the dorm data migration guide. The legacy admin's Capital Center screen for November holds seven hundred twenty-one beds, and each screen shows forty days. The new room chart runs on an older dump with one thousand sixteen beds and twelve thousand eight hundred eighty-seven stay records, but recent assignments are missing. There are three ways to move the data. The best is a single dump of the room, bed and assignment tables from the legacy MySQL database, from January twenty twenty-five on. Without database access, walk the screens month by month and stitch the daily cells into stays. Excel downloads are not recommended. When applying it, keep the order: back up, preview before and after, swap after approval, deploy, and verify."},
+ body:t=>`
+ <div class="stats">
+  <div class="stat"><div class="n">721</div><div class="l">${t("원본 침대 (CAPITAL · 11월 화면)","Source beds (CAPITAL · Nov view)")}</div></div>
+  <div class="stat"><div class="n">${t("40일","40 days")}</div><div class="l">${t("원본 한 화면의 기간","Span of one source screen")}</div></div>
+  <div class="stat"><div class="n">1,016</div><div class="l">${t("신전산 침대 (30개 동)","New-system beds (30 buildings)")}</div></div>
+  <div class="stat"><div class="n">12,887</div><div class="l">${t("신전산 기간 기록 (2025-01 ~ 2027-12)","New-system stay records (2025-01 → 2027-12)")}</div></div>
+ </div>
+ <div class="tscroll"><table><thead><tr><th></th><th>1 · ${t("MySQL 덤프","MySQL dump")} <span class="pill">${t("추천","Recommended")}</span></th><th>2 · ${t("화면 순회","Screen walk")} <span class="pill alt">${t("DB 접근 없을 때","No DB access")}</span></th><th>3 · ${t("엑셀","Excel")} <span class="pill low">${t("비추천","Not recommended")}</span></th></tr></thead><tbody>
+  <tr><th>${t("정확도","Accuracy")}</th><td>${t("가장 높음 (원본 그대로)","Highest (as stored)")}</td><td>${t("화면에 보이는 만큼","What the screen shows")}</td><td>${t("엑셀 컬럼 만큼","What the columns hold")}</td></tr>
+  <tr><th>${t("소요","Effort")}</th><td>${t("한 번","Once")}</td><td>${t("약 3 × 36 ≈ 108회 페이지","~3 × 36 ≈ 108 page views")}</td><td>${t("파일 수십 개","Dozens of files")}</td></tr>
+  <tr><th>${t("필요","Needs")}</th><td>${t("DB 접근 권한","Database access")}</td><td>${t("관리자 로그인만","Admin login only")}</td><td>${t("로그인 · 다운로드 승인","Login · download approvals")}</td></tr>
+  <tr><th>${t("학생 ID","Student IDs")}</th><td>${t("포함","Included")}</td><td>${t("없음","No")}</td><td>${t("파일에 따라 다름","Depends on file")}</td></tr>
+ </tbody></table></div>
+ <div class="cols2">
+  <div class="box"><h3>${t("칸을 기간으로 (방법 2)","Cells into stays (method 2)")}</h3>
+   <div class="legend" style="margin-bottom:8px"><span><i class="sw" style="background:var(--in);border-color:var(--in);color:#fff">X</i>${t("체크인","Check-in")}</span><span><i class="sw" style="background:var(--out);border-color:var(--out);color:#fff">X</i>${t("체크아웃","Check-out")}</span><span><i class="sw" style="background:var(--move);border-color:var(--move);color:#fff">X</i>${t("방 이동","Room change")}</span><span><i class="sw">X</i>${t("숙박","Stay")}</span></div>
+   <code class="blk">302 · bed 1 │ · · · <b style="color:var(--in)">X</b> X X X X X
+   ↓ ${t("같은 이름이 이어진 날 = 한 구간","consecutive days, same name = one stay")}
+{ "s":"2026-11-22", "e":"…", "nm":"…" }</code></div>
+  <div class="box"><h3>${t("안전하게 적용","Apply safely")}</h3><ol class="steps"><li><div><b>${t("백업","Back up")}</b> · ${t("소스와 기존 덤프(REAL) 보관","keep the source and the existing dump (REAL)")}</div></li><li><div><b>${t("미리보기","Preview")}</b> · ${t("바뀌는 방·침대·배정 전/후 목록","before/after list of rooms, beds, stays")}</div></li><li><div><b>${t("승인 후 교체","Swap after approval")}</b></div></li><li><div><b>${t("배포","Deploy")}</b> · smeag-bay.vercel.app</div></li><li><div><b>${t("검증","Verify")}</b> · ${t("침대 수 · 기간 수 · 샘플 방(302호) 대조","bed count · stay count · sample room 302")}</div></li></ol></div>
+ </div>
+ <p class="note">${t("원본 관리자 데이터는 어떤 방법에서도 수정하지 않습니다(읽기 전용).","None of the methods change the legacy admin data; it is read-only.")}</p>`},
+
+{id:"status",
+ ko:{h:"지금 운영 상태 (2026-11-10)",say:"2026년 11월 10일 기준 상태입니다. 데이터베이스인 Supabase 프로젝트에 접속할 수 없어서, 로그인 화면을 없애고 누구나 바로 대시보드로 들어오도록 바꿨습니다. 그래서 상단바 배지가 DB 대기로 보이고, 화면에는 앱에 들어 있는 내장 데이터가 표시됩니다. 조회와 화면 탐색은 되지만, 저장, 발행, 방 이동 같은 쓰기와 실시간 조회는 지금 동작하지 않습니다. 또 주소를 아는 사람은 학생 데이터를 볼 수 있으니 주소를 외부에 공유하지 마세요. 데이터베이스가 복구되면 로그인을 다시 켜고, 배지가 DB 최신으로 바뀌는지 확인합니다."},
+ en:{h:"Current status (Nov 10, 2026)",say:"Here is the status as of November tenth, twenty twenty-six. The Supabase database project can't be reached, so the login screen was removed and anyone now goes straight to the dashboard. That is why the top-bar badge shows DB wait and the screens show the data built into the app. You can browse and look things up, but writes such as saving, publishing and room moves, and live lookups, don't work right now. Also, anyone with the address can see student data, so don't share the address outside. When the database is back, turn the login back on and check that the badge changes to DB latest."},
+ body:t=>`
+ <div class="badgerow"><span class="lb ok">● DB ${t("최신","latest")}</span><span class="lb wait">○ DB ${t("대기 ← 지금","wait ← now")}</span><span class="lb err">DB ${t("오류","error")}</span></div>
+ <div class="tscroll"><table><thead><tr><th>${t("기능","Feature")}</th><th>${t("상태","Status")}</th><th>${t("설명","Notes")}</th></tr></thead><tbody>
+  <tr><td>${t("화면 열기 · 메뉴 이동 · 필터 · 엑셀","Open screens · menus · filters · Excel")}</td><td class="st-ok">${t("동작","Works")}</td><td>${t("앱에 내장된 데이터 기준","Based on the built-in data")}</td></tr>
+  <tr><td>${t("로그인","Login")}</td><td class="st-mid">${t("제거됨","Removed")}</td><td>${t("/login 은 / 로 이동","/login redirects to /")}</td></tr>
+  <tr><td>${t("저장 · 인보이스 발행 · 방 이동","Save · invoice publish · room moves")}</td><td class="st-no">${t("불가","Unavailable")}</td><td>${t("/api/* 가 세션 없음(401)으로 응답, DB도 다운","/api/* answers 401 (no session); the DB is down too")}</td></tr>
+  <tr><td>${t("⟳ 실시간 새로고침","⟳ Live reload")}</td><td class="st-no">${t("불가","Unavailable")}</td><td>${t("조용히 내장 데이터로 표시","Quietly falls back to built-in data")}</td></tr>
+ </tbody></table></div>
+ <div class="warnbox"><b>${t("개인정보 주의","Privacy warning")}</b> · ${t("로그인이 없어 실학생 이름·기숙사 배정이 주소만으로 보입니다. 주소를 메신저·메일로 외부에 보내지 마세요.","With no login, real student names and room assignments are visible to anyone with the address. Don't send the address outside the team.")}</div>
+ <div class="box"><h3>${t("복구 순서 (DB가 돌아오면)","Recovery order (when the DB is back)")}</h3><ol class="steps"><li><div>${t("Supabase 프로젝트 재개 또는 새 연결정보 설정","Resume the Supabase project or set new connection details")}</div></li><li><div>${t("로그인 게이트 복원(middleware · vercel.json · index.html) 후 재배포","Restore the login gate (middleware · vercel.json · index.html) and redeploy")}</div></li><li><div>${t("smeag-bay.vercel.app 별칭 재지정","Re-point the smeag-bay.vercel.app alias")}</div></li><li><div>${t("배지가 ● DB 최신인지, 저장 1건이 되는지 확인","Check the badge reads ● DB latest and that one save works")}</div></li></ol></div>`},
+
+{id:"help",
+ ko:{h:"단축키 · 문제 해결 · 용어",say:"마지막 장입니다. 이 총서에서는 한영 키나 L 키로 언어를 바꾸고, 스페이스로 재생과 일시정지, 왼쪽과 오른쪽 화살표로 장을 넘깁니다. 앱에서는 검색칸에서 엔터를 누르면 바로 검색되고, 상단바의 EN 버튼으로 메뉴 언어를 바꿉니다. 메뉴가 안 보이면 부서 선택을 먼저 확인하고, 숫자가 이상하면 상단 배지와 노란 오백 행 칩을 확인하세요. 아래 용어집에 자주 나오는 말을 모아 두었습니다."},
+ en:{h:"Shortcuts, troubleshooting, glossary",say:"This is the last chapter. In this manual, the Korean English key or the L key switches language, the space bar plays and pauses, and the left and right arrows move between chapters. In the app, pressing Enter in a search box searches right away, and the EN button on the top bar switches the menu language. If a menu is missing, check the department selector first. If numbers look wrong, check the top-bar badge and the yellow five-hundred-row chip. The glossary below collects the words you will meet most."},
+ body:t=>`
+ <div class="cols2">
+  <div class="box"><h3>${t("이 총서","This manual")}</h3><div class="tscroll"><table style="min-width:0"><tbody>
+   <tr><td><span class="kbd">${t("한/영","Han/Eng")}</span> <span class="kbd">L</span> <span class="kbd">ㅣ</span></td><td>${t("한국어 ↔ English","Korean ↔ English")}</td></tr>
+   <tr><td><span class="kbd">Space</span></td><td>${t("재생 / 일시정지 / 이어서","Play / pause / resume")}</td></tr>
+   <tr><td><span class="kbd">←</span> <span class="kbd">→</span></td><td>${t("이전 / 다음 장 (재생 중이면 그 장부터 읽기)","Previous / next chapter (reads from there if playing)")}</td></tr>
+   <tr><td><span class="kbd">Esc</span></td><td>${t("정지","Stop")}</td></tr></tbody></table></div></div>
+  <div class="box"><h3>${t("앱","The app")}</h3><div class="tscroll"><table style="min-width:0"><tbody>
+   <tr><td><span class="kbd">Enter</span></td><td>${t("검색칸에서 바로 검색","Search from any search box")}</td></tr>
+   <tr><td>EN / 한</td><td>${t("메뉴 언어 전환 (기본 영어, 저장됨)","Menu language (English default, remembered)")}</td></tr>
+   <tr><td>⛶ · ◐</td><td>${t("전체화면 · 테마","Full screen · theme")}</td></tr>
+   <tr><td>⟳</td><td>${t("현재 화면 DB 새로고침","Reload this screen from the DB")}</td></tr></tbody></table></div></div>
+ </div>
+ <div class="faqs">
+  <details class="faq"><summary>${t("메뉴(카테고리)가 안 보이거나 '접근 권한 없음'이 떠요","A category is missing or says 'Access denied'")}</summary><p>${t("상단바 부서 선택을 확인하세요. 원장/대표는 전체가 열립니다. 권한표는 브라우저마다 따로 저장됩니다.","Check the department selector. Director opens everything. The permission table is stored separately in each browser.")}</p></details>
+  <details class="faq"><summary>${t("숫자가 실제와 달라 보여요","Numbers don't match reality")}</summary><p>${t("① 배지가 ○ DB 대기면 내장 데이터입니다. ② 표 위 노란 '500행' 칩이 있으면 일부만 보입니다. ③ 대시보드 KPI는 예시값입니다.","① ○ DB wait means built-in data. ② A yellow '500 rows' chip means partial results. ③ Dashboard KPIs are sample values.")}</p></details>
+  <details class="faq"><summary>${t("화면이 갑자기 영어로 바뀌었어요","The screen suddenly switched to English")}</summary><p>${t("상단 EN/한 버튼을 누르세요. 학생·유학원 이름 같은 데이터는 번역하지 않고 원문 그대로 둡니다.","Press the EN/한 button. Data such as student and agency names is never translated.")}</p></details>
+  <details class="faq"><summary>${t("방 이동을 등록했는데 배치도에서 방이 그대로예요","I registered a move but the chart shows the old room")}</summary><p>${t("정상입니다. 등록·확정 단계에서는 →IN / ↗OUT 배지만 생기고, [완료]를 눌러야 실제 방이 바뀝니다.","That's expected. Registering and confirming only add →IN / ↗OUT badges; the room changes when you press Complete.")}</p></details>
+  <details class="faq"><summary>${t("저장 버튼을 눌렀더니 '이미 실행 중입니다'가 떠요","Pressing Save says 'already running'")}</summary><p>${t("첫 요청이 처리 중이라 두 번째 요청을 막은 것입니다. 기다리면 한 건만 저장됩니다.","The first request is still running, so the second was blocked. Wait and exactly one record is saved.")}</p></details>
+ </div>
+ <dl class="gl">
+  <dt>${t("신전산","New admin")}</dt><dd>${t("smeag-bay.vercel.app 의 새 관리자 웹앱","The new admin web app at smeag-bay.vercel.app")}</dd>
+  <dt>${t("레거시 / 구전산","Legacy")}</dt><dd>${t("smeadmin.com 의 예전 PHP 관리자","The old PHP admin at smeadmin.com")}</dd>
+  <dt>${t("구간 모델","Stay model")}</dt><dd>${t("입실일~퇴실일을 한 줄로 저장하는 방식 (예전은 하루 = 한 줄)","One row per stay from check-in to check-out (legacy: one row per night)")}</dd>
+  <dt>${t("멱등키","Idempotency key")}</dt><dd>${t("요청마다 붙는 고유 번호. 같은 번호는 한 번만 처리","A unique number per request; the same number is processed once")}</dd>
+  <dt>${t("홀딩","Hold")}</dt><dd>${t("수강을 잠시 멈추고 나중에 이어서 쓰는 것","Pausing a course to resume later")}</dd>
+  <dt>NET</dt><dd>${t("총액에서 커미션을 뺀 금액","Total minus commission")}</dd>
+  <dt>${t("인실","Room size")}</dt><dd>${t("방 정원 (1~4인실, 가족실)","Room capacity (1–4 beds, family)")}</dd>
+  <dt>REAL ${t("덤프","dump")}</dt><dd>${t("앱에 내장된 레거시 데이터 스냅샷","The legacy data snapshot built into the app")}</dd>
+  <dt>${t("공통 표 화면","Shared table screen")}</dt><dd>${t("전용 기능 없이 레거시 컬럼 구조로 데이터를 보여주는 화면","A screen showing data in the legacy columns, without dedicated features")}</dd>
+ </dl>`}
+];
+
+/* ---------- state ---------- */
+let lang="ko"; try{const l=localStorage.getItem("om-lang"); if(l==="en"||l==="ko") lang=l;}catch(e){}
+const $=id=>document.getElementById(id);
+const tr=(ko,en)=>lang==="ko"?ko:en;
+const synth=window.speechSynthesis||null;
+let voices=[], idx=-1, playing=false, paused=false, chain=false, token=0;
+let audio=null, actx=null; const mp3={ko:[],en:[]}; const wavCache={};
+let chosen={ko:"",en:""};
+
+(function motif(){const g=$("motif");const p="..mmmmmm..ffff.yyy....mmmmm..IxxxxxxO.....fffff..yyyy...mmmm..ffffff....";let h="";
+ for(let i=0;i<56;i++){const c=p[i]||".";h+=c==="."?"<i></i>":c==="m"?'<i class="m"></i>':c==="f"?'<i class="f"></i>':c==="y"?'<i class="y"></i>':c==="I"?'<i class="in"></i>':c==="O"?'<i class="out"></i>':'<i class="m"></i>';}g.innerHTML=h;})();
+
+function splitSay(s){return s.match(/[^.!?。]+[.!?。]?/g).map(x=>x.trim()).filter(Boolean);}
+
+function render(){
+  const t=T[lang]; document.documentElement.lang=lang;
+  document.querySelectorAll("[data-t]").forEach(el=>{const v=t[el.dataset.t]; if(typeof v==="string") el.textContent=v;});
+  $("lkKo").setAttribute("aria-pressed",lang==="ko"); $("lkEn").setAttribute("aria-pressed",lang==="en");
+  $("chapters").innerHTML=CH.map((c,i)=>`<section class="ch${i===idx?" on":""}" id="${c.id}" aria-labelledby="h-${c.id}">
+    <div class="chead"><span class="cnum">${String(i+1).padStart(2,"0")}</span><h2 id="h-${c.id}">${c[lang].h}</h2><button class="btn play1" type="button" data-i="${i}">${t.listen}</button><button class="btn nbtn" type="button" data-note="${c.id}">✎ ${lang==="ko"?"메모·수정요청":"Memo · request"}</button></div>
+    <p class="say">${splitSay(c[lang].say).map((s,k)=>`<span class="snt" data-k="${k}">${s}</span>`).join(" ")}</p>
+    ${c.body(tr)}</section>`).join("");
+  $("toc").innerHTML=CH.map((c,i)=>`<li><a href="#${c.id}" class="${i===idx?"on":""}" data-i="${i}"><span>${String(i+1).padStart(2,"0")}</span><span>${c[lang].h}</span></a></li>`).join("");
+  $("quick").innerHTML=CH.map((c,i)=>`<a href="#${c.id}">${String(i+1).padStart(2,"0")} ${c[lang].h}</a>`).join("");
+  document.querySelectorAll(".play1").forEach(b=>b.onclick=()=>{stopAll();chain=false;speak(+b.dataset.i);});
+  document.querySelectorAll(".nbtn").forEach(b=>b.onclick=()=>NOTES.compose(b.dataset.note));
+  updateButtons(); fillVoices(); outputs(); if(typeof NOTES!=="undefined") NOTES.labels();
+}
+function updateButtons(){const t=T[lang]; $("playAll").textContent=playing?(paused?t.resume:t.pause):t.play; $("stop").textContent=t.stop;
+  $("prog").textContent=(idx>=0?String(idx+1).padStart(2,"0"):"--")+" / "+String(CH.length).padStart(2,"0");}
+function outputs(){const p=+$("pitch").value; $("pitchO").textContent=(p>0?"+":"")+p+(lang==="ko"?" 반음":" st"); $("speedO").textContent=(+$("speed").value).toFixed(2)+"×";}
+
+/* ---------- voices ---------- */
+function langVoices(){return voices.filter(v=>v.lang&&v.lang.toLowerCase().replace("_","-").startsWith(lang));}
+function pickHope(list){
+  const pref=lang==="ko"?[/natural/i,/online/i,/sunhi|yuna|heami|seoyeon|injoon/i,/google/i]:[/hope/i,/natural/i,/online/i,/aria|jenny|ava|samantha|google us/i];
+  for(const r of pref){const v=list.find(x=>r.test(x.name)); if(v) return v;} return list[0]||null;}
+function fillVoices(){
+  if(!synth){info();return;} voices=synth.getVoices(); const list=langVoices(); const sel=$("voiceSel");
+  if(!chosen[lang]||!list.some(v=>v.name===chosen[lang])){const h=pickHope(list); chosen[lang]=h?h.name:"";}
+  sel.innerHTML=list.map(v=>`<option${v.name===chosen[lang]?" selected":""}>${v.name}</option>`).join("")||"<option>—</option>";
+  info();
+}
+function mp3Count(){return mp3[lang].filter(Boolean).length;}
+function info(){const t=T[lang]; $("voiceInfo").innerHTML=$("useTTS").checked?t.voiceTTS(chosen[lang]||(lang==="ko"?"기본":"default")):t.voiceMP3(CH.length);}
+$("useTTS").onchange=()=>{stopAll(); info();};
+if(synth){synth.onvoiceschanged=fillVoices;}
+
+/* ---------- playback ---------- */
+function mark(i,scroll){idx=i; document.querySelectorAll(".ch").forEach((el,k)=>el.classList.toggle("on",k===i));
+  document.querySelectorAll(".toc a").forEach((a,k)=>a.classList.toggle("on",k===i));
+  const el=document.querySelectorAll(".ch")[i]; if(el&&scroll!==false){el.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});}
+  updateButtons();}
+function hiSent(i,k){document.querySelectorAll(".snt.cur").forEach(s=>s.classList.remove("cur"));
+  if(k==null) return; const s=document.querySelector(`#${CH[i].id} .snt[data-k="${k}"]`); if(s) s.classList.add("cur");}
+function done(i,my){ if(my!==token) return; hiSent(i,null);
+  if(chain && i+1<CH.length) speak(i+1); else {playing=false;paused=false;chain=false;updateButtons();} }
+
+/* resample (pitch) + preservesPitch time-stretch (speed) → independent pitch & speed for MP3 */
+function wavFrom(buf,f){
+  const sr=buf.sampleRate, ch=buf.numberOfChannels, n=buf.length, out=Math.max(1,Math.floor(n/f));
+  const mono=new Float32Array(n); for(let c=0;c<ch;c++){const d=buf.getChannelData(c); for(let j=0;j<n;j++) mono[j]+=d[j]/ch;}
+  const ab=new ArrayBuffer(44+out*2), dv=new DataView(ab); const w=(o,s)=>{for(let k=0;k<s.length;k++) dv.setUint8(o+k,s.charCodeAt(k));};
+  w(0,"RIFF"); dv.setUint32(4,36+out*2,true); w(8,"WAVEfmt "); dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
+  dv.setUint32(24,sr,true); dv.setUint32(28,sr*2,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true); w(36,"data"); dv.setUint32(40,out*2,true);
+  for(let j=0;j<out;j++){const x=j*f, a=Math.floor(x), b=Math.min(a+1,n-1), fr=x-a; let v=mono[a]*(1-fr)+mono[b]*fr; v=Math.max(-1,Math.min(1,v)); dv.setInt16(44+j*2,v<0?v*0x8000:v*0x7fff,true);}
+  return URL.createObjectURL(new Blob([ab],{type:"audio/wav"}));
+}
+function setRate(){ if(!audio) return; const f=Math.pow(2,(+audio.dataset.st)/12); audio.playbackRate=(+$("speed").value)/f; }
+
+const loading={};
+function loadMp3(L,i){
+  const key=L+i; if(mp3[L][i]) return Promise.resolve(mp3[L][i]); if(loading[key]) return loading[key];
+  loading[key]=(async()=>{ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+      const r=await fetch(`audio/ch${String(i+1).padStart(2,"0")}_${L}.mp3`); if(!r.ok) throw 0;
+      mp3[L][i]=await actx.decodeAudioData(await r.arrayBuffer()); info(); return mp3[L][i]; }
+    catch(e){ return null; } finally{ delete loading[key]; } })();
+  return loading[key];
+}
+async function speak(i){
+  token++; const my=token; mark(i); playing=true; paused=false; updateButtons();
+  const st=+$("pitch").value;
+  if(!$("useTTS").checked && !mp3[lang][i]){ await loadMp3(lang,i); if(my!==token) return; }
+  if(i+1<CH.length) loadMp3(lang,i+1);
+  const buf=$("useTTS").checked?null:mp3[lang][i];
+  if(buf){
+    try{
+      const key=lang+i+"_"+st; if(!wavCache[key]) wavCache[key]=wavFrom(buf,Math.pow(2,st/12));
+      audio=new Audio(wavCache[key]); audio.dataset.st=st;
+      audio.preservesPitch=true; audio.mozPreservesPitch=true; audio.webkitPreservesPitch=true; setRate();
+      audio.onended=()=>done(i,my); hiSent(i,null);
+      audio.play().catch(()=>{ audio=null; speakTTS(i,my); });
+      return;
+    }catch(e){ audio=null; }
+  }
+  speakTTS(i,my);
+}
+function speakTTS(i,my){
+  if(!synth){playing=false;updateButtons();return;}
+  const parts=splitSay(CH[i][lang].say); let k=0;
+  const next=()=>{
+    if(my!==token) return;
+    if(k>=parts.length){done(i,my);return;}
+    const st=+$("pitch").value, rate=+$("speed").value;
+    const u=new SpeechSynthesisUtterance(parts[k]); u.lang=lang==="ko"?"ko-KR":"en-US";
+    const v=voices.find(x=>x.name===chosen[lang]); if(v) u.voice=v;
+    u.rate=rate; u.pitch=Math.max(0.1,Math.min(2,Math.pow(2,st/12)));
+    hiSent(i,k);
+    u.onend=()=>{ if(my!==token) return; k++; next(); };
+    u.onerror=()=>{ if(my!==token) return; k++; next(); };
+    synth.speak(u);
+  };
+  next();
+}
+function stopAll(){ token++; chain=false; playing=false; paused=false;
+  if(synth) synth.cancel(); if(audio){try{audio.pause();}catch(e){} audio=null;}
+  hiSent(0,null); updateButtons(); }
+
+$("playAll").onclick=()=>{
+  if(playing && !paused){ paused=true; if(audio) audio.pause(); else if(synth) synth.pause(); updateButtons(); return; }
+  if(playing && paused){ paused=false; if(audio) audio.play().catch(()=>{}); else if(synth) synth.resume(); updateButtons(); return; }
+  stopAll(); chain=true; speak(idx>=0&&idx<CH.length-1?idx:0);
+};
+$("stop").onclick=stopAll;
+function go(d){ const n=Math.max(0,Math.min(CH.length-1,(idx<0?0:idx+d))); if(playing){const c=chain; stopAll(); chain=c||true; speak(n);} else mark(n); }
+$("prevC").onclick=()=>go(-1); $("nextC").onclick=()=>go(1);
+
+function setLang(l){ if(l===lang) return; const was=playing, at=idx, ch=chain; stopAll(); lang=l;
+  try{localStorage.setItem("om-lang",l);}catch(e){} render(); if(at>=0) mark(at,false); if(was&&at>=0){chain=ch; speak(at);} }
+$("lkKo").onclick=()=>setLang("ko"); $("lkEn").onclick=()=>setLang("en");
+$("pitch").oninput=outputs; $("speed").oninput=()=>{outputs(); setRate();};
+$("preset").onclick=()=>{ $("pitch").value=0; $("speed").value=0.95; outputs(); setRate(); };
+$("voiceSel").onchange=e=>{chosen[lang]=e.target.value; info();};
+document.addEventListener("click",e=>{const a=e.target.closest(".toc a"); if(a){ mark(+a.dataset.i,false); }});
+
+document.addEventListener("keydown",e=>{
+  if(/input|select|textarea/i.test(e.target.tagName)) return;
+  if(e.metaKey||e.ctrlKey||e.altKey) return;
+  const k=e.key, c=e.code;
+  if(k==="HangulMode"||k==="Hangul"||k==="KanaMode"||c==="Lang1"||c==="Lang2"||k==="l"||k==="L"||k==="ㅣ"){e.preventDefault(); setLang(lang==="ko"?"en":"ko");}
+  else if(c==="Space"){ if(e.target.tagName==="BUTTON"||e.target.tagName==="SUMMARY") return; e.preventDefault(); $("playAll").click();}
+  else if(k==="ArrowRight"){e.preventDefault(); go(1);}
+  else if(k==="ArrowLeft"){e.preventDefault(); go(-1);}
+  else if(k==="Escape"){stopAll();}
+});
+
+$("mp3").onchange=async e=>{
+  const files=[...e.target.files];
+  try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); }catch(err){ return; }
+  for(const f of files){
+    const m=f.name.match(/(\d+)/); if(!m) continue; const i=parseInt(m[1],10)-1; if(i<0||i>=CH.length) continue;
+    const L=/(^|[^a-z])en([^a-z]|$)/i.test(f.name.replace(/\.[^.]+$/,"").replace(/_/g," "))?"en":/(^|[^a-z])ko([^a-z]|$)/i.test(f.name.replace(/\.[^.]+$/,"").replace(/_/g," "))?"ko":lang;
+    try{ mp3[L][i]=await actx.decodeAudioData(await f.arrayBuffer()); Object.keys(wavCache).forEach(key=>{ if(key.startsWith(L+i+"_")){ URL.revokeObjectURL(wavCache[key]); delete wavCache[key]; } }); }catch(err){}
+  }
+  info();
+};
+$("copyCfg").onclick=()=>{
+  const cfg={voice:"Hope - Natural, Clear and Calm",voice_id:"OYTbf65OHHFELVut7v2H",model_id:"eleven_multilingual_v2",language_code:lang,output_format:"mp3_44100_128",
+    voice_settings:{stability:0.5,similarity_boost:0.75,style:0.15,use_speaker_boost:true,speed:+$("speed").value},
+    pitch_semitones_post:+$("pitch").value,
+    files:CH.map((c,i)=>({file:`ch${String(i+1).padStart(2,"0")}_${lang}.mp3`,title:c[lang].h,text:c[lang].say}))};
+  const txt=JSON.stringify(cfg,null,2);
+  const ok=()=>{$("cfgMsg").textContent=T[lang].copied; setTimeout(()=>$("cfgMsg").textContent="",1800);};
+  try{ navigator.clipboard.writeText(txt).then(ok,()=>fallback(txt)); }catch(e){ fallback(txt); }
+};
+function fallback(txt){ const old=$("cfgText"); if(old) old.remove(); const ta=document.createElement("textarea"); ta.value=txt; ta.style.width="100%"; ta.rows=6; ta.id="cfgText";
+  document.querySelector(".advbox").appendChild(ta); ta.select(); }
+
+/* ---------- memo & change requests (shared db; registrant = viewer's account id) ---------- */
+const NL={
+ ko:{title:"메모 · 수정요청",lead:"이 총서나 신전산 화면에 대한 메모와 수정요청을 남겨 주세요. 등록하면 등록한 사람의 계정(아이디)이 자동으로 함께 기록되고, 팀 모두에게 보입니다. 각 장 제목 옆 ✎ 버튼으로 그 장을 골라 바로 쓸 수 있습니다.",
+  memo:"메모",req:"수정요청",chap:"관련 장",all:"전체 / 일반",ph:"내용을 입력하세요 (최대 2,000자)",save:"등록",update:"수정 저장",cancel:"취소",saving:"저장 중…",
+  saved:"등록되었습니다.",updated:"수정되었습니다.",deleted:"삭제되었습니다.",empty:"내용을 입력하세요.",fail:"저장하지 못했습니다. 권한을 확인하거나 잠시 뒤 다시 시도하세요.",
+  who:(n,e)=>`등록 아이디: <b>${n}</b>${e?" · "+e:""}`,by:"등록",edited:"수정됨",
+  loading:"메모를 불러오는 중…",off:"이 화면에서는 메모 저장소에 연결할 수 없습니다(로그인하지 않았거나 지원되지 않는 보기). 목록과 등록은 claude.ai에 로그인한 상태에서 사용할 수 있습니다.",
+  ro:"보기 전용 권한이라 등록할 수 없습니다. 등록하려면 아티팩트 소유자에게 편집(Contributor 이상) 권한을 요청하세요.",timeout:"메모를 불러오지 못했습니다. 페이지를 다시 열어 주세요.",
+  none:"아직 등록된 메모나 수정요청이 없습니다. 위 입력란에 첫 내용을 남겨 보세요.",nomatch:"조건에 맞는 항목이 없습니다.",
+  fk:"종류 전체",fs:"상태 전체",fc:"장 전체",cnt:n=>`${n}건`,edit:"수정",del:"삭제",delq:"정말 삭제?",
+  st:{open:"접수",doing:"진행중",done:"완료",hold:"보류"},someone:"알 수 없는 사용자"},
+ en:{title:"Memos · change requests",lead:"Leave memos and change requests about this manual or the admin screens. Your account (ID) is recorded automatically with each entry, and the whole team can see it. Use the ✎ button beside any chapter title to write about that chapter.",
+  memo:"Memo",req:"Change request",chap:"Chapter",all:"All / general",ph:"Write here (up to 2,000 characters)",save:"Register",update:"Save changes",cancel:"Cancel",saving:"Saving…",
+  saved:"Registered.",updated:"Updated.",deleted:"Deleted.",empty:"Write something first.",fail:"Couldn't save. Check your access or try again shortly.",
+  who:(n,e)=>`Registered as: <b>${n}</b>${e?" · "+e:""}`,by:"By",edited:"edited",
+  loading:"Loading memos…",off:"This view can't reach the memo store (not signed in, or an unsupported view). Sign in to claude.ai to see and add entries.",
+  ro:"You have view-only access, so you can't register entries. Ask the artifact owner for Contributor access or higher.",timeout:"Couldn't load the memos. Reopen the page.",
+  none:"No memos or change requests yet. Add the first one above.",nomatch:"Nothing matches these filters.",
+  fk:"All kinds",fs:"All statuses",fc:"All chapters",cnt:n=>`${n} item(s)`,edit:"Edit",del:"Delete",delq:"Delete?",
+  st:{open:"Open",doing:"In progress",done:"Done",hold:"On hold"},someone:"Unknown user"}
+};
+const NOTES=(function(){
+  let db=null,user=null,me=null,admin=false,canWrite=true,ready=false,state="loading";
+  let kind="memo",editKey=null,pendingId=null,busy=false,profiles={};
+  const items=new Map(), subs=new Map();
+  const L=()=>NL[lang];
+  const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const chapName=id=>{const i=CH.findIndex(c=>c.id===id);return i<0?L().all:String(i+1).padStart(2,"0")+" "+CH[i][lang].h;};
+  const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  const fmt=ms=>{try{const d=new Date(ms);const p=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;}catch(e){return "";}};
+  function opts(sel,list,cur){sel.innerHTML=list.map(([v,t])=>`<option value="${esc(v)}"${v===cur?" selected":""}>${esc(t)}</option>`).join("");}
+  function labels(){
+    const l=L(); $("nTitle").textContent=l.title; $("nLead").textContent=l.lead;
+    $("nkMemo").textContent=l.memo; $("nkReq").textContent=l.req; $("nChapL").textContent=l.chap;
+    $("nText").placeholder=l.ph; $("nCancel").textContent=l.cancel; $("nSubmit").textContent=busy?l.saving:(editKey?l.update:l.save);
+    const chs=[["",l.all]].concat(CH.map((c,i)=>[c.id,String(i+1).padStart(2,"0")+" "+c[lang].h]));
+    opts($("nChap"),chs,$("nChap").value||"");
+    opts($("nfKind"),[["",l.fk],["memo",l.memo],["request",l.req]],$("nfKind").value||"");
+    opts($("nfStat"),[["",l.fs]].concat(Object.entries(l.st)),$("nfStat").value||"");
+    opts($("nfChap"),[["*",l.fc]].concat(chs),$("nfChap").value||"*");
+    who(); stateMsg(); paint();
+  }
+  function stateMsg(){const l=L(); const m=state==="loading"?l.loading:state==="off"?l.off:state==="timeout"?l.timeout:(!canWrite?l.ro:""); $("nState").textContent=m; $("nState").hidden=!m;}
+  async function who(){ if(!me){$("nWho").textContent="";return;} const p=profiles[me]; $("nWho").innerHTML=L().who(esc((p&&p.name)||L().someone),esc(p&&p.email||"")); }
+  async function resolve(ids){ if(!user) return; const need=ids.filter(id=>id&&!profiles[id]); if(!need.length) return;
+    try{const r=await user.profiles(need); Object.assign(profiles,r||{});}catch(e){} paint(); who(); }
+  function setKind(k){kind=k; $("nkMemo").setAttribute("aria-pressed",k==="memo"); $("nkReq").setAttribute("aria-pressed",k==="request");}
+  function compose(chId){ const s=$("notes"); s.scrollIntoView({behavior:"smooth",block:"start"});
+    if(!$("nForm").hidden){ if(chId) $("nChap").value=chId; setTimeout(()=>$("nText").focus({preventScroll:true}),350);} }
+  function resetForm(){editKey=null;pendingId=null;$("nText").value="";$("nCancel").hidden=true;setKind("memo");labels();}
+  function paint(){
+    const ul=$("nList"); if(!ul) return; const l=L();
+    const fk=$("nfKind").value,fs=$("nfStat").value,fc=$("nfChap").value||"*";
+    const all=[...items.entries()].sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0));
+    const rows=all.filter(([k,d])=>(!fk||d.kind===fk)&&(!fs||(d.kind==="request"&&d.status===fs))&&(fc==="*"||(d.chapter||"")===fc));
+    $("nCount").textContent=ready?l.cnt(rows.length):"";
+    if(!ready){ul.innerHTML="";return;}
+    if(!rows.length){ul.innerHTML=`<li class="empty">${esc(all.length?l.nomatch:l.none)}</li>`;return;}
+    ul.innerHTML=rows.map(([k,d])=>{const own=d.author===me; const p=profiles[d.author]; const st=d.status||"open";
+      const stSel=d.kind==="request"&&admin?`<select class="nst" data-k="${esc(k)}" aria-label="status">${Object.entries(l.st).map(([v,t])=>`<option value="${v}"${v===st?" selected":""}>${esc(t)}</option>`).join("")}</select>`:"";
+      return `<li class="nitem k-${d.kind==="request"?"request":"memo"} s-${esc(st)}">
+        <div class="nmeta"><span class="pill ${d.kind==="request"?"":"alt"}">${esc(d.kind==="request"?l.req:l.memo)}</span><span class="chip">${esc(chapName(d.chapter))}</span>${d.kind==="request"?`<span class="stp ${esc(st)}">${esc(l.st[st]||st)}</span>`:""}</div>
+        <p class="ntext">${esc(d.text)}</p>
+        <div class="nfoot"><span>${esc(l.by)}: <b>${esc((p&&p.name)||l.someone)}</b>${p&&p.email?" · "+esc(p.email):""} · <span class="mono">${esc(fmt(d.createdAt))}</span>${d.updatedAt&&d.updatedAt!==d.createdAt?` · ${esc(l.edited)} <span class="mono">${esc(fmt(d.updatedAt))}</span>`:""}</span><span class="sp"></span>
+        ${stSel}${own?`<button type="button" class="btn sm" data-edit="${esc(k)}">${esc(l.edit)}</button>`:""}${own||admin?`<button type="button" class="btn sm danger" data-del="${esc(k)}">${esc(l.del)}</button>`:""}</div></li>`;}).join("");
+  }
+  function watchAuthor(uid){
+    if(subs.has(uid)) return;
+    subs.set(uid, db.collection(`notes/${uid}/items`).onSnapshot(snap=>{
+      [...items.keys()].filter(k=>k.startsWith(uid+"/")).forEach(k=>items.delete(k));
+      snap.docs.forEach(d=>{const v=d.data(); if(v&&typeof v.text==="string") items.set(uid+"/"+d.id,Object.assign({},v,{author:uid}));});
+      resolve([uid]); paint();
+    },()=>{}));
+  }
+  async function submit(e){
+    e.preventDefault(); if(busy) return; const l=L(); const text=$("nText").value.trim();
+    if(!text){$("nMsg").textContent=l.empty;return;}
+    busy=true; $("nSubmit").disabled=true; $("nSubmit").textContent=l.saving; $("nMsg").textContent="";
+    try{
+      const now=Date.now();
+      if(editKey){ const [uid,id]=editKey.split("/");
+        await db.doc(`notes/${uid}/items/${id}`).update({text,kind,chapter:$("nChap").value||"",updatedAt:now}); $("nMsg").textContent=l.updated; }
+      else{ if(!pendingId) pendingId=newId();             /* same id on a double submit → one record */
+        await db.doc(`notes/${me}`).set({uid:me,lastAt:now});
+        await db.doc(`notes/${me}/items/${pendingId}`).set({text,kind,chapter:$("nChap").value||"",status:"open",author:me,createdAt:now,updatedAt:now});
+        $("nMsg").textContent=l.saved; watchAuthor(me); }
+      const keepChap=$("nChap").value; resetForm(); $("nChap").value=keepChap;
+    }catch(err){ $("nMsg").textContent=l.fail; }
+    finally{ busy=false; $("nSubmit").disabled=false; labels(); }
+  }
+  let delArm=null;
+  async function onList(e){
+    const ed=e.target.closest("[data-edit]"), dl=e.target.closest("[data-del]");
+    if(ed){ const d=items.get(ed.dataset.edit); if(!d) return; editKey=ed.dataset.edit; setKind(d.kind==="request"?"request":"memo");
+      $("nChap").value=d.chapter||""; $("nText").value=d.text; $("nCancel").hidden=false; labels(); $("nForm").scrollIntoView({behavior:"smooth",block:"center"}); $("nText").focus({preventScroll:true}); return; }
+    if(dl){ const k=dl.dataset.del;
+      if(delArm!==k){ delArm=k; dl.textContent=L().delq; setTimeout(()=>{ if(delArm===k){delArm=null; paint();} },3000); return; }
+      delArm=null; const [uid,id]=k.split("/"); try{ await db.doc(`notes/${uid}/items/${id}`).delete(); $("nMsg").textContent=L().deleted; }catch(err){ $("nMsg").textContent=L().fail; } }
+  }
+  async function onStatus(e){ const s=e.target.closest(".nst"); if(!s) return; const [uid,id]=s.dataset.k.split("/");
+    try{ await db.doc(`notes/${uid}/items/${id}`).update({status:s.value,updatedAt:Date.now()}); }catch(err){ $("nMsg").textContent=L().fail; paint(); } }
+  async function init(){
+    labels();
+    $("nkMemo").onclick=()=>setKind("memo"); $("nkReq").onclick=()=>setKind("request");
+    $("nForm").addEventListener("submit",submit); $("nCancel").onclick=resetForm;
+    ["nfKind","nfStat","nfChap"].forEach(id=>$(id).onchange=paint);
+    $("nList").addEventListener("click",onList); $("nList").addEventListener("change",onStatus);
+    for(let w=0;w<30&&!(window.claude&&window.claude.use);w++) await new Promise(r=>setTimeout(r,100));
+    if(!window.claude||!window.claude.use){state="off";labels();return;}
+    try{ [db,user]=await Promise.all([window.claude.use("db"),window.claude.use("user")]); }catch(e){}
+    if(!db){state="off";labels();return;}
+    if(user){ try{me=await user.id();}catch(e){} try{admin=await user.canEdit();}catch(e){} try{const c=await user.can("data.write"); if(c===false) canWrite=false;}catch(e){} }
+    if(!me) canWrite=false;
+    $("nForm").hidden=!canWrite;
+    const timer=setTimeout(()=>{ if(!ready){state="timeout";labels();} },10000);
+    db.collection("notes").onSnapshot(snap=>{ clearTimeout(timer); ready=true; state="ok";
+      snap.docs.forEach(d=>watchAuthor(d.id)); if(me) resolve([me]); labels(); },
+      ()=>{ clearTimeout(timer); state="timeout"; labels(); });
+    if(me) resolve([me]);
+  }
+  return {init,labels,compose};
+})();
+
+render();
+NOTES.init();
+</script>
