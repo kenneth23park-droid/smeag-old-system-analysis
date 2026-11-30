@@ -1,3 +1,5 @@
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f766e">
 <title>SMEAG 관리자 — 신규 화면 프로토타입</title>
 <script>
 /* 모바일/데스크톱 자동 분리 — 모바일 기기는 /m/ 로 이동. 'PC 버전'(?pc=1) 선택 시 데스크톱 유지 */
@@ -7108,6 +7110,8 @@ async function invoiceRPC(target,idem,by,amount){
   return {ok:true,duplicate:false,invoice_no:no,issued_at:rec.issued_at,message:'인보이스가 발행되었습니다.'};}
 async function publishInvoice(btn,opts){
   opts=opts||{};const target=opts.target||invTarget(btn);
+  if(!navigator.onLine){                             // 오프라인: 인보이스 번호 중복 위험 → 발행 차단
+    msgBox(T('오프라인','Offline'),`<div style="font-size:13.5px">${T('인터넷 연결이 없어 인보이스를 <b>발행할 수 없습니다</b>. 연결 후 다시 시도하세요.','Invoices <b>cannot be issued</b> while offline. Please retry when back online.')}</div>`,'warn');return;}
   if(_invFlight.has(target)){                        // ① 진행 중 재클릭 차단
     msgBox(T('발행 진행 중','Publishing…'),`<div style="font-size:13.5px">${T('이미 발행 요청이 <b>진행 중</b>입니다. 잠시만 기다려 주세요.','A publish request is <b>already in progress</b>. Please wait.')}</div>`,'warn');return;}
   _invFlight.add(target);
@@ -9206,3 +9210,4 @@ function liveMonthRefresh(){liveSync({parts:['roomstat'],quiet:true}).then(st=>{
   }catch(e){}
 })();
 </script>
+<script src="/offline.js" defer></script>
