@@ -2627,10 +2627,11 @@ R.roomstat=()=>{
         const rs=r.beds.length; // 같은 방(모든 침대)에서 구분·방번호·인실 셀을 하나로 병합(rowspan)
         const lead=bi===0
           ? `<td class="info grp c0" rowspan="${rs}" title="${esc(g.name)}"><span class="grpname">${esc(bldg)}</span></td>`
-            +`<td class="info rno c1 rs-room" rowspan="${rs}" style="vertical-align:top" data-room="${esc(r.no)}" data-name="${esc(bed.name||'')}" title="클릭 → ROOM REPLACEMENT">${rblk?'<span class="rs-lock">🔒</span>':''}${r.no}</td>`
-            +`<td class="info c2 rs-room" rowspan="${rs}" style="vertical-align:top" data-room="${esc(r.no)}" title="클릭 → ROOM REPLACEMENT"><span class="per ${r.gender}">${r.per}</span></td>`
+            +`<td class="info rno c1 rs-room" rowspan="${rs}" style="vertical-align:middle" data-room="${esc(r.no)}" data-name="${esc(bed.name||'')}" title="클릭 → ROOM REPLACEMENT">${rblk?'<span class="rs-lock">🔒</span>':''}${r.no}</td>`
           : '';
-        body+=`<tr data-bed="${bi+1}" data-ridx="${bed.rid||''}">${lead}`
+        // 인실 배지는 레거시처럼 침대(행)마다 표시 — 방번호만 rowspan 병합·세로 가운데
+        const perCell=`<td class="info c2 rs-room" style="vertical-align:middle;text-align:center" data-room="${esc(r.no)}" title="클릭 → ROOM REPLACEMENT"><span class="per ${r.gender}">${r.per}</span></td>`;
+        body+=`<tr data-bed="${bi+1}" data-ridx="${bed.rid||''}">${lead}${perCell}`
             +`<td class="info name c3${bed.name?' rs-name':''}" data-name="${esc(bed.name||'')}" data-occ="${bed.occ!=null?bed.occ:-1}" data-cur="${esc(bed.name||'')}">${bed.name?'<div class="rs-nmwrap">'+bed.name.split(' / ').map(nm=>`<span class="rs-nameseg" data-name="${esc(nm.trim())}" title="${esc(nm.trim())} — 클릭 → 학생정보">${esc(korDisp(nm.trim()))}</span>`).join('<span class="rs-sep"> - </span>')+'</div>':''}</td>`
             +dcells(bed.pat,(occStore||[])[bed.occ],blkPeriods(bxk,bi+1),bed.fut,bed.out)+`</tr>`;
       });

@@ -774,3 +774,6 @@
 - **2026-11-30** **ElevenLabs API 키 교체 + 총서 메모 점검 (코드·DB 변경 0건)**:
   · 키 저장 위치는 `~/.zshrc` 81행 `ELEVENLABS_API_KEY` 1곳뿐(레포·아티팩트에는 키 없음) → 새 키로 교체, 구 키 흔적(백업 포함) 삭제. Hope 음성(`OYTbf65OHHFELVut7v2H`) 조회 200 으로 동작 확인. 기존 터미널은 `source ~/.zshrc` 필요. 구 키는 ElevenLabs 대시보드에서 폐기 권장.
   · 운용 총서(https://claude.ai/artifact/3gVSinmusRzkANdYKWPRmc) 메모·수정요청 등록 0건.
+- **2026-11-30** **기숙사 배치도: 인실 배지 침대별 표시 + 방번호 세로 가운데 (레거시 room_stat3 형태)**:
+  · `deploy/index.html` 배치도 렌더 — 인실(c2) 셀의 rowspan 병합 해제 → 침대 행마다 '3-person' 배지 표시, 방번호(c1)는 rowspan 유지 + `vertical-align:middle`. 엑셀 export는 원래 행별 인실이라 변경 없음.
+  · 라이브 배포 + alias 재지정(smeag-bay.vercel.app) 후 Playwright 스크린샷으로 CAPITAL1 확인.
