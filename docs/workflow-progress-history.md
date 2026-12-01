@@ -777,3 +777,7 @@
 - **2026-11-30** **기숙사 배치도: 인실 배지 침대별 표시 + 방번호 세로 가운데 (레거시 room_stat3 형태)**:
   · `deploy/index.html` 배치도 렌더 — 인실(c2) 셀의 rowspan 병합 해제 → 침대 행마다 '3-person' 배지 표시, 방번호(c1)는 rowspan 유지 + `vertical-align:middle`. 엑셀 export는 원래 행별 인실이라 변경 없음.
   · 라이브 배포 + alias 재지정(smeag-bay.vercel.app) 후 Playwright 스크린샷으로 CAPITAL1 확인.
+- **2026-12-01** **학생 인보이스: 발행 화면 = PDF 동일 출력 (DB 변경 0건)**:
+  · 원인 ① 인쇄 시 브라우저가 배경색·배경이미지를 빼서 캠퍼스 칩(흰 글씨/남색·녹색 배경)·노란 형광·합계행 색·정보박스 배경이 PDF에서 사라짐 ② `@media print{#Content{width:auto}}` 로 690px 폭이 풀려 표 비율이 달라짐 ③ 내역표에 화면 DETAIL COST 의 ETC FEE·PRE PAY 가 없어 행 합(예 2,040) ≠ 합계(1,590).
+  · 수정 `deploy/index.html`: `openLegacyDoc`·`openPdf` 에 `print-color-adjust:exact` + `@page A4 10mm`, 인쇄 폭 690px 고정. `docInvoice` 내역표에 ETC FEE(≠0)·PRE PAY(≠0, 음수) 행 추가 — 값은 모달 입력칸 라이브값(`smiDocData` numV). LOA·RECEIPT 문서도 같은 창을 써서 함께 개선.
+  · 검증: Playwright 화면 스크린샷 vs `page.pdf()` 비교(칩·형광·합계행·폭 일치, 100+1,140+800−450=1,590) → 라이브 smeag-bay 배포(smeag-2saqxey6n…, alias set) 후 재확인.

@@ -6392,6 +6392,9 @@ function openLegacyDoc(winTitle,bodyHtml){
   if(!w){toast(T('팝업 차단','Popup blocked'),T('문서 창을 열 수 없습니다 — 팝업 허용이 필요합니다','Allow popups to open the document'),false);return;}
   w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(winTitle)+'</title><style>'
    +'html,body{margin:0;padding:0;background:#fff;color:#000}'
+   // 화면 = PDF 동일 출력: 배경색/배경이미지(칩·형광·합계행·정보박스)를 인쇄에서도 그대로 + 폭 690px 고정
+   +'*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}'
+   +'@page{size:A4;margin:10mm}'
    +'#Content{width:690px;margin:0 auto;padding:6px 0 0}'
    +'.ldoc{font-family:Arial,Helvetica,sans-serif;font-size:12px}'
    +'.lc{text-align:center}.lt{text-decoration:underline;text-align:center;font-weight:bold}'
@@ -6412,7 +6415,7 @@ function openLegacyDoc(winTitle,bodyHtml){
    +'.chipg{color:#fff;background:green;font-size:13px;font-weight:bold;width:130px;padding-left:6px;margin-left:10px}'
    +'.hly{color:red;background:#ff0;font-weight:bold;margin-left:10px;display:inline-block}'
    +'.gap{height:10px}'
-   +'@media print{.noprint{display:none}#Content{width:auto}}'
+   +'@media print{.noprint{display:none}#Content{width:690px;margin:0 auto}}'
    +'</style></head><body><div id="Content">'+bodyHtml
    +'<div class="noprint" style="text-align:right;padding:6px 4px 26px">'
    +'<a href="#" onclick="window.print();return false"><img src="'+DOCIMG['print.gif']+'" alt="PRINT OUT"></a></div>'
@@ -6514,6 +6517,8 @@ function docInvoice(d,kind){
     +r3('입&nbsp;&nbsp;학&nbsp;&nbsp;금','1회&nbsp;납부',d.nRegist)
     +r3('수&nbsp;&nbsp;업&nbsp;&nbsp;료',d.courseTxt,d.nTuition)
     +r3('기숙사비',d.dormTxt,d.nDorm)
+    +(d.etc?r3('기타비용','ETC FEE',d.nEtc):'')
+    +(d.prePay?r3('선&nbsp;&nbsp;불&nbsp;&nbsp;금','PRE PAY (선납 차감)','-'+d.nPrePay):'')
     +sum(d.nTotal);
   if(ag)tbl+=r3('입&nbsp;&nbsp;학&nbsp;&nbsp;금',d.nRegist+'&nbsp;'+d.unit,d.nRegist)
     +r3('커&nbsp;&nbsp;미&nbsp;&nbsp;션',d.nComm+'&nbsp;'+d.unit,d.nComm)
@@ -6558,6 +6563,7 @@ function openPdf(title,bodyHtml){
    th,td{border:1px solid #bbb;padding:6px 9px;text-align:left;font-size:12.5px}th{background:#eee}
    .tot{font-weight:800}.brand{display:flex;align-items:center;gap:8px;border-bottom:2px solid #0f766e;padding-bottom:8px;margin-bottom:12px}
    .logo{width:26px;height:26px;border-radius:6px;background:#0f766e;color:#fff;display:grid;place-items:center;font-weight:900}
+   *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}@page{size:A4;margin:10mm}
    @media print{.noprint{display:none}}</style></head><body>
    <div class="brand"><span class="logo">S</span><div><h1>${esc(title)}</h1><div class=muted>SMEAG · ${new Date().toISOString().slice(0,10)}</div></div></div>
    ${bodyHtml}
@@ -7909,6 +7915,7 @@ function openStudentEdit(row,act){
   const smiDocData=(invNo)=>{
     const q=(id)=>{const e=ov.querySelector('#'+id);return e?(e.value||''):'';};
     const N=(n)=>Math.round(+n||0).toLocaleString();
+    const numV=(id)=>{const v=parseFloat(String(q(id)).replace(/[^0-9.\-]/g,''));return isFinite(v)?v:0;};
     const dep=row[7]||'', today=_ymd(new Date());
     const due=(()=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(dep);if(!m)return '-';
       const t=new Date(+m[1],+m[2]-1,+m[3]);t.setDate(t.getDate()-15);return _ymd(t);})();  // 레거시 납부기간 = 출국일 −15일
@@ -7934,6 +7941,8 @@ function openStudentEdit(row,act){
       paid:/^(y|paid)/i.test(String(row[23]||''))||/PAID/i.test(q('smiPayStat')),
       unit:'$', cur:'$',
       nRegist:N(regist), nTuition:N(tuition), nDorm:N(dormTot),
+      etc:numV('smiEtcFee'), nEtc:N(numV('smiEtcFee')),         // 화면 DETAIL COST ETC FEE 라이브값
+      prePay:numV('smiPrePay'), nPrePay:N(numV('smiPrePay')),   // 화면 PRE PAY 라이브값(합계에서 차감)
       nTotal:N(curGrand), nComm:N(curCom), nNet:N(curGrand-curCom),
       nAgencyNet:N(curGrand-regist-curCom),                    // 레거시 유학원 합계 = 총액 − 입학금 − 커미션
       nRcptTotal:N(tuition+dormTot)
