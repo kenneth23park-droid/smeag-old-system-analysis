@@ -256,6 +256,7 @@ function mvLiveTag(state){
 let MVAUTHNOTED=false;
 function mvSessionExpired(){
   if(MVAUTHNOTED)return;MVAUTHNOTED=true;
+  try{window.SME_OFFLINE&&SME_OFFLINE.wipe(false);}catch(e){}  // 세션 만료 → 오프라인 조회캐시(개인정보) 삭제, 대기열은 재로그인 후 전송
   try{toast('세션이 만료되었습니다','보안을 위해 로그아웃되었습니다. 다시 로그인해 주세요.',false);}catch(e){}
   setTimeout(function(){try{if(window.mvRelogin)window.mvRelogin('세션이 만료되었습니다 — 다시 로그인해 주세요.');}catch(e){}},600);
 }
@@ -2108,9 +2109,16 @@ window.M_table = (function(){
   // ── 로그아웃(있을 때만 배선) — 서버 쿠키도 파기 ──
   (function(){var lo=document.getElementById('mvLogoutBtn'); if(!lo)return;
     lo.addEventListener('click',function(){
-      window.adminAuthLog('logout',{},'auth');
-      authApi({action:'logout'})['catch'](function(){});
-      window.mvRelogin('로그아웃되었습니다.');
+      if(lo._busy)return; lo._busy=1; lo.disabled=true;
+      // 공용 기기 대비: 미전송 저장 처리 + 오프라인 캐시(학생 개인정보) 삭제 → 그 다음 서버 로그아웃
+      var pre=(window.SME_OFFLINE&&window.SME_OFFLINE.beforeLogout)?window.SME_OFFLINE.beforeLogout():Promise.resolve(true);
+      pre['catch'](function(){return true;}).then(function(ok){
+        lo._busy=0; lo.disabled=false;
+        if(!ok)return;
+        window.adminAuthLog('logout',{},'auth');
+        authApi({action:'logout'})['catch'](function(){});
+        window.mvRelogin('로그아웃되었습니다.');
+      });
     });})();
   // ── 초기화: 서버 세션 확인 → 있으면 진입, 없으면 로그인 게이트 ──
   (function init(){

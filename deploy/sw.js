@@ -180,7 +180,24 @@ self.addEventListener("message", (e) => {
   if (m.type === "flush") e.waitUntil(flushQueue().then(async () => reply({ count: await qCount() })));
   else if (m.type === "status") e.waitUntil((async () => reply({ count: await qCount(), failed: await fAll(), pending: await qAll() }))());
   else if (m.type === "clear-failed") e.waitUntil(fClear().then(() => reply({ ok: true })));
+  else if (m.type === "wipe") e.waitUntil(wipe(!!m.queue).then(reply, (err) => reply({ ok: false, error: String(err) })));
 });
+
+// ---------------------------------------------------------------- 로그아웃/세션만료 시 개인정보 삭제
+// 공용 PC 대비: 조회 응답 캐시(학생 개인정보)는 항상 삭제. queue=true(로그아웃)면 대기열·실패함
+// (저장 요청 본문 = 개인정보 포함)도 비운다. 화면(셸) 캐시는 공개 정적 파일이라 오프라인용으로 유지.
+async function wipe(queue) {
+  const keys = await caches.keys();
+  const gone = keys.filter((k) => k.startsWith("sme-data-"));
+  await Promise.all(gone.map((k) => caches.delete(k)));
+  let dropped = 0;
+  if (queue) {
+    dropped = await qCount();
+    await tx("q", "readwrite", (s) => s.clear());
+    await fClear();
+  }
+  return { ok: true, caches: gone.length, dropped };
+}
 
 async function notify(msg) {
   const cs = await self.clients.matchAll({ includeUncontrolled: true });

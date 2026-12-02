@@ -781,3 +781,9 @@
   · 원인 ① 인쇄 시 브라우저가 배경색·배경이미지를 빼서 캠퍼스 칩(흰 글씨/남색·녹색 배경)·노란 형광·합계행 색·정보박스 배경이 PDF에서 사라짐 ② `@media print{#Content{width:auto}}` 로 690px 폭이 풀려 표 비율이 달라짐 ③ 내역표에 화면 DETAIL COST 의 ETC FEE·PRE PAY 가 없어 행 합(예 2,040) ≠ 합계(1,590).
   · 수정 `deploy/index.html`: `openLegacyDoc`·`openPdf` 에 `print-color-adjust:exact` + `@page A4 10mm`, 인쇄 폭 690px 고정. `docInvoice` 내역표에 ETC FEE(≠0)·PRE PAY(≠0, 음수) 행 추가 — 값은 모달 입력칸 라이브값(`smiDocData` numV). LOA·RECEIPT 문서도 같은 창을 써서 함께 개선.
   · 검증: Playwright 화면 스크린샷 vs `page.pdf()` 비교(칩·형광·합계행·폭 일치, 100+1,140+800−450=1,590) → 라이브 smeag-bay 배포(smeag-2saqxey6n…, alias set) 후 재확인.
+- **2026-12-02** **로그아웃 시 오프라인 캐시(개인정보) 삭제 — 11-30 오프라인 모드 후속 ⚠ 해소**:
+  · `sw.js` 메시지 `wipe`: 조회 캐시 `sme-data-*` 삭제, `queue:true`면 IndexedDB 대기열·실패함도 비움. 화면 셸 캐시는 공개 정적이라 유지(오프라인 열기용).
+  · `offline.js` `SME_OFFLINE.beforeLogout()`: 온라인이면 대기열 먼저 전송(세션 살아있을 때) → 남은 미전송/실패 건 있으면 '삭제되어 서버 미반영' 확인창 → 취소 시 로그아웃 중단. 서비스워커 무응답 시 페이지에서 직접 Cache Storage 삭제.
+  · 로그아웃 버튼(데스크톱 `#adminAuthLogout`, 모바일 `#mvLogoutBtn`)이 위 처리 후 서버 로그아웃. 세션 만료(401) 시엔 조회 캐시만 삭제(대기열은 재로그인 후 전송).
+  · `api/auth.js` logout 응답에 `Clear-Site-Data: "cache"`(HTTP 캐시). "storage"는 언어·열폭 설정·SW까지 지우므로 미사용. localStorage 감사로그(smeag_admin_log)는 그대로.
+  · 라이브 배포+alias 후 Playwright(오프라인 상태로 가짜 캐시1·대기열1 주입) 데스크톱·모바일 모두: 확인창 1회 → 조회캐시 0·대기열 0·실패 0·셸 유지. curl로 logout 헤더 확인.

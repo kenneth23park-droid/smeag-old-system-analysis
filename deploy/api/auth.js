@@ -272,6 +272,9 @@ export default async function handler(req, res) {
     const json = (req.headers.accept || "").includes("application/json");
 
     if (action === "logout") {
+      // 브라우저 HTTP 캐시에 남은 조회 응답(개인정보)도 비우게 한다. Cache Storage·대기열은 페이지/SW가 지움.
+      // "storage" 는 쓰지 않음 — 언어·열폭 등 화면 설정과 서비스워커까지 날아가기 때문.
+      res.setHeader("Clear-Site-Data", '"cache"');
       if (json) return sendJson(res, { ok: true }, 200, clearCookieHeader());
       return redirect(res, self, clearCookieHeader());
     }

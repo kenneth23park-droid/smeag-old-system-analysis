@@ -1285,7 +1285,7 @@ async function liveSync(o){
     if(ctl)timer=setTimeout(()=>ctl.abort(),28000);
     const headers={};if(!o.force&&LIVE.etags[key])headers['If-None-Match']=LIVE.etags[key];
     const r=await fetch('/api/data?'+key,{credentials:'same-origin',cache:'no-store',headers,signal:ctl?ctl.signal:undefined});
-    if(r.status===401){LIVE.off=true;liveTag('auth');   // 로그인 게이트 제거 — 모달/토스트 없이 샘플 표시
+    if(r.status===401){LIVE.off=true;liveTag('auth');try{window.SME_OFFLINE&&SME_OFFLINE.wipe(false);}catch(e){}  /* 세션 없음 → 오프라인 조회캐시(개인정보) 삭제 */   // 로그인 게이트 제거 — 모달/토스트 없이 샘플 표시
       return 'fail';}
     if(r.status===304){need.forEach(p=>{LIVE.at[p]=Date.now();});LIVE.ts=Date.now();LIVE.err='';liveTag('ok');return 'fresh';}
     if(!r.ok)throw new Error('HTTP '+r.status);
@@ -8830,11 +8830,19 @@ function liveMonthRefresh(){liveSync({parts:['roomstat'],quiet:true}).then(st=>{
   });
 
   document.getElementById("adminAuthLogout").addEventListener("click", function(){
-    adminLog("logout", {});
-    authApi({ action:"logout" })["catch"](function(){});   // 서버 쿠키 파기
-    clearSession();
-    elUser.value = ""; elPass.value = "";
-    bar.classList.remove("adminAuth-show");   // 로그인 게이트 제거 — 로그아웃 후에도 오버레이 없음
+    var btn = this; if (btn._busy) return; btn._busy = 1; btn.disabled = true;
+    // 공용 PC 대비: 미전송 저장 처리 + 오프라인 캐시(학생 개인정보) 삭제 후 로그아웃.
+    // 서버 로그아웃은 그 다음 — 세션이 살아있어야 대기열을 먼저 전송할 수 있다.
+    var pre = (window.SME_OFFLINE && window.SME_OFFLINE.beforeLogout) ? window.SME_OFFLINE.beforeLogout() : Promise.resolve(true);
+    pre["catch"](function(){ return true; }).then(function(ok){
+      btn._busy = 0; btn.disabled = false;
+      if (!ok) return;                                       // 사용자가 취소 → 로그아웃 안 함
+      adminLog("logout", {});
+      authApi({ action:"logout" })["catch"](function(){});   // 서버 쿠키 파기
+      clearSession();
+      elUser.value = ""; elPass.value = "";
+      bar.classList.remove("adminAuth-show");   // 로그인 게이트 제거 — 로그아웃 후에도 오버레이 없음
+    });
   });
 
   // ── 초기화: 서버 세션(httpOnly 쿠키) 확인 → 있으면 진입, 없으면 로그인 게이트 ──

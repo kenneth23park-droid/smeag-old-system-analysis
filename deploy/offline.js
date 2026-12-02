@@ -7,16 +7,44 @@
   var st = { count: 0, failed: [], pending: [], readAt: 0 };
   var badge;
 
-  function ask(type) {
+  function ask(type, extra, ms) {
     return new Promise(function (ok) {
       var c = navigator.serviceWorker.controller; if (!c) return ok(null);
       var ch = new MessageChannel(); ch.port1.onmessage = function (e) { ok(e.data); };
-      c.postMessage({ type: type }, [ch.port2]);
-      setTimeout(function () { ok(null); }, 4000);
+      c.postMessage(Object.assign({ type: type }, extra || {}), [ch.port2]);
+      setTimeout(function () { ok(null); }, ms || 4000);
     });
   }
   function refresh() { return ask("status").then(function (r) { if (r) { st.count = r.count; st.failed = r.failed || []; st.pending = r.pending || []; } paint(); }); }
   function flush() { if (navigator.onLine) ask("flush").then(refresh); }
+
+  // 개인정보 삭제: 조회 캐시(항상) + queue=true 면 대기열·실패함. 서비스워커가 응답 못 하면
+  // 페이지에서 직접 Cache Storage 를 지운다(대기열 DB 는 SW 가 열고 있어 SW 경유만).
+  function wipe(queue) {
+    return ask("wipe", { queue: !!queue }, 8000).then(function (r) {
+      if (r && r.ok) return r;
+      if (!window.caches) return r;
+      return caches.keys().then(function (ks) {
+        return Promise.all(ks.filter(function (k) { return k.indexOf("sme-data-") === 0; }).map(function (k) { return caches.delete(k); }));
+      }).then(function () { return r || { ok: true, fallback: true }; });
+    }).then(function (r) { refresh(); return r; });
+  }
+  // 로그아웃 직전 호출 → Promise<boolean>(false = 사용자가 취소, 로그아웃 중단).
+  // 세션이 살아있는 동안 미전송 저장을 먼저 보내고, 그래도 남으면 삭제 여부를 묻는다.
+  function beforeLogout() {
+    var go = navigator.onLine ? ask("flush", null, 15000) : Promise.resolve(null);
+    return go.then(refresh).then(function () {
+      var n = st.count || 0, f = (st.failed || []).length;
+      if (n || f) {
+        var msg = L("전송되지 않은 오프라인 저장 " + n + "건" + (f ? ", 실패 " + f + "건" : "") + "이 있습니다.\n"
+            + "로그아웃하면 이 PC에서 삭제되어 서버에 반영되지 않습니다.\n\n그래도 로그아웃할까요?",
+          n + " unsent offline save(s)" + (f ? " and " + f + " failed" : "") + " remain.\n"
+            + "Logging out deletes them from this PC and they will NOT reach the server.\n\nLog out anyway?");
+        if (!confirm(msg)) return false;
+      }
+      return wipe(true).then(function () { return true; });
+    });
+  }
 
   function paint() {
     if (!badge) {
@@ -75,7 +103,7 @@
   });
   window.addEventListener("online", function () { st.readAt = 0; paint(); flush(); });
   window.addEventListener("offline", paint);
-  window.SME_OFFLINE = { status: refresh, flush: flush };
+  window.SME_OFFLINE = { status: refresh, flush: flush, wipe: wipe, beforeLogout: beforeLogout };
 
   navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(function () {
     navigator.serviceWorker.ready.then(function () { refresh(); flush(); });
