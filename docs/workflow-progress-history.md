@@ -810,3 +810,11 @@
 - s_idx 는 신전산 전용 대역 900,000,001~ (구전산 AUTO_INCREMENT 와 충돌 방지), app.student_created 에 발급 이력. change_log op='insert' 기록하되 export_daily_changes.py 는 update 만 내보내도록 필터 추가 → 구전산 MySQL 불변.
 - 저장 실패(로그인 세션 없음 401·네트워크) 시 입력값을 브라우저(localStorage smeag-stunew-draft)에 보관, 다음에 열면 복원.
 - 검증: Playwright(Chrome) — 필수값 안내·종료일 자동·중복확인→force(같은 멱등키 재사용)·성공 시 닫힘·401 시 보관/복원·390px 넘침 0·콘솔 오류 0. **DB 미적용**: Supabase 접속불가로 student_create.sql 미실행 + 로그인 게이트 없음 → 라이브에서는 아직 저장 불가(입력값 보관까지만 동작).
+
+## 2026-12-05 DB 복구 → 학생 등록·공용 4자리 계정·로그인 게이트 라이브
+- Supabase `bauhnnpioaephlwurxzg` = Pro 조직 smeag-new-admin 의 "jitnet-gif's Project"(일시정지 상태였음). 사용자가 Restore → 접속 복구(학생 90,524 · student_info max s_idx 101304). .env·Vercel env 변경 없음.
+- 적용: `migration/schema/student_create.sql`, `credentials/` 의 공용 4자리 계정 SQL(Lv10/9/8/7 4계정, 비밀번호는 credentials/ 에만). 4계정 모두 app.member_authenticate 통과.
+- DB 롤백 트랜잭션 테스트: 등록·멱등 재생·중복확인·force·change_log op=insert 정상. 시퀀스는 900000001 로 되돌림.
+- 로그인 게이트 복구: 데스크톱 index.html(세션 없으면/로그아웃 시 로그인 오버레이, 401 시 window.adminShowLogin 으로 재표시), 모바일 /m/ 은 cbe594c 역적용(mvGate).
+- 라이브 배포+alias, 해시 일치. Playwright 라이브: Lv10 공용계정 로그인 → 실데이터 조회 → 신규 등록 #900000001 성공 · 콘솔 오류 0 / 모바일 Lv7 공용계정 로그인 성공. 테스트 학생은 Supabase에서 삭제(student_info·student_created·change_log·write_audit)하고 시퀀스 원복 — 구전산 MySQL 무관.
+- 참고: 첫 요청은 서버리스 콜드스타트로 로그인 응답이 3초 이상 걸릴 수 있음.

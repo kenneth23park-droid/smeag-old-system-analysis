@@ -257,7 +257,8 @@ let MVAUTHNOTED=false;
 function mvSessionExpired(){
   if(MVAUTHNOTED)return;MVAUTHNOTED=true;
   try{window.SME_OFFLINE&&SME_OFFLINE.wipe(false);}catch(e){}  // 세션 만료 → 오프라인 조회캐시(개인정보) 삭제, 대기열은 재로그인 후 전송
-  try{if(window.mvRelogin)window.mvRelogin('');}catch(e){}   // 로그인 게이트 제거 — 토스트 없이 샘플 표시
+  try{toast('세션이 만료되었습니다','보안을 위해 로그아웃되었습니다. 다시 로그인해 주세요.',false);}catch(e){}
+  setTimeout(function(){try{if(window.mvRelogin)window.mvRelogin('세션이 만료되었습니다 — 다시 로그인해 주세요.');}catch(e){}},600);
 }
 async function mvLiveSync(it,force){
   if(MVLIVE.off||!window.fetch)return 'skip';
@@ -2040,13 +2041,13 @@ window.M_table = (function(){
     const s=sess();a.push({username:s&&s.username,kind:kind||null,action:action,detail:detail||{},at:new Date().toISOString()});
     localStorage.setItem(LSLOG,JSON.stringify(a.slice(-5000)));}catch(e){}};
   const gate=document.getElementById('mvGate'),msg=document.getElementById('mvGateMsg');
-  function showGate(){if(gate)gate.classList.remove('on');}   // 로그인 게이트 제거(2026-12-02) — 절대 표시하지 않음
+  function showGate(){gate.classList.add('on');}
   function hideGate(){gate.classList.remove('on');}
-  let _booted=false;
-  function boot(){if(_booted)return;_booted=true;buildTabs();selectTab('home');try{i18nApply(document.body);}catch(e){}
+  function boot(){buildTabs();selectTab('home');try{i18nApply(document.body);}catch(e){}
     const lb=document.getElementById('mvLiveBtn');   // ⟳ 수동 최신화(현재 화면)
     if(lb&&!lb._wired){lb._wired=1;lb.addEventListener('click',function(){
-      if(MVLIVE.off){toast('샘플 데이터','서버 세션이 없어 샘플 데이터를 표시합니다.',false);return;}
+      if(MVLIVE.off){toast('로그인 필요','세션이 없습니다. 다시 로그인하면 DB 실데이터를 조회합니다.',false);
+        window.mvRelogin('세션이 없습니다 — 다시 로그인해 주세요.');return;}
       navRender(CUR);});}
   }
   // 서버 세션으로 진입 + 라이브 조회 시작
@@ -2061,7 +2062,8 @@ window.M_table = (function(){
     try{sessionStorage.removeItem(SS);}catch(e){}
     MVLIVE.off=true;
     const p=document.getElementById('mvGatePass');if(p)p.value='';
-    showGate();boot();   // 게이트 없이 샘플 데이터로 진입
+    if(note){msg.className='mv-gate-msg err';msg.textContent=note;}
+    showGate();
   };
   // 언어 토글(기본 영어) — 데스크톱과 동일 저장키
   (function(){var lb=document.getElementById('mvLangBtn'); if(lb){ lb.textContent=(LANG==='en'?'EN':'한');

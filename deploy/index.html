@@ -4443,7 +4443,8 @@ async function editPost(payload){
     const r=await fetch('/api/edit',{method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const j=await r.json().catch(function(){return {ok:false,error:'bad_json',message:'응답 해석 실패'};});
-    if(r.status===401){toast(T('로그인 필요','Login required'),T('세션이 만료되었습니다 — /login 에서 다시 로그인하세요.','Session expired — re-login at /login.'),false);return j;}
+    if(r.status===401){toast(T('로그인 필요','Login required'),T('세션이 만료되었습니다 — 다시 로그인하세요.','Session expired — please log in again.'),false);
+      try{if(window.adminShowLogin)window.adminShowLogin();}catch(e){}return j;}
     return j;
   }catch(e){
     toast(T('저장 실패','Save failed'),String((e&&e.message)||e),false);
@@ -7257,8 +7258,8 @@ function openStudentNew(){
       $('snForce').onclick=()=>save(true);return;
     }
     if(r&&(r.error==='no_session')){
-      msg(T('서버 로그인 세션이 없어 저장하지 못했습니다. 입력값은 이 브라우저에 보관했습니다 — 로그인이 복구되면 다시 열어 [등록]을 누르세요.',
-            'Not saved: there is no server login session. Your input is kept in this browser — reopen and press Register once login is back.'),true);return;
+      msg(T('로그인 세션이 만료되어 저장하지 못했습니다. 입력값은 이 브라우저에 보관했습니다 — 다시 로그인한 뒤 이 창을 열어 [등록]을 누르세요.',
+            'Not saved: your login session expired. Your input is kept in this browser — log in again, reopen this form and press Register.'),true);return;
     }
     if(r&&r.error==='forbidden'){msg(T('저장 권한이 없습니다 (Lv8 이상 필요).','You need Lv8+ to register students.'),true);return;}
     msg(esc((r&&r.message)||T('저장에 실패했습니다.','Save failed.'))+(r&&r.error_id?' <span class="mono">(error #'+r.error_id+')</span>':'')
@@ -8962,7 +8963,7 @@ function liveMonthRefresh(){liveSync({parts:['roomstat'],quiet:true}).then(st=>{
       authApi({ action:"logout" })["catch"](function(){});   // 서버 쿠키 파기
       clearSession();
       elUser.value = ""; elPass.value = "";
-      bar.classList.remove("adminAuth-show");   // 로그인 게이트 제거 — 로그아웃 후에도 오버레이 없음
+      showLogin();   // 로그인 게이트 복구(2026-12-05) — 로그아웃 후 로그인 화면
     });
   });
 
@@ -8972,11 +8973,12 @@ function liveMonthRefresh(){liveSync({parts:['roomstat'],quiet:true}).then(st=>{
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(s){
         if(s && s.mb_id){ enter({ username:s.mb_id, name:s.mb_name, level:s.mb_level }); }
-        else { openNoLogin(); }
-      })["catch"](function(){ openNoLogin(); });
-    // 로그인 게이트 제거(2026-11-10): 세션이 없어도 오버레이 없이 바로 진입
-    function openNoLogin(){ overlay.classList.add("adminAuth-hidden"); applyBranch(); }
+        else { showLogin(); }
+      })["catch"](function(){ showLogin(); });
+    // 로그인 게이트 복구(2026-12-05): 서버 세션이 없으면 로그인 화면(공용 4자리 계정 등)
   })();
+  // 세션 만료(401) 시 다른 스크립트에서 로그인 화면을 다시 띄울 수 있게 노출
+  window.adminShowLogin = function(){ clearSession(); showLogin(); };
 
 })();
 </script>
