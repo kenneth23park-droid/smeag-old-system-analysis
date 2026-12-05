@@ -136,6 +136,7 @@ def from_changelog(cur, day):
         f"""SELECT target_table, target_pk, changed_cols
               FROM {log_table}
              WHERE changed_at::date = %s
+               AND coalesce(op, 'update') = 'update'   -- 신규등록(insert)은 구전산 미반영
              ORDER BY id""",
         (day,),
     )

@@ -15,6 +15,7 @@
 //   GET  /api/edit?op=splits&sidx=123                → 분할납부 내역
 //   POST /api/edit {op:'chgref', idx, patch:{...}, idem, force?}
 //   POST /api/edit {op:'centerpay', sidx, patch:{...}, splits:[...], idem}
+//   POST /api/edit {op:'student', data:{e_name,s_gender,s_sdate,s_edate,...}, idem, force?}
 //
 // 안전장치(기존 blocks.js·write_layer 규약과 동일):
 //   · 로그인 세션 필수, 쓰기는 Lv8 이상
@@ -104,6 +105,11 @@ const RESULTS = new Set(["", "center", "account", "collection", "refund", "holdi
 
 // 회원정보 수정 허용 칸(레거시 member_form.php 입력칸) — RPC 내부에서 다시 검증한다.
 // 제외: mb_id(PK) · mb_password · mb_jumin · mb_password_q/a · mb_lost_certify · mb_point
+// 학생 신규등록(app.student_create) 허용 칸 — 요금/인보이스 칸은 받지 않는다.
+const STUDENT_COLS = new Set(["k_name", "e_name", "s_gender", "s_age", "s_jumin", "s_nation", "s_tel", "s_addr",
+  "uhak_id", "uhak_consult", "uhak_phone", "s_campus", "r_campus", "course_cate", "course_info",
+  "course_info_week", "course_module", "s_sdate", "s_edate", "s_period", "s_departure", "s_flight",
+  "r_limit", "room_info", "s_health", "pre_pay", "pay_channel", "s_info", "comment", "now_status"]);
 const MEMBER_COLS = new Set(["mb_level", "mb_name", "mb_nick", "mb_email", "mb_homepage",
   "mb_tel", "mb_hp", "mb_zip1", "mb_zip2", "mb_addr1", "mb_addr2", "mb_birth", "mb_sex",
   // 유학원 관리 수정(uhak_agency_form) 전용 칸 — SNS(Line/Skype) · City
@@ -318,9 +324,37 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(r));
     }
 
+    // ── 학생 신규등록(레거시 student_modify.php 학생·과정·기숙사 칸) ─────────────
+    // legacy.student_info(Supabase 사본)에 900,000,001~ 대역으로 생성. 구전산 MySQL 불변.
+    if (body.op === "student") {
+      const data = pickPatch(body.data, STUDENT_COLS, 2000);
+      if (!S(data.e_name, 1).trim()) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "required", field: "e_name", message: "영문 이름은 필수입니다." }));
+      }
+      if (!["M", "F"].includes(data.s_gender)) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "required", field: "s_gender", message: "성별(M/F)은 필수입니다." }));
+      }
+      for (const k of ["s_sdate", "s_edate"]) {
+        if (!isYmd(data[k])) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ ok: false, error: "bad_date", field: k, message: `${k} 형식은 YYYY-MM-DD 입니다.` }));
+        }
+      }
+      if (data.s_departure && !isYmd(data.s_departure)) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_date", field: "s_departure", message: "출발일 형식은 YYYY-MM-DD 입니다." }));
+      }
+      const r = await rpc("select app.student_create($1,$2::jsonb,$3,$4) as r",
+        [idem, JSON.stringify(data), actor, body.force === true]);
+      if (r && r.ok === false && r.error !== "need_confirm") res.statusCode = 400;
+      return res.end(JSON.stringify(r));
+    }
+
     res.statusCode = 400;
     return res.end(JSON.stringify({ ok: false, error: "bad_op",
-      message: "op 은 chgref | centerpay | member 중 하나입니다." }));
+      message: "op 은 chgref | centerpay | member | student 중 하나입니다." }));
   } catch (e) {
     shared = null;
     res.statusCode = 500;

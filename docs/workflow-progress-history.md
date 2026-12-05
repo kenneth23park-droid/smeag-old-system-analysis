@@ -803,3 +803,10 @@
 - Lv7~10 스태프·관리자 31계정 임시비밀번호 생성: `credentials/`(git 제외, 평문 CSV + app.admin_users bcrypt upsert SQL, must_change=true). 유학원 1,870계정은 레거시 비밀번호 그대로 사용.
 - 같은 날: 푸시 403 원인 = jitnet-gif 의 저장소 초대 미수락 → 수락 후 push 성공(075e1ce..8dfbb41). 라이브 smeag-bay 4파일 해시 로컬과 일치(재배포 불필요).
 - 같은 날 추가: 사용자 지시로 공용 4자리 계정 4개 준비(master Lv10 / admin1 Lv9 / subadmin Lv8 / manager Lv7, must_change=false). SQL·목록은 `credentials/`(git 제외). DB 복구 후 적용 대기.
+
+## 2026-12-05 학생 신규 등록 기능
+- 수강등록관리 「🧾 신규 등록 신청」: 데모 스텁(guard 토스트) → 실제 입력 모달(openStudentNew). 레거시 student_modify.php 의 학생·과정·기숙사 칸(유학원·담당자/영문·현지 이름·성별·국적·나이·생년월일·연락처·주소/캠퍼스·코스·주수·시작/종료(시작+주수 자동)·출발·항공·인실/PRE PAY·납부방법·학생정보·코멘트). 요금/인보이스 칸은 제외.
+- 저장: POST /api/edit {op:'student'} → app.student_create(migration/schema/student_create.sql). 멱등키(폼당 1개)·버튼 잠금·중복의심(영문이름+시작일)→확인 후 force·필수/날짜 검증(클라·API·DB 3중).
+- s_idx 는 신전산 전용 대역 900,000,001~ (구전산 AUTO_INCREMENT 와 충돌 방지), app.student_created 에 발급 이력. change_log op='insert' 기록하되 export_daily_changes.py 는 update 만 내보내도록 필터 추가 → 구전산 MySQL 불변.
+- 저장 실패(로그인 세션 없음 401·네트워크) 시 입력값을 브라우저(localStorage smeag-stunew-draft)에 보관, 다음에 열면 복원.
+- 검증: Playwright(Chrome) — 필수값 안내·종료일 자동·중복확인→force(같은 멱등키 재사용)·성공 시 닫힘·401 시 보관/복원·390px 넘침 0·콘솔 오류 0. **DB 미적용**: Supabase 접속불가로 student_create.sql 미실행 + 로그인 게이트 없음 → 라이브에서는 아직 저장 불가(입력값 보관까지만 동작).
