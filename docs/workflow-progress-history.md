@@ -819,3 +819,14 @@
 - 라이브 배포+alias, 해시 일치. Playwright 라이브: Lv10 공용계정 로그인 → 실데이터 조회 → 신규 등록 #900000001 성공 · 콘솔 오류 0 / 모바일 Lv7 공용계정 로그인 성공. 테스트 학생은 Supabase에서 삭제(student_info·student_created·change_log·write_audit)하고 시퀀스 원복 — 구전산 MySQL 무관.
 - 참고: 첫 요청은 서버리스 콜드스타트로 로그인 응답이 3초 이상 걸릴 수 있음.
 - 같은 날: 학생 신규 등록 인포그래픽 `deploy/student-register-infographic.html` — room-move-infographic 과 같은 디자인, 기본 영어 + EN/한 토글(smeag-lang). 8개 섹션(원칙·흐름·화면·검증 10가지·메모·레거시 대비·산출물·남은 결정). 1366/390px 넘침 0·오류 0. 라이브 https://smeag-bay.vercel.app/student-register-infographic (해시 일치).
+
+## 2026-12-05 레거시 → 신전산 "바뀐 것만" 이관 도구 (접속정보 대기)
+- 요청: "레거시에서 신전산으로 데이타 이전 해줘 바뀐것 만". 사용자 결정: 출처 = 레거시 MySQL 직접 접속(정보 제공 예정), 충돌 = **레거시로 덮어쓰기**.
+- 신설 `migration/legacy_delta_sync.py` (기본 dry-run, `--apply` 시 반영, `--apply-deletes` 선택).
+  · 레거시는 읽기 전용(세션 READ ONLY + SELECT/SHOW 화이트리스트), Threads_running>10 이면 중단, PK 키셋 청크 5천 건 + sleep.
+  · A군(중소형, 7/13 덤프 기준 3자 비교): 레거시에서 바뀐/새 행만 upsert. 레거시 그대로인데 신전산에서만 고친 행은 보존. 레거시 삭제는 보고만. 신전산 전용 행(900,000,001~) 무관.
+  · B군(대형 로그 10개): Supabase max(PK) 워터마크 이후 + room_elec/room_move/room_reserve 는 7/13 이후 갱신분 upsert.
+  · 충돌(덮어쓴 행에 미역반영 app.change_log): 해당 로그를 synced_at=now(), sync_note='superseded_by_legacy_delta' 로 닫아 역동기화가 레거시 값을 되덮지 않게 함.
+  · 보고서 `migration/reports/legacy_delta_{dry-run|apply}_*.json`.
+- 검증(레거시 대신 7/13 덤프를 돌려주는 가짜 레거시, Supabase 쓰기 없음): 무변경 7개 테이블 0건 · student_info 변경1+신규1 정확 검출 · 신전산 단독 수정 1건 보존 분류 · 대형 워터마크 0건 · apply 경로(PK/무PK) 롤백 트랜잭션에서 정상.
+- 대기: `.env` 에 MYSQL_HOST/PORT/USER/PASS(/DB) — 받으면 dry-run → 보고 → --apply.
