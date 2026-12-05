@@ -801,4 +801,5 @@
 - 학생 등록 불가 원인 진단: ①「신규 등록 신청」버튼은 데모 스텁(guard() 토스트만) ②/api/edit 에 학생 생성 op 없음 ③게이트 제거 후 /api/data·/api/edit 가 401 no_session.
 - Supabase `bauhnnpioaephlwurxzg` 여전히 tenant not found(현 Supabase 계정 목록에도 없음) → DB 반영 보류.
 - Lv7~10 스태프·관리자 31계정 임시비밀번호 생성: `credentials/`(git 제외, 평문 CSV + app.admin_users bcrypt upsert SQL, must_change=true). 유학원 1,870계정은 레거시 비밀번호 그대로 사용.
+- 같은 날: 푸시 403 원인 = jitnet-gif 의 저장소 초대 미수락 → 수락 후 push 성공(075e1ce..8dfbb41). 라이브 smeag-bay 4파일 해시 로컬과 일치(재배포 불필요).
 - 같은 날 추가: 사용자 지시로 공용 4자리 계정 4개 준비(master Lv10 / admin1 Lv9 / subadmin Lv8 / manager Lv7, must_change=false). SQL·목록은 `credentials/`(git 제외). DB 복구 후 적용 대기.
