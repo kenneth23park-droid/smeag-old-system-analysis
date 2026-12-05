@@ -41,3 +41,6 @@ deploy/node_modules/
 
 # exploration HTML 덤프(실학생 PII 포함) — 로컬 전용
 exploration/*.html
+
+# 로그인 임시비밀번호(평문) — 절대 커밋 금지
+credentials/

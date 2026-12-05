@@ -787,3 +787,18 @@
   · 로그아웃 버튼(데스크톱 `#adminAuthLogout`, 모바일 `#mvLogoutBtn`)이 위 처리 후 서버 로그아웃. 세션 만료(401) 시엔 조회 캐시만 삭제(대기열은 재로그인 후 전송).
   · `api/auth.js` logout 응답에 `Clear-Site-Data: "cache"`(HTTP 캐시). "storage"는 언어·열폭 설정·SW까지 지우므로 미사용. localStorage 감사로그(smeag_admin_log)는 그대로.
   · 라이브 배포+alias 후 Playwright(오프라인 상태로 가짜 캐시1·대기열1 주입) 데스크톱·모바일 모두: 확인창 1회 → 조회캐시 0·대기열 0·실패 0·셸 유지. curl로 logout 헤더 확인.
+
+- **2026-12-02** **운영 매뉴얼 v2 — 레거시 대비 변화 반영 (코드·DB 변경 0건)**:
+  · **요청**: "뭐가 기존과 확 달라지는지를 반영해줘".
+  · **신설 2장 "무엇이 확 달라지나: 레거시 → 신전산"**: 14개 영역 비교표(기존 / 신전산 / 상태). **구현됨 8** = 원본 읽기전용+app.* 오버레이·변경로그, 방 이동 상태머신(완료에서만 변경·충돌검사), 방막기(가짜 ROOM 학생 대체·해제 비번), 인보이스 4겹 중복방지, 삭제 시 비밀번호 재확인(5분 토큰), 권한(Lv7 57화면 → 쓰기 Lv8+·승인 Lv10·부서 메뉴), BACK-UP LOG 통합, 주간 FROM+6. **계획 6** = 연장 승인흐름, 출국 시각·센딩·추가숙박 판정, 미성년 자동 빨강, 단기 비율 자동계산, 변경·환불 폼, 하우스키핑. + "바꿔야 할 습관 5가지" · "그대로인 것" 목록.
+  · **각 장 하단 '기존 → 신전산' 박스**(구현됨/계획 배지) 9개 장에 추가.
+  · **음성**: 2장 한/영 Hope MP3 신규(72초/64초) — ElevenLabs 계정이 Starter로 바뀌어 이전 flow 접근 불가 → 새 flow TJxecwtSDG6z1ouRG9iL. 기존 ch02~11 파일은 ch03~12 로 재번호. 총 24개 19MB.
+  · 아티팩트 같은 URL 재게시(Version 2). 검증: 헤드리스 1280/390px 넘침 0·콘솔 오류 0·12장·비교박스 9·표 14행·L 전환.
+
+- 2026-12-02 모바일(/m/) 로그인 게이트 제거 — 세션 없으면 샘플 데이터로 바로 진입(데스크톱은 11-10 제거 완료). 커밋 cbe594c, 라이브 smeag-bay 배포·별칭·Playwright 확인. push는 권한(403)으로 실패.
+
+## 2026-12-05 로그인 게이트 복구 대비 — 임시비밀번호 발급 목록 준비
+- 학생 등록 불가 원인 진단: ①「신규 등록 신청」버튼은 데모 스텁(guard() 토스트만) ②/api/edit 에 학생 생성 op 없음 ③게이트 제거 후 /api/data·/api/edit 가 401 no_session.
+- Supabase `bauhnnpioaephlwurxzg` 여전히 tenant not found(현 Supabase 계정 목록에도 없음) → DB 반영 보류.
+- Lv7~10 스태프·관리자 31계정 임시비밀번호 생성: `credentials/`(git 제외, 평문 CSV + app.admin_users bcrypt upsert SQL, must_change=true). 유학원 1,870계정은 레거시 비밀번호 그대로 사용.
+- 같은 날 추가: 사용자 지시로 공용 4자리 계정 4개 준비(master Lv10 / admin1 Lv9 / subadmin Lv8 / manager Lv7, must_change=false). SQL·목록은 `credentials/`(git 제외). DB 복구 후 적용 대기.
