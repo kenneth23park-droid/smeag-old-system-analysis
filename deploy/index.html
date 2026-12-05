@@ -1929,7 +1929,8 @@ function stdView(cfg){
     <div class="pend-body" id="pendBody" hidden></div>
   </div>`:''}
   <div class="banner">${cfg.banner||(src?`전체 <b>${total.toLocaleString()}명</b> 임베드 · 클라이언트 페이지네이션·필터·검색 (legacy.student_info 전량 · MySQL 비교검증)`:'가상 샘플')}</div>`;}
-R.stdlist=()=>stdView({title:'STUDENT LIST',sub:'전체 학생 명단',url:'student.php'});
+R.stdlist=()=>stdView({title:'STUDENT LIST',sub:'전체 학생 명단',url:'student.php',
+  extraBtn:'<button class="btn primary" data-stunew style="margin-right:8px">🧾 신규 등록 신청</button>'});
 R.enroll=()=>stdView({title:'수강등록관리',sub:'수강 등록 관리 · STUDENT MANAGEMENT',url:'student_list.php',dateWeek:true,actions:true,pickup:true,pending:true,
   extraBtn:'<button class="btn primary" data-stunew style="margin-right:8px">🧾 신규 등록 신청</button>',
   chip:'등록/수강 · 목→다음주 수 · 최근순',

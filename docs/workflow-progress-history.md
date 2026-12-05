@@ -830,3 +830,7 @@
   · 보고서 `migration/reports/legacy_delta_{dry-run|apply}_*.json`.
 - 검증(레거시 대신 7/13 덤프를 돌려주는 가짜 레거시, Supabase 쓰기 없음): 무변경 7개 테이블 0건 · student_info 변경1+신규1 정확 검출 · 신전산 단독 수정 1건 보존 분류 · 대형 워터마크 0건 · apply 경로(PK/무PK) 롤백 트랜잭션에서 정상.
 - 대기: `.env` 에 MYSQL_HOST/PORT/USER/PASS(/DB) — 받으면 dry-run → 보고 → --apply.
+
+## 2026-12-05 STUDENT LIST 에도 「🧾 신규 등록 신청」 버튼
+- 요청: "student list에 학생 신규 등록이 있어야 한다". `R.stdlist` 에 수강등록관리와 같은 `extraBtn`(data-stunew) 추가 → 같은 openStudentNew 모달·/api/edit op:'student' 경로 재사용(멱등키·더블서밋 가드 동일).
+- 라이브 배포 + alias set, 라이브 index.html 해시 = 로컬. Playwright(라이브): STUDENT LIST 화면에 버튼 렌더·모달 열림 · 오류 0.
