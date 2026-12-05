@@ -818,3 +818,4 @@
 - 로그인 게이트 복구: 데스크톱 index.html(세션 없으면/로그아웃 시 로그인 오버레이, 401 시 window.adminShowLogin 으로 재표시), 모바일 /m/ 은 cbe594c 역적용(mvGate).
 - 라이브 배포+alias, 해시 일치. Playwright 라이브: Lv10 공용계정 로그인 → 실데이터 조회 → 신규 등록 #900000001 성공 · 콘솔 오류 0 / 모바일 Lv7 공용계정 로그인 성공. 테스트 학생은 Supabase에서 삭제(student_info·student_created·change_log·write_audit)하고 시퀀스 원복 — 구전산 MySQL 무관.
 - 참고: 첫 요청은 서버리스 콜드스타트로 로그인 응답이 3초 이상 걸릴 수 있음.
+- 같은 날: 학생 신규 등록 인포그래픽 `deploy/student-register-infographic.html` — room-move-infographic 과 같은 디자인, 기본 영어 + EN/한 토글(smeag-lang). 8개 섹션(원칙·흐름·화면·검증 10가지·메모·레거시 대비·산출물·남은 결정). 1366/390px 넘침 0·오류 0. 라이브 https://smeag-bay.vercel.app/student-register-infographic (해시 일치).

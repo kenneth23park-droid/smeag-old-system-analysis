@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SMEAG New System · Student Registration Infographic</title>
+  <style>
+    :root{
+      --bg:#07141a;
+      --bg2:#0d2028;
+      --card:#10232b;
+      --card2:#142a34;
+      --line:rgba(255,255,255,.10);
+      --text:#eaf5f8;
+      --muted:#9eb3bb;
+      --faint:#77909a;
+      --accent:#39d0bf;
+      --accent2:#78a6ff;
+      --warn:#f3c969;
+      --danger:#ff6b6b;
+      --good:#75dd8a;
+      --purple:#b690ff;
+      --shadow:0 18px 50px rgba(0,0,0,.35);
+      --radius:24px;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;background:
+      radial-gradient(circle at top left, rgba(57,208,191,.18), transparent 30%),
+      radial-gradient(circle at top right, rgba(120,166,255,.14), transparent 28%),
+      linear-gradient(180deg,var(--bg),var(--bg2) 55%, #071116);
+      color:var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    body{min-height:100vh}
+    .wrap{max-width:1440px;margin:0 auto;padding:32px 22px 48px}
+    .hero{
+      display:grid;grid-template-columns:1.2fr .8fr;gap:18px;align-items:stretch;
+      margin-bottom:18px;
+    }
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+      border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    .hero-main{padding:28px 28px 24px;position:relative;overflow:hidden}
+    .hero-main::after{
+      content:"";position:absolute;inset:auto -80px -100px auto;width:260px;height:260px;border-radius:50%;
+      background:radial-gradient(circle, rgba(57,208,191,.22), transparent 65%);
+      filter:blur(8px);pointer-events:none;
+    }
+    .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;
+      background:rgba(57,208,191,.12);color:#adfff6;border:1px solid rgba(57,208,191,.22);
+      font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+    h1{margin:14px 0 10px;font-size:clamp(30px,4vw,58px);line-height:1.03;letter-spacing:-.05em}
+    .lead{margin:0;color:var(--muted);font-size:15px;max-width:68ch;line-height:1.7}
+    .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+    .pill{padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--text);font-size:12px}
+    .hero-side{display:grid;gap:12px}
+    .stat{padding:18px;border-radius:22px;background:linear-gradient(180deg, rgba(16,35,43,.95), rgba(12,25,31,.95));
+      border:1px solid var(--line)}
+    .stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+    .stat .v{font-size:34px;font-weight:800;margin-top:8px;line-height:1}
+    .stat .d{margin-top:10px;color:var(--faint);font-size:13px;line-height:1.55}
+    .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+    .card{padding:18px 18px 16px}
+    .card h2{margin:0 0 10px;font-size:18px;letter-spacing:-.03em}
+    .card .sub{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.6}
+    .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .step{padding:15px;border-radius:18px;background:var(--card2);border:1px solid var(--line);min-height:160px}
+    .step .n{font-size:12px;color:var(--accent);font-weight:800;letter-spacing:.08em}
+    .step h3{margin:8px 0 8px;font-size:16px;line-height:1.35}
+    .step p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+    .step .tag{display:inline-flex;margin-top:12px;padding:6px 9px;border-radius:999px;font-size:11px;font-weight:700}
+    .tag.good{background:rgba(117,221,138,.12);color:#baf6c6}
+    .tag.warn{background:rgba(243,201,105,.12);color:#ffe4a6}
+    .tag.bad{background:rgba(255,107,107,.12);color:#ffb2b2}
+    .tag.info{background:rgba(120,166,255,.12);color:#c7d8ff}
+    .timeline{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}
+    .lane{padding:18px;border-radius:22px;background:linear-gradient(180deg, rgba(20,42,52,.95), rgba(12,26,33,.95));border:1px solid var(--line)}
+    .flow{display:grid;gap:10px;margin-top:8px}
+    .flow-item{display:grid;grid-template-columns:88px 1fr;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+    .flow-item:last-child{border-bottom:0;padding-bottom:0}
+    .flow-item .k{color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+    .flow-item .v{color:var(--text);font-size:13px;line-height:1.55}
+    .lane h3{margin:0 0 8px;font-size:18px}
+    .matrix{display:grid;gap:12px}
+    .rule-row{display:grid;grid-template-columns:140px 1fr 110px;gap:12px;align-items:center;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+    .rule-row .left{font-weight:800}
+    .bar{height:12px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+    .fill{height:100%;border-radius:999px}
+    .fill.g1{width:88%;background:linear-gradient(90deg,var(--good),#92f0a3)}
+    .fill.g2{width:72%;background:linear-gradient(90deg,var(--warn),#ffe08b)}
+    .fill.g3{width:55%;background:linear-gradient(90deg,var(--accent2),#a9c4ff)}
+    .fill.g4{width:34%;background:linear-gradient(90deg,var(--purple),#d2bcff)}
+    .rule-row .note{color:var(--muted);text-align:right;font-size:12px}
+    .legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+    .legend span{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;border-radius:999px;background:rgba(255,255,255,.04);
+      border:1px solid var(--line);font-size:12px;color:var(--text)}
+    .dot{width:10px;height:10px;border-radius:50%}
+    .dot.good{background:var(--good)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--danger)}
+    .dot.info{background:var(--accent2)} .dot.purple{background:var(--purple)}
+    .full{grid-column:1/-1}
+    .wide8{grid-column:span 8}
+    .wide7{grid-column:span 7}
+    .wide5{grid-column:span 5}
+    .wide6{grid-column:span 6}
+    .wide4{grid-column:span 4}
+    .wide3{grid-column:span 3}
+    .compare{display:grid;grid-template-columns:1fr 40px 1fr;gap:12px;align-items:stretch;margin-top:8px}
+    .compare .box{padding:16px;border-radius:18px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+    .compare .mid{display:grid;place-items:center;color:var(--accent);font-size:24px;font-weight:900}
+    .checklist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .check{padding:13px 14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.55}
+    .check b{color:var(--text)}
+    .footer{
+      margin-top:14px;padding:14px 16px;border-radius:18px;background:rgba(57,208,191,.08);
+      border:1px solid rgba(57,208,191,.16);color:#ccfff8;font-size:13px;line-height:1.6
+    }
+    @media (max-width:1100px){
+      .hero,.timeline{grid-template-columns:1fr}
+      .steps{grid-template-columns:1fr 1fr}
+      .wide8,.wide7,.wide5,.wide6,.wide4,.wide3{grid-column:1/-1}
+      .checklist{grid-template-columns:1fr}
+      .compare{grid-template-columns:1fr}
+      .compare .mid{transform:rotate(90deg)}
+    }
+    @media (max-width:720px){
+      .wrap{padding:16px}
+      .steps{grid-template-columns:1fr}
+      .rule-row{grid-template-columns:1fr;gap:8px}
+      .rule-row .note{text-align:left}
+      h1{font-size:32px}
+    }
+    html[lang=en] .ko{display:none} html[lang=ko] .en{display:none}
+    .lang{position:fixed;top:14px;right:14px;z-index:5;padding:8px 14px;border-radius:999px;border:1px solid var(--line);
+      background:rgba(16,35,43,.9);color:var(--text);font-weight:800;font-size:12px;cursor:pointer}
+    .lang:hover{border-color:var(--accent)}
+    code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;color:#adfff6}
+  </style>
+</head>
+<body>
+  <button class="lang" id="langBtn" type="button">EN</button>
+  <div class="wrap">
+    <section class="hero">
+      <div class="panel hero-main">
+        <div class="eyebrow">Student Registration · 2026-12-05</div>
+        <h1><span class="ko">신전산 학생 신규 등록<br/>한 장으로 읽는 인포그래픽</span><span class="en">New-System Student Registration<br/>on a single page</span></h1>
+        <p class="lead"><span class="ko">레거시 <code>student_modify.php</code> 의 학생·과정·기숙사 칸을 하나의 입력 모달로 옮기고, 저장은 DB 함수 <code>app.student_create</code> 한 곳에서 검증합니다. 구전산 MySQL 원본은 건드리지 않습니다.</span><span class="en">The student, course and dorm fields of legacy <code>student_modify.php</code> move into one input modal, and every save is validated in a single DB function, <code>app.student_create</code>. The original legacy MySQL is never touched.</span></p>
+        <div class="meta">
+          <span class="pill"><span class="ko">상태: 라이브 운영</span><span class="en">Status: live</span></span>
+          <span class="pill"><span class="ko">화면: 수강등록관리 → 🧾 신규 등록 신청</span><span class="en">Screen: Course Registration → 🧾 New registration</span></span>
+          <span class="pill"><span class="ko">저장 권한: Lv8 이상</span><span class="en">Save permission: Lv8+</span></span>
+          <span class="pill"><span class="ko">번호 대역: 900,000,001~</span><span class="en">ID range: 900,000,001+</span></span>
+        </div>
+      </div>
+      <div class="hero-side">
+        <div class="stat">
+          <div class="k"><span class="ko">입력 칸</span><span class="en">Input fields</span></div>
+          <div class="v">23</div>
+          <div class="d"><span class="ko">필수 5칸(영문 이름·성별·캠퍼스·시작일·종료일). 종료일은 시작일 + 주수로 자동 계산됩니다.</span><span class="en">5 required (English name, gender, campus, start, end). The end date is filled in from start date + weeks.</span></div>
+        </div>
+        <div class="stat">
+          <div class="k"><span class="ko">중복 방지</span><span class="en">Duplicate guards</span></div>
+          <div class="v">4</div>
+          <div class="d"><span class="ko">버튼 잠금 · 멱등키 · 중복 의심 확인 · DB 유니크 제약. 두 번 눌러도 학생은 한 명만 생깁니다.</span><span class="en">Button lock · idempotency key · suspected-duplicate check · DB unique constraint. Pressing twice still creates one student.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel card full">
+      <h2><span class="ko">1. 설계 4원칙</span><span class="en">1. Four design principles</span></h2>
+      <p class="sub"><span class="ko">새 테이블을 늘리기보다, 레거시 사본 구조를 그대로 쓰고 안전장치를 얹습니다.</span><span class="en">Reuse the legacy copy's structure and add safeguards on top, rather than adding new tables.</span></p>
+      <div class="steps">
+        <div class="step">
+          <div class="n">PRINCIPLE 01</div>
+          <h3><span class="ko">원본 불가침</span><span class="en">Original untouched</span></h3>
+          <p><span class="ko">신규 학생은 Supabase <code>legacy.student_info</code> 사본에만 생깁니다. 역방향 동기화는 update 만 내보내므로 구전산 MySQL 에는 들어가지 않습니다.</span><span class="en">New students exist only in the Supabase copy <code>legacy.student_info</code>. Reverse sync exports updates only, so nothing is inserted into legacy MySQL.</span></p>
+          <span class="tag warn"><span class="ko">원본 불가침</span><span class="en">Read-only origin</span></span>
+        </div>
+        <div class="step">
+          <div class="n">PRINCIPLE 02</div>
+          <h3><span class="ko">신전산 전용 번호 대역</span><span class="en">Dedicated ID range</span></h3>
+          <p><span class="ko"><code>s_idx</code> 는 900,000,001 부터 발급합니다. 병행 운영 중인 구전산 번호(현재 약 101,300)와 절대 겹치지 않습니다.</span><span class="en"><code>s_idx</code> starts at 900,000,001, so it can never collide with legacy numbers still being issued (about 101,300 today).</span></p>
+          <span class="tag info"><span class="ko">충돌 없음</span><span class="en">No collisions</span></span>
+        </div>
+        <div class="step">
+          <div class="n">PRINCIPLE 03</div>
+          <h3><span class="ko">같은 요청은 같은 결과</span><span class="en">Same request, same result</span></h3>
+          <p><span class="ko">창을 열 때 멱등키 1개를 만들고, 같은 키로 다시 보내면 처음 결과를 그대로 돌려줍니다.</span><span class="en">One idempotency key per opened form; resending with the same key replays the first result.</span></p>
+          <span class="tag good"><span class="ko">멱등</span><span class="en">Idempotent</span></span>
+        </div>
+        <div class="step">
+          <div class="n">PRINCIPLE 04</div>
+          <h3><span class="ko">입력은 잃지 않는다</span><span class="en">Never lose input</span></h3>
+          <p><span class="ko">저장 전에 입력값을 브라우저에 보관하고, 실패(세션 만료·네트워크)하면 다음에 열 때 복원합니다.</span><span class="en">Input is kept in the browser before saving and restored on the next open if the save fails (session expired, network).</span></p>
+          <span class="tag bad"><span class="ko">임시 보관</span><span class="en">Draft kept</span></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="timeline">
+      <div class="lane">
+        <h3><span class="ko">2. 등록이 흘러가는 방식</span><span class="en">2. How a registration flows</span></h3>
+        <p class="sub"><span class="ko">클라이언트·API·DB 세 곳에서 같은 규칙으로 검사합니다.</span><span class="en">The same rules are checked in three places: browser, API and DB.</span></p>
+        <div class="flow">
+          <div class="flow-item"><div class="k"><span class="ko">STEP 1</span><span class="en">STEP 1</span></div><div class="v"><span class="ko"><b>로그인</b> 로그인 화면에서 Lv8 이상 계정으로 들어옵니다. 세션이 끊기면 로그인 화면이 다시 뜹니다.</span><span class="en"><b>Log in</b> Enter with a Lv8+ account. If the session expires, the login screen comes back.</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">STEP 2</span><span class="en">STEP 2</span></div><div class="v"><span class="ko"><b>입력</b> 유학원·이름·성별·국적·캠퍼스·코스·주수·시작일을 입력합니다. 종료일은 자동입니다.</span><span class="en"><b>Fill in</b> Agency, name, gender, nationality, campus, course, weeks, start date. The end date fills itself.</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">STEP 3</span><span class="en">STEP 3</span></div><div class="v"><span class="ko"><b>검증</b> 필수값·날짜 형식·기간·허용 칸을 확인하고, 같은 영문 이름 + 같은 시작일 학생이 있으면 확인을 받습니다.</span><span class="en"><b>Validate</b> Required fields, date format, range and allowed columns; a same-name same-start student asks for confirmation.</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">STEP 4</span><span class="en">STEP 4</span></div><div class="v"><span class="ko"><b>저장</b> 학생 행 + 발급 이력(<code>student_created</code>) + 변경로그(op=insert) + 감사기록(<code>write_audit</code>)을 한 번에 남깁니다.</span><span class="en"><b>Save</b> Student row + issue record (<code>student_created</code>) + change log (op=insert) + audit (<code>write_audit</code>) in one go.</span></div></div>
+        </div>
+      </div>
+      <div class="lane">
+        <h3><span class="ko">3. 화면 구성</span><span class="en">3. Screens</span></h3>
+        <p class="sub"><span class="ko">기존 목록 화면에 버튼 하나를 더하고, 나머지는 모달 안에서 끝냅니다.</span><span class="en">One button on the existing list; everything else happens inside the modal.</span></p>
+        <div class="matrix">
+          <div class="rule-row"><div class="left">STUDENT LIST</div><div class="bar"><div class="fill g1"></div></div><div class="note"><span class="ko">진입 버튼</span><span class="en">Entry button</span></div></div>
+          <div class="rule-row"><div class="left">NEW FORM</div><div class="bar"><div class="fill g3"></div></div><div class="note"><span class="ko">3열 입력 모달</span><span class="en">3-column modal</span></div></div>
+          <div class="rule-row"><div class="left">DUP CONFIRM</div><div class="bar"><div class="fill g2"></div></div><div class="note"><span class="ko">그래도 등록</span><span class="en">Register anyway</span></div></div>
+          <div class="rule-row"><div class="left">DRAFT</div><div class="bar"><div class="fill g4"></div></div><div class="note"><span class="ko">보관·복원</span><span class="en">Keep & restore</span></div></div>
+        </div>
+        <div class="legend">
+          <span><i class="dot good"></i><span class="ko">저장 성공</span><span class="en">Saved</span></span>
+          <span><i class="dot warn"></i><span class="ko">확인 필요</span><span class="en">Needs confirm</span></span>
+          <span><i class="dot bad"></i><span class="ko">차단</span><span class="en">Blocked</span></span>
+          <span><i class="dot info"></i><span class="ko">검증</span><span class="en">Validation</span></span>
+          <span><i class="dot purple"></i><span class="ko">보관</span><span class="en">Draft</span></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="panel card wide8">
+        <h2><span class="ko">4. 저장 전에 보는 10가지</span><span class="en">4. Ten checks before saving</span></h2>
+        <p class="sub"><span class="ko">한 번의 저장 요청을 여러 기준으로 검사해, 막을 것과 확인받을 것을 나눕니다.</span><span class="en">Each save is checked against several rules, separating what to block from what to confirm.</span></p>
+        <div class="checklist">
+          <div class="check"><b>V1</b> <span class="ko">저장 권한 Lv8 이상</span><span class="en">Save permission Lv8+</span></div>
+          <div class="check"><b>V2</b> <span class="ko">영문 이름 필수</span><span class="en">English name required</span></div>
+          <div class="check"><b>V3</b> <span class="ko">성별 M/F</span><span class="en">Gender M/F</span></div>
+          <div class="check"><b>V4</b> <span class="ko">캠퍼스 필수</span><span class="en">Campus required</span></div>
+          <div class="check"><b>V5</b> <span class="ko">시작일 YYYY-MM-DD</span><span class="en">Start date YYYY-MM-DD</span></div>
+          <div class="check"><b>V6</b> <span class="ko">종료일 YYYY-MM-DD</span><span class="en">End date YYYY-MM-DD</span></div>
+          <div class="check"><b>V7</b> <span class="ko">종료일 ≥ 시작일</span><span class="en">End ≥ start</span></div>
+          <div class="check"><b>V8</b> <span class="ko">출발일 형식(선택)</span><span class="en">Departure date format (optional)</span></div>
+          <div class="check"><b>V9</b> <span class="ko">허용된 칸만 저장(화이트리스트)</span><span class="en">Allowed columns only (whitelist)</span></div>
+          <div class="check"><b>V10</b> <span class="ko">중복 의심: 같은 영문 이름 + 같은 시작일(취소 제외)</span><span class="en">Suspected duplicate: same English name + same start (cancelled excluded)</span></div>
+        </div>
+        <div class="footer"><span class="ko">V10 은 막지 않고 확인을 받습니다. [그래도 등록]을 누르면 같은 멱등키로 다시 보내 저장하고, 결과에 forced=true 가 남습니다.</span><span class="en">V10 asks rather than blocks. “Register anyway” resends with the same idempotency key and the result records forced=true.</span></div>
+      </article>
+      <article class="panel card wide4">
+        <h2><span class="ko">5. 한눈에 보는 메모</span><span class="en">5. At a glance</span></h2>
+        <p class="sub"><span class="ko">운영자가 알아야 할 것만 추렸습니다.</span><span class="en">Only what operators need to know.</span></p>
+        <div class="flow">
+          <div class="flow-item"><div class="k"><span class="ko">핵심</span><span class="en">Core</span></div><div class="v"><span class="ko">입력은 모달, 저장은 함수 하나, 원본은 그대로.</span><span class="en">Input in a modal, save in one function, original untouched.</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">차단</span><span class="en">Blocked</span></div><div class="v"><span class="ko">필수 누락, 날짜 오류, 허용 외 칸, 권한 부족.</span><span class="en">Missing required, bad dates, disallowed columns, low permission.</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">확인</span><span class="en">Confirm</span></div><div class="v"><span class="ko">같은 이름·같은 시작일 학생이 이미 있을 때.</span><span class="en">A same-name, same-start student already exists.</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">보관</span><span class="en">Kept</span></div><div class="v"><span class="ko">세션 만료·네트워크 실패 시 입력값 보관.</span><span class="en">Input kept on session expiry or network failure.</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">목록</span><span class="en">List</span></div><div class="v"><span class="ko">등록 후 목록은 새로고침해야 보입니다.</span><span class="en">Refresh the list to see the new student.</span></div></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="grid" style="margin-top:14px">
+      <article class="panel card wide7">
+        <h2><span class="ko">6. 레거시 vs 신전산</span><span class="en">6. Legacy vs new system</span></h2>
+        <p class="sub"><span class="ko">같은 데이터 칸을 쓰되, 누가·언제·어떤 요청으로 만들었는지를 더 남깁니다.</span><span class="en">Same data columns, plus a record of who created it, when and from which request.</span></p>
+        <div class="compare">
+          <div class="box">
+            <div class="n" style="color:var(--warn);font-weight:800;font-size:12px;letter-spacing:.08em">LEGACY</div>
+            <h3 style="margin:8px 0"><span class="ko">PHP 폼 → MySQL</span><span class="en">PHP form → MySQL</span></h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;line-height:1.6"><span class="ko"><code>student_modify.php</code> 가 MySQL 에 직접 저장하고, 번호는 AUTO_INCREMENT 로 발급합니다. 등록자는 maker_id 로만 남습니다.</span><span class="en"><code>student_modify.php</code> writes straight to MySQL with AUTO_INCREMENT IDs. The creator is kept only as maker_id.</span></p>
+          </div>
+          <div class="mid">→</div>
+          <div class="box">
+            <div class="n" style="color:var(--accent);font-weight:800;font-size:12px;letter-spacing:.08em">NEW SYSTEM</div>
+            <h3 style="margin:8px 0"><span class="ko">모달 → API → DB 함수</span><span class="en">Modal → API → DB function</span></h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;line-height:1.6"><span class="ko"><code>POST /api/edit {op:'student'}</code> → <code>app.student_create</code>. 전용 번호 대역, 멱등키, 발급 이력·변경로그·감사기록이 함께 남습니다.</span><span class="en"><code>POST /api/edit {op:'student'}</code> → <code>app.student_create</code>, with a dedicated ID range, idempotency key, and issue record, change log and audit.</span></p>
+          </div>
+        </div>
+      </article>
+      <article class="panel card wide5">
+        <h2><span class="ko">7. 산출물</span><span class="en">7. Deliverables</span></h2>
+        <p class="sub"><span class="ko">라이브에 반영된 구성요소입니다.</span><span class="en">What is live now.</span></p>
+        <div class="flow">
+          <div class="flow-item"><div class="k"><span class="ko">DB</span><span class="en">DB</span></div><div class="v"><span class="ko"><code>app.student_create</code> · <code>app.student_new_idx</code> · <code>app.student_created</code></span><span class="en"><code>app.student_create</code> · <code>app.student_new_idx</code> · <code>app.student_created</code></span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">API</span><span class="en">API</span></div><div class="v"><span class="ko"><code>/api/edit</code> op:'student' (세션 쿠키·Lv8+)</span><span class="en"><code>/api/edit</code> op:'student' (session cookie, Lv8+)</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">UI</span><span class="en">UI</span></div><div class="v"><span class="ko">신규 등록 모달 · 중복 확인 · 입력 보관</span><span class="en">New-registration modal · dup confirm · draft</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">로그인</span><span class="en">Login</span></div><div class="v"><span class="ko">PC·모바일 로그인 화면 복구, 세션 만료 시 재표시</span><span class="en">Login screen back on PC and mobile; reappears on expiry</span></div></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel card full" style="margin-top:14px">
+      <h2><span class="ko">8. 다음에 정할 것</span><span class="en">8. Decisions still open</span></h2>
+      <p class="sub"><span class="ko">기능은 동작하지만, 운영 방식에 따라 정해야 할 항목이 남아 있습니다.</span><span class="en">The feature works; these depend on how operations want to run it.</span></p>
+      <div class="steps">
+        <div class="step">
+          <div class="n">NEXT 01</div>
+          <h3><span class="ko">구전산에도 넣을까</span><span class="en">Copy to legacy too?</span></h3>
+          <p><span class="ko">지금은 신전산에만 생깁니다. 구전산과 병행하는 동안 MySQL 에도 넣을지는 별도 결정이 필요합니다.</span><span class="en">New students exist only in the new system. Whether to also insert into MySQL during parallel running needs a decision.</span></p>
+          <span class="tag warn"><span class="ko">결정 필요</span><span class="en">Decision</span></span>
+        </div>
+        <div class="step">
+          <div class="n">NEXT 02</div>
+          <h3><span class="ko">요금·인보이스 연결</span><span class="en">Fees & invoice</span></h3>
+          <p><span class="ko">등록 폼은 요금 칸을 받지 않습니다. 인보이스 발행 경로와 이어 붙여야 합니다.</span><span class="en">The form takes no fee fields; it needs to connect to the invoice flow.</span></p>
+          <span class="tag info"><span class="ko">후속 개발</span><span class="en">Follow-up</span></span>
+        </div>
+        <div class="step">
+          <div class="n">NEXT 03</div>
+          <h3><span class="ko">목록 즉시 반영</span><span class="en">Instant list update</span></h3>
+          <p><span class="ko">등록 직후 목록에 바로 보이도록 화면 갱신을 붙일 수 있습니다.</span><span class="en">The list could refresh right after registering.</span></p>
+          <span class="tag good"><span class="ko">작은 개선</span><span class="en">Small fix</span></span>
+        </div>
+        <div class="step">
+          <div class="n">NEXT 04</div>
+          <h3><span class="ko">공용 계정 정리</span><span class="en">Shared accounts</span></h3>
+          <p><span class="ko">공용 4자리 계정은 임시입니다. 개인 계정으로 옮기면 등록자 기록이 정확해집니다.</span><span class="en">Shared 4-digit accounts are temporary; personal accounts make the creator record accurate.</span></p>
+          <span class="tag bad"><span class="ko">보안</span><span class="en">Security</span></span>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+    (function(){
+      var b=document.getElementById('langBtn'), L='en';
+      try{L=localStorage.getItem('smeag-lang')||'en';}catch(e){}
+      function set(l){L=l==='ko'?'ko':'en';document.documentElement.lang=L;b.textContent=L==='en'?'EN':'한';
+        try{localStorage.setItem('smeag-lang',L);}catch(e){}}
+      set(L); b.addEventListener('click',function(){set(L==='en'?'ko':'en');});
+    })();
+  </script>
+</body>
+</html>
