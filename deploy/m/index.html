@@ -420,6 +420,108 @@ function toast(title,msg,ok){const box=document.getElementById('mvToasts');
 /* dl 헬퍼(섹션 상세시트에서 자유 사용) */
 function mvDL(pairs){return '<dl class="mv-dl">'+pairs.filter(p=>p&&p[1]!=null&&p[1]!=='').map(p=>'<dt>'+esc(p[0])+'</dt><dd>'+(p[2]?p[1]:esc(p[1]))+'</dd>').join('')+'</dl>';}
 
+/* ===== 학생 신규 등록 (모바일 · 데스크톱 openStudentNew 와 같은 저장 경로) — 2026-12-05 =====
+   POST /api/edit {op:'student', data, idem, force?} → app.student_create (서버 Lv8+ 확인)
+   · 멱등키는 시트를 열 때 1개 · 저장 중 버튼 잠금 · 같은 이름+시작일이면 확인 후 force
+   · 저장 실패 시 입력값을 이 브라우저에 보관(데스크톱과 같은 키) → 다시 열면 복원 */
+const MV_STU_COURSES=[[14,"ESL(CAPITAL)"],[46,"ESL 2(CAPITAL)"],[34,"ESL-CAE"],[16,"Pre-IELTS"],[17,"IELTS 5.5"],[18,"IELTS 6.0"],[31,"IELTS 6.5"],[32,"IELTS 7.0"],[42,"Pre-TOEIC"],[25,"TOEIC 600"],[26,"TOEIC 700"],[27,"TOEIC 800"],[47,"TOEIC 900"],[48,"Pre-TOEFL"],[49,"TOEFL 3.5(60)"],[50,"TOEFL 4.0(80)"],[51,"TOEFL 4.5(90)"],[57,"TOEFL 5.0(100)"],[52,"Business"],[169,"ESL Junior (CAPITAL)"],[170,"ESL 2 Junior (CAPITAL)"],[67,"Capital Family Program(Parents)"],[68,"Capital Family Program(Child)"],[58,"Busybee(Nursery)"],[61,"Intensive IELTS(Vietnam)"],[65,"Encanto Summer camp(Vietnam)"],[56,"No Class"],[55,"4th campus intensive ielts"],[59,"Family course(parents)예전것1차"],[60,"Family course(child)예전것1차"],[43,"Pre-PTE"],[44,"PTE 50"],[45,"PTE 57"],[22,"PTE 64"],[37,"PTE 70"],[41,"GAC PREP"],[38,"GAC Level 1"],[28,"AQF course1"],[39,"GAC Level 2"],[29,"AQF course2"],[40,"GAC Level 3"],[33,"ESL russia group"],[62,"AG business"],[66,"Thai english camp"],[63,"Premium family course(child)"],[64,"Premium family course(parents)"],[69,"Thai camp"],[149,"Thai camp"],[72,"TOEFL FOUNDATION"],[70,"CEBU RESIDENT TOEFL SPECIAL CLASS(WEEKDAY)"],[73,"AG GROUP TOEFL(Junior)"],[90,"CEBU RESIDENT TOEFL SPECIAL CLASS(WEEKEND)"],[71,"SPEAKING MASTER"],[91,"Residence busybee(Filipino program)"],[53,"Business master 2"],[92,"TARLAC CLASS"],[54,"Business master 3"],[94,"Encanto family camp"],[93,"Encanto family camp(play school 2~4years)"],[95,"ENCANTO ESL"],[96,"ENCANTO ESL 2"],[171,"(supporter)Encanto play school(2~4year)"],[97,"(supporter)familycamp-child"],[98,"(supporter)parents-No class"],[99,"(supporter)familycamp-parents"],[168,"(supporter)familycamp-No class 2~3 year child"],[100,"ENCANTO Thai camp"],[164,"Thai junior camp"],[101,"China Encanto junior camp"],[102,"ENCANTO Russian camp"],[167,"Working holiday(Encanto)"]];
+const MV_STU_DRAFT='smeag-stunew-draft';
+function mvT(ko,en){return LANG==='en'?en:ko;}
+function mvOpenStudentNew(){
+  const T=mvT;
+  const idem='stunew:'+new Date().toISOString().slice(0,10).replace(/-/g,'')+':'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  const cs='width:100%;box-sizing:border-box;min-height:44px;padding:0 10px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:var(--r);font-size:15px';
+  const lb=(t,req)=>'<label style="display:block;font-size:12px;font-weight:700;color:var(--dim);margin:0 0 4px">'+t+(req?' <b style="color:var(--female)">*</b>':'')+'</label>';
+  const fld=(label,req,ctrl)=>'<div>'+lb(label,req)+ctrl+'</div>';
+  const inp=(id,ph,type)=>'<input id="'+id+'" type="'+(type||'text')+'" style="'+cs+'"'+(ph?' placeholder="'+esc(ph)+'"':'')+' autocomplete="off">';
+  const sel=(id,opts)=>'<select id="'+id+'" style="'+cs+'">'+opts+'</select>';
+  const sec=t=>'<div style="font-size:13px;font-weight:800;color:var(--accent-ink);margin-top:6px;padding-top:10px;border-top:1px solid var(--border)">'+t+'</div>';
+  const opt=(v,t)=>'<option value="'+esc(v)+'">'+esc(t)+'</option>';
+  const pick='<option value="">'+T('선택','Select')+'</option>';
+  const courses=((window.REAL&&REAL.courses&&REAL.courses.rows&&REAL.courses.rows.length)
+    ?REAL.courses.rows.filter(r=>r.state!=='N').map(r=>[r.idx,(r.en||r.ko||('#'+r.idx))+(r.campus?' · '+r.campus:'')]):MV_STU_COURSES);
+  const html='<div id="mvSn" style="display:flex;flex-direction:column;gap:12px">'
+   +sec(T('학생','Student'))
+   +fld(T('영문 이름','English name'),1,inp('snEName','HONG GILDONG'))
+   +fld(T('한글/현지 이름','Local name'),0,inp('snKName'))
+   +fld(T('성별','Gender'),1,sel('snGender',pick+opt('M',T('남 (M)','Male (M)'))+opt('F',T('여 (F)','Female (F)'))))
+   +fld(T('국적','Nationality'),0,sel('snNation',(DICT.nation||[]).filter(o=>o.v).map(o=>opt(o.v,o.t)).join('')))
+   +fld(T('나이','Age'),0,inp('snAge','','number'))
+   +fld(T('생년월일/여권','Birth / passport'),0,inp('snJumin','YYYY-MM-DD'))
+   +fld(T('연락처','Phone'),0,inp('snTel','','tel'))
+   +fld(T('주소','Address'),0,inp('snAddr'))
+   +sec(T('과정 · 기간','Course · period'))
+   +fld(T('캠퍼스','Campus'),1,sel('snCampus',pick+opt('CLASSIC','CLASSIC')+opt('SPARTA','ENCANTO')+opt('SPARTA PREMIUM','SPARTA PREMIUM')+opt('CAPITAL','CAPITAL')))
+   +fld(T('코스','Course'),0,sel('snCourse','<option value="">'+T('코스 선택','Select course')+'</option>'+courses.map(r=>opt(r[0],r[1])).join('')))
+   +fld(T('주 수','Weeks'),0,sel('snWeeks',pick+Array.from({length:52},(_,i)=>opt(i+1,(i+1)+T('주',' wk'))).join('')))
+   +fld(T('시작일','Start date'),1,inp('snSdate','','date'))
+   +fld(T('종료일','End date'),1,inp('snEdate','','date'))
+   +fld(T('출발일','Departure'),0,inp('snDep','','date'))
+   +fld(T('항공 · 픽업','Flight · pickup'),0,inp('snFlight',T('예: 5J 188 21:35 도착','e.g. 5J 188 arr 21:35')))
+   +fld(T('인실','Room type'),0,sel('snRLimit',pick+[1,2,3,4,5].map(n=>opt(n,n+T('인실','-person'))).join('')))
+   +sec(T('유학원','Agency'))
+   +fld(T('유학원 ID','Agency ID'),0,'<input id="snUhak" list="snUhakList" style="'+cs+'" autocomplete="off" placeholder="'+T('입력하면 목록','type to search')+'"><datalist id="snUhakList">'
+      +((window.REAL&&REAL.agencies&&REAL.agencies.length)?REAL.agencies.map(a=>[a.id,a.name||'']):(DICT.uhak||[]).filter(o=>o.v).map(o=>[o.v,o.t])).map(a=>opt(a[0],a[1])).join('')+'</datalist>')
+   +fld(T('수속 담당자','Agency contact'),0,inp('snConsult'))
+   +fld(T('담당자 전화','Contact phone'),0,inp('snUPhone','','tel'))
+   +sec(T('납부 · 메모','Payment · notes'))
+   +fld('PRE PAY',0,sel('snPrePay','<option value="">—</option>'+['SSP','SSP+VISA','SSP+VISA+Icard','VISA','VISA+Icard','Icard','ETC COMMENT'].map((t,i)=>opt(i+1,t)).join('')))
+   +fld(T('납부 방법','Pay channel'),0,sel('snPayCh',opt('account',T('계좌수금 (account)','Account'))+opt('center',T('센터수금 (center)','Center'))))
+   +fld(T('학생 정보 (건강·특이사항)','Student info (health · notes)'),0,'<textarea id="snInfo" style="'+cs+';height:64px;padding:8px 10px"></textarea>')
+   +fld(T('코멘트','Comment'),0,'<textarea id="snComment" style="'+cs+';height:54px;padding:8px 10px"></textarea>')
+   +'<div id="snMsg"></div>'
+   +'<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px;position:sticky;bottom:0;background:var(--surface);padding:8px 0 2px">'
+   +'<button id="snCancel" style="min-height:48px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:15px;font-weight:700;border-radius:var(--r)">'+T('취소','Cancel')+'</button>'
+   +'<button id="snSave" style="min-height:48px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);font-size:15px;font-weight:800;border-radius:var(--r)">💾 '+T('등록','Register')+'</button></div>'
+   +'</div>';
+  const bd=openSheet('🧾 '+T('신규 학생 등록','New student registration'),html);
+  const $=id=>bd.querySelector('#'+id);
+  const F={uhak_id:'snUhak',uhak_consult:'snConsult',uhak_phone:'snUPhone',e_name:'snEName',k_name:'snKName',s_gender:'snGender',
+    s_nation:'snNation',s_age:'snAge',s_jumin:'snJumin',s_tel:'snTel',s_addr:'snAddr',s_campus:'snCampus',course_info:'snCourse',
+    course_info_week:'snWeeks',s_sdate:'snSdate',s_edate:'snEdate',s_departure:'snDep',s_flight:'snFlight',r_limit:'snRLimit',
+    pre_pay:'snPrePay',pay_channel:'snPayCh',s_info:'snInfo',comment:'snComment'};
+  const read=()=>{const d={};for(const k in F){const v=($(F[k]).value||'').trim();if(v!=='')d[k]=v;}if(d.course_info_week)d.s_period=d.course_info_week;return d;};
+  const msg=(h,bad)=>{const m=$('snMsg');m.innerHTML=h?'<div style="padding:10px 12px;border:1px solid '+(bad?'var(--female)':'var(--border)')+';border-radius:var(--r);font-size:13px;line-height:1.5;color:'+(bad?'var(--female)':'var(--text)')+'">'+h+'</div>':'';if(h)m.scrollIntoView({block:'nearest'});};
+  try{const dr=JSON.parse(localStorage.getItem(MV_STU_DRAFT)||'null');
+    if(dr&&dr.data){for(const k in F)if(dr.data[k]!=null)$(F[k]).value=dr.data[k];
+      msg(T('지난번 저장하지 못한 입력값을 불러왔습니다.','Restored your unsaved input from last time.')+' <button id="snClr" style="margin-left:6px;min-height:32px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)">'+T('비우기','Clear')+'</button>');
+      const c=$('snClr');if(c)c.onclick=()=>{localStorage.removeItem(MV_STU_DRAFT);for(const k in F)if(k!=='pay_channel'&&k!=='s_nation')$(F[k]).value='';msg('');};}}catch(e){}
+  let endAuto=!$('snEdate').value;
+  const autoEnd=()=>{if(!endAuto)return;const s=$('snSdate').value,w=+$('snWeeks').value;if(!s||!w)return;
+    const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+w*7-1);$('snEdate').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+  $('snSdate').onchange=autoEnd;$('snWeeks').onchange=autoEnd;$('snEdate').oninput=()=>{endAuto=false;};
+  $('snCancel').onclick=closeSheet;
+  let busy=false;
+  const save=async force=>{
+    if(busy)return;const d=read();const miss=[];
+    if(!d.e_name)miss.push(T('영문 이름','English name'));if(!d.s_gender)miss.push(T('성별','Gender'));
+    if(!d.s_campus)miss.push(T('캠퍼스','Campus'));if(!d.s_sdate)miss.push(T('시작일','Start date'));if(!d.s_edate)miss.push(T('종료일','End date'));
+    if(miss.length){msg(T('필수 칸을 채워 주세요: ','Please fill in: ')+esc(miss.join(', ')),true);return;}
+    if(d.s_edate<d.s_sdate){msg(T('종료일이 시작일보다 빠릅니다.','End date is before start date.'),true);return;}
+    busy=true;const b=$('snSave'),orig=b.innerHTML;b.disabled=true;b.style.opacity='.6';b.textContent=T('저장 중…','Saving…');
+    try{localStorage.setItem(MV_STU_DRAFT,JSON.stringify({at:Date.now(),data:d}));}catch(e){}
+    let r;
+    try{const res=await fetch('/api/edit',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({op:'student',data:d,idem,force:!!force})});
+      r=await res.json().catch(()=>({ok:false,error:'bad_json',message:T('응답 해석 실패','Bad response')}));
+      if(res.status===401&&!r.error)r.error='no_session';
+    }catch(e){r={ok:false,error:'network',message:String((e&&e.message)||e)};}
+    busy=false;b.disabled=false;b.style.opacity='';b.innerHTML=orig;
+    if(r&&r.ok){try{localStorage.removeItem(MV_STU_DRAFT);}catch(e){}closeSheet();
+      toast(T('학생 등록 완료','Student registered'),' #'+r.s_idx+' '+(r.e_name||'')+T(' — 목록은 새로고침하면 보입니다.',' — refresh the list to see it.'),true);return;}
+    if(r&&r.error==='need_confirm'){
+      const list=(r.dups||[]).map(x=>'#'+x.s_idx+' '+esc(x.e_name||'')+(x.k_name?' ('+esc(x.k_name)+')':'')+' · '+esc(x.uhak_id||'-')+' · '+esc(x.s_campus||'')+' · '+esc(x.now_status||'')).join('<br>');
+      msg('<b>'+T('같은 이름·같은 시작일 학생이 이미 있습니다.','A student with the same name and start date already exists.')+'</b><br>'+list
+        +'<div style="margin-top:8px"><button id="snForce" style="min-height:40px;padding:0 14px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);font-weight:800;border-radius:8px">'+T('그래도 등록','Register anyway')+'</button></div>',true);
+      $('snForce').onclick=()=>save(true);return;}
+    if(r&&r.error==='no_session'){msg(T('로그인 세션이 만료되어 저장하지 못했습니다. 입력값은 이 휴대폰에 보관했습니다 — 다시 로그인한 뒤 [신규 등록]을 열어 [등록]을 누르세요.',
+      'Not saved: your login session expired. Your input is kept on this phone — log in again, reopen New registration and press Register.'),true);return;}
+    if(r&&r.error==='forbidden'){msg(T('저장 권한이 없습니다 (Lv8 이상 필요).','You need Lv8+ to register students.'),true);return;}
+    msg(esc((r&&r.message)||T('저장에 실패했습니다.','Save failed.'))+(r&&r.error_id?' (error #'+esc(r.error_id)+')':'')+'<br>'+T('입력값은 이 휴대폰에 보관했습니다.','Your input is kept on this phone.'),true);
+  };
+  $('snSave').onclick=()=>save(false);
+}
+
 /* ================= 메뉴/라우팅 ================= */
 /* 데스크톱 CATS/MENU 를 모바일 그룹으로 축약. handler 미지정 spec 계열은 M_table 로 폴백. */
 /* 레거시(smeadmin.com) 메뉴 100% 정합 — 카테고리 9개·순서·라벨·번호(1. / 1.1. …) 그대로.
@@ -1007,6 +1109,7 @@ window.M_students=(function(){
           +'<button class="mv-segb'+(state.mode==='manage'?' on':'')+'" data-mode="manage">수강등록관리</button>'
           +'<button class="mv-segb'+(state.mode==='list'?' on':'')+'" data-mode="list">STUDENT LIST</button>'
         +'</div>'
+        +'<button class="mv-more" data-stunew style="margin-top:0;background:var(--accent);color:var(--accent-ink);border-color:var(--accent)">🧾 '+(LANG==='en'?'New registration':'신규 등록 신청')+'</button>'
         +'<div class="mv-search"><input class="mv-sinput" data-search placeholder="이름(EN)·한글명 검색" value="'+esc(state.q)+'"/></div>'
         +'<div class="mv-kpi">'
           +'<div class="mv-kpi-b"><span class="mv-kpi-n">'+nf(meta.student_info_total||0)+'</span><span class="mv-kpi-l">전체 재학생</span></div>'
@@ -1024,6 +1127,7 @@ window.M_students=(function(){
     chipsEl=root.querySelector('.mv-chips');
     listEl=root.querySelector('.mv-list');
     root.addEventListener('click',function(e){
+      if(e.target.closest('[data-stunew]')){mvOpenStudentNew();return;}
       var mb=e.target.closest('[data-mode]');if(mb){setMode(mb.getAttribute('data-mode'));return;}
       if(e.target.closest('[data-filter]')){openFilter();return;}
       if(e.target.closest('[data-clear]')){state.f={nat:'',status:'',sex:'',campus:''};state.shown=25;renderChips();renderList();return;}

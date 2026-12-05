@@ -834,3 +834,8 @@
 ## 2026-12-05 STUDENT LIST 에도 「🧾 신규 등록 신청」 버튼
 - 요청: "student list에 학생 신규 등록이 있어야 한다". `R.stdlist` 에 수강등록관리와 같은 `extraBtn`(data-stunew) 추가 → 같은 openStudentNew 모달·/api/edit op:'student' 경로 재사용(멱등키·더블서밋 가드 동일).
 - 라이브 배포 + alias set, 라이브 index.html 해시 = 로컬. Playwright(라이브): STUDENT LIST 화면에 버튼 렌더·모달 열림 · 오류 0.
+
+## 2026-12-05 모바일(/m/)에도 학생 신규 등록
+- 학생 화면(수강등록관리·STUDENT LIST 공용 M_students) 상단에 「🧾 신규 등록 신청 / New registration」 버튼 → 하단 시트 폼 `mvOpenStudentNew()`.
+- 데스크톱과 같은 저장 경로(POST /api/edit op:'student' → app.student_create, 서버 Lv8+), 같은 멱등키·잠금·중복의심 확인(force)·필수/날짜 검증·시작일+주수→종료일 자동·실패 시 입력값 보관(같은 localStorage 키).
+- 배포+alias, 라이브 /m/ 해시 일치. 로컬 Playwright(390px): 필수칸 검증·종료일 자동 확인 / 라이브(읽기 전용): 시트 열림·23칸·오류 0. 로그인 상태 실저장은 미검증(공용계정 접근 불가).
