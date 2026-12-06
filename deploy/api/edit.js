@@ -32,6 +32,24 @@ import pg from "pg";
 const SECRET = process.env.AUTH_SESSION_SECRET || "CHANGE_ME_dev_only_secret";
 const COOKIE = "sme_session";
 const WRITE_MIN_LEVEL = 8;
+const PRICE_MIN_LEVEL = 9;   // 연도별 학비표 수정·복사(조회는 WRITE_MIN_LEVEL)
+const PRICE_COLS = ["p_kor", "p_jap", "p_chi", "p_twa", "p_vtn", "p_rus", "p_sa", "p_mgl", "p_etc"];
+// 국적 → 학비표 칸·통화 (kor=원, jap=엔, 그 외=달러, 칸 없으면 p_etc)
+const NAT_COL = { kor: "p_kor", jap: "p_jap", chi: "p_chi", twa: "p_twa", vtn: "p_vtn", rus: "p_rus", sa: "p_sa", mgl: "p_mgl" };
+export const natUnit = (n) => (n === "kor" ? "won" : n === "jap" ? "yen" : "$");
+async function priceList(c, year) {
+  const { rows } = await c.query(
+    `select year, kind, item_key, label, campus, active, ${PRICE_COLS.join(",")}, updated_by, updated_at
+       from app.tuition_price where year = $1 order by kind, (case when item_key ~ '^\d+$' then item_key::int end), item_key`, [year]);
+  return rows.map((r) => { for (const k of PRICE_COLS) r[k] = r[k] == null ? null : Number(r[k]); return r; });
+}
+// 학비표 행에서 국적 단가(주당). 국적 칸이 비면 kor/jap 외에는 p_etc
+const priceOf = (row, nation) => {
+  if (!row) return null;
+  const col = NAT_COL[nation] || "p_etc";
+  const v = Number(row[col]) || ((nation === "kor" || nation === "jap") ? 0 : Number(row.p_etc) || 0);
+  return v > 0 ? v : null;
+};
 const MAX_SPLITS = 20;             // 분할납부 행 상한(입력 폭주 방지)
 
 const PG = {
@@ -247,7 +265,7 @@ export async function feeBase(c, sidx) {
             coalesce(fee_etc1,'') fee_etc1, coalesce(fee_etc2,'') fee_etc2,
             coalesce(fee_prepay1,'') fee_prepay1, coalesce(fee_prepay2,'') fee_prepay2,
             coalesce(fee_gac_local,'') fee_gac_local, coalesce(exchange_rate,'') exchange_rate,
-            lower(coalesce(s_nation,'')) s_nation
+            lower(coalesce(s_nation,'')) s_nation, coalesce(room_info_detail,'') room_detail
        from legacy.student_info where s_idx = $1`, [sidx]);
   const st = rows[0];
   if (!st) return null;
@@ -276,7 +294,8 @@ export async function feeBase(c, sidx) {
   if (fee.inv_date && priceYear && fee.inv_date.slice(0, 4) > priceYear) feeWarn.push("invoice_after_reg_year");
   // 주통화 추정: 레거시 입학금 100($) / 100,000(원)
   const reg = NUMV(fee.fee_regist1), cls = NUMV(fee.fee_class1);
-  const main = reg >= 10000 || cls >= 100000 ? "won" : "$";
+  // 국적 기준(kor=원, jap=엔, 그 외=$). 국적이 없으면 레거시 추정(입학금 100($)/100,000(원))
+  const main = NAT_COL[st.s_nation] || st.s_nation ? natUnit(st.s_nation) : (reg >= 10000 || cls >= 100000 ? "won" : "$");
   const lines = [];
   const add = (key, label, group, unit, amount, src, detail) =>
     lines.push({ key, label, group, unit, registered: Math.round(amount * 100) / 100, src, detail: detail || "" });
@@ -323,8 +342,27 @@ export async function feeBase(c, sidx) {
   if (!lines.some((l) => l.group === "visa"))   // 비자 기록이 없어도 칸은 보여준다(직원 입력용)
     add("visa", "Visa / SSP / I-card", "visa", "peso", 0, "(no record)");
 
+  // 등록 연도 학비표(app.tuition_price) — 코스·방 변경 시 새 금액 자동 조회용
+  let prices = [];
+  if (/^\d{4}$/.test(priceYear)) {
+    try { prices = await priceList(c, Number(priceYear)); } catch (_) { prices = []; }
+  }
+  // room_info_detail = 구간별 정원("2,3," = 2인실 → 3인실), room_info_week = 구간별 주수. 현재 방 = 마지막 구간
+  const occs = String(st.room_detail || "").split(",").map((x) => Number(x)).filter((x) => x > 0);
+  const occ = occs.length ? occs[occs.length - 1] : null;
+  const curCourse = prices.find((r) => r.kind === "course" && r.item_key === String(st.course_info));
+  const curDorm = occ ? prices.find((r) => r.kind === "dorm" && r.item_key === String(occ)) : null;
+  const price_list = {
+    year: priceYear, available: prices.length > 0, unit: natUnit(st.s_nation), nation: st.s_nation,
+    occupancy: occ, room_segments: occs, course_key: String(st.course_info || ""),
+    current: { course: priceOf(curCourse, st.s_nation), dorm: priceOf(curDorm, st.s_nation) },
+    course: prices.filter((r) => r.kind === "course").map((r) => ({ key: r.item_key, label: r.label, campus: r.campus,
+      active: r.active, weekly: priceOf(r, st.s_nation) })),
+    dorm: prices.filter((r) => r.kind === "dorm").map((r) => ({ key: r.item_key, label: r.label, weekly: priceOf(r, st.s_nation) })),
+  };
   return {
     ok: true,
+    price_list,
     student: {
       s_idx: st.s_idx, e_name: st.e_name, k_name: st.k_name, uhak_id: st.uhak_id, campus: st.campus,
       course_info: st.course_info, course_week: st.course_week, s_period: st.s_period,
@@ -410,6 +448,19 @@ export default async function handler(req, res) {
           if (r.rows[0]) out.bank = { name: r.rows[0].bank_name, account: r.rows[0].bank_account };
         }
         return res.end(JSON.stringify(out));
+      }
+      // 연도별 학비표: GET /api/edit?op=prices&year=2026 (직원 전용)
+      if (gop === "prices") {
+        if (level < WRITE_MIN_LEVEL) {
+          res.statusCode = 403;
+          return res.end(JSON.stringify({ ok: false, error: "forbidden",
+            message: `조회 권한이 없습니다(Lv${level} < Lv${WRITE_MIN_LEVEL}).` }));
+        }
+        const c = await getClient();
+        const ys = await c.query(`select year, count(*)::int n, max(updated_at) updated_at from app.tuition_price group by year order by year`);
+        const year = Number(url.searchParams.get("year")) || (ys.rows.length ? ys.rows[ys.rows.length - 1].year : new Date().getFullYear());
+        return res.end(JSON.stringify({ ok: true, year, years: ys.rows, rows: await priceList(c, year),
+          can_edit: level >= PRICE_MIN_LEVEL }));
       }
       // Wise 실시간 환율: GET /api/edit?op=fxrate&target=KRW&units=$,peso
       if (gop === "fxrate") {
@@ -593,6 +644,49 @@ export default async function handler(req, res) {
 
     // ── 변경·환불 신청서(A2) — 기존 등록 교육비·로컬·비자비용 기준 계산 ──────────
     //   결과(환불액·차액)는 RPC 가 줄별로 다시 계산한다. 여기서는 모양만 정리.
+    // 연도별 학비표 저장/전년도 복사 (Lv9+). 레거시 course_info/room_info 는 건드리지 않음.
+    if (body.op === "price_save" || body.op === "price_copy") {
+      if (level < PRICE_MIN_LEVEL) {
+        res.statusCode = 403;
+        return res.end(JSON.stringify({ ok: false, error: "forbidden",
+          message: `학비표 수정 권한이 없습니다(Lv${level} < Lv${PRICE_MIN_LEVEL}).` }));
+      }
+      const year = Number(body.year);
+      if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_year" }));
+      }
+      if (body.op === "price_copy") {
+        const from = Number(body.from);
+        if (!Number.isInteger(from) || from === year) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ ok: false, error: "bad_from" }));
+        }
+        return res.end(JSON.stringify(await rpc("select app.tuition_price_copy($1,$2,$3) as r", [from, year, actor])));
+      }
+      const rows = [];
+      for (const r of (Array.isArray(body.rows) ? body.rows : []).slice(0, 500)) {
+        if (!r || !["course", "dorm"].includes(r.kind) || !/^[\w-]{1,20}$/.test(String(r.item_key || ""))) continue;
+        const o = { kind: r.kind, item_key: String(r.item_key), label: S(r.label, 80), campus: S(r.campus, 10),
+          active: r.active !== false };
+        for (const k of PRICE_COLS) {
+          const v = r[k] == null || r[k] === "" ? "" : Number(String(r[k]).replace(/[^0-9.]/g, ""));
+          if (v !== "" && (!Number.isFinite(v) || v < 0 || v > 100000000)) {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ ok: false, error: "bad_price", message: `${o.kind} ${o.item_key} ${k} 값이 잘못됐습니다.` }));
+          }
+          o[k] = v === "" ? "" : String(v);
+        }
+        rows.push(o);
+      }
+      if (!rows.length) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "no_rows", message: "저장할 학비표 행이 없습니다." }));
+      }
+      return res.end(JSON.stringify(await rpc("select app.tuition_price_save($1,$2::jsonb,$3,$4) as r",
+        [year, JSON.stringify(rows), actor, idem])));
+    }
+
     if (body.op === "chgref_new") {
       const sidx = Number(body.sidx);
       if (!Number.isFinite(sidx) || sidx <= 0) {
@@ -661,7 +755,7 @@ export default async function handler(req, res) {
 
     res.statusCode = 400;
     return res.end(JSON.stringify({ ok: false, error: "bad_op",
-      message: "op 은 chgref | chgref_new | centerpay | member | student 중 하나입니다." }));
+      message: "op 은 chgref | chgref_new | centerpay | member | student | price_save | price_copy 중 하나입니다." }));
   } catch (e) {
     shared = null;
     res.statusCode = 500;
