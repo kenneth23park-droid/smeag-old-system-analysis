@@ -948,3 +948,26 @@
   저장 형식은 레거시 그대로: 1코스 course_info_detail "14"/course_info_week "4", 2코스 이상 "14,46,"/"4,4,"(끝 쉼표), course_cate=코스 수, course_info=첫 코스, s_period=PERIOD 주 수.
 - 종료일 규칙은 유지(시작+주×7−1, 토요일): 2025년 이후 실데이터 최빈값(−1: 671건, −3: 336, 0: 112, −2: 103).
 - 검증: 로컬 Chrome(오류 0, 임시보관 페이로드로 저장 형식 확인·복원 확인). 라이브 배포+alias, stuform 비로그인 401 확인, 쿼리는 DB 읽기 전용으로 확인(그룹 12, 계좌 3종). 실제 학생 등록은 하지 않음.
+
+## 2026-12-06 모바일 신규 학생 등록도 데스크톱(STUDENT MANAGEMENT INFORMATION)과 동일하게
+- `deploy/m/index.html` `mvOpenStudentNew()`: 데스크톱 openStudentNew 와 같은 섹션·행 순서·라벨·저장 칸(F 맵)·동기화 로직(계좌/그룹 stuform, MULTI COURSE 1~7, DORM CAMPUS, INVOICE FORMAT·GAC 잠금, 생일+여권→s_jumin, 만나이, 건강, PERIOD CALC, 임시보관).
+  폰 폭이라 4칸 표 대신 (라벨|입력) 2칸 표로 한 쌍씩 펼침. 하단 고정 LIST/SUBMIT. EN 모드 자동번역 깨짐 방지로 한글 보조라벨은 T() 처리. AGENCY COMMENT=s_info, STAFF COMMENT=comment.
+- 데스크톱 코멘트 칸 id 교정(세션 -36: AGENCY COMMENT→snInfo, STAFF COMMENT→snComment) 함께 커밋.
+- 배포+alias, 390px 화면 Playwright 검증(라디오·나이·종료일·멀티코스 2행·가로 넘침 없음·오류 0). 실제 등록은 안 함.
+
+## 2026-12-06 연도별 학비표 DB(app.tuition_price) + 변경 신청서 자동 조회
+- 배경: 레거시 `course_info`/`room_info` 의 `i_pay*` 는 "현재" 주당 단가 1벌뿐(연도 없음) — 연도 바뀌면 덮어써짐.
+  실제 학비 최빈값 확인: 2022~2024 와 2025~2026 단가가 다름(예: KOR ESL ₩200,000 → ₩210,000/주, JAP IELTS5.5 ¥35,750 → ¥37,750).
+- 스키마 `migration/schema/tuition_price.sql` (Supabase 적용 완료):
+  `app.tuition_price(year, kind course|dorm, item_key, label, campus, active, p_kor·p_jap·p_chi·p_twa·p_vtn·p_rus·p_sa·p_mgl·p_etc)` 주당 단가,
+  `app.tuition_price_log`(변경 전후·작성자·멱등키), `tuition_price_of()`·`tuition_price_save()`(멱등)·`tuition_price_copy()`(빈 항목만).
+  코스 = course_info.i_idx, 기숙사 = 정원(1~8인실). 통화 kor 원·jap 엔·그 외 $ (국적 칸 없으면 p_etc).
+  시드: 2025·2026 = 레거시 현재 단가(실제 학비와 일치 확인), 코스 71·기숙사 7종. 2027 은 미시드(화면에서 복사 후 수정).
+- API `/api/edit`: `GET op=prices&year=`(Lv8+), `POST op=price_save|price_copy`(Lv9+, 멱등키). feebase 에 `price_list`
+  (등록 연도 학비표·현재 코스/정원 단가·국적 단가) 추가. 주통화를 국적 기준으로(jap=엔 — 기존엔 엔이 $/원으로 표기되던 문제 수정).
+- 기숙사 구간: `room_info_detail`/`room_info_week` = 구간별 정원·주수(예 "2,3,"/"4,24," → 2인실 4주 + 3인실 24주, $240×4+$210×24=$6,000 ✓). 현재 방 = 마지막 구간.
+- 신청서(코스·방 변경): 「새 코스」(학비표 단가 표시)·「새 방(정원)」 선택 → 바뀐 항목만 등록 연도 학비표로 계산:
+  새 금액 = 기존 단가 × 적용일까지 사용 주 + 학비표 단가 × 남은 주. 안 바뀐 항목은 기존 단가 비례. 학비표 없으면 경고·수동 입력.
+- 화면 「2.1.학비표 (연도별)」(Student 메뉴): 연도 선택·기숙사/코스 표 편집·판매중지 보기·「전년도 → 올해 복사」·저장(Lv9+).
+- 검증: SQL 롤백 테스트(복사 78·저장·멱등 재전송 dup·2027 조회) · feeBase(JAP ¥151,000/4주=¥37,750 = 학비표 ✓, TWA $1,760/8주=$220 ✓)
+  · 라이브 Playwright(학비표 화면 78항목·2027 없음 안내·복사 버튼 / #101286 4인실→1인실 $780→$1,180 = $295×4, 페이지 오류 0) · 배포+alias.

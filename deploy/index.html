@@ -5010,7 +5010,7 @@ async function openChgRefForm(sidx,kind){
       S.pTui=pc&&pc.weekly?pc.weekly:null;S.pDorm=pd&&pd.weekly?pd.weekly:null;
       // 적용일까지 사용한 주(시작한 주 포함)는 기존 등록 단가, 남은 주는 새 단가
       S.uc=start&&b&&b>start?Math.min(W,S.newWeeks,Math.ceil((crfDays(start,b)+1)/7)):0;U=S.uc;
-      var rest=Math.max(0,S.newWeeks-S.uc),split=S.uc?T(' (사용 '+S.uc+'주는 기존 단가, 남은 '+rest+'주',' (used '+S.uc+' wk at registered rate, remaining '+rest+' wk'):T(' (',' (');
+      var rest=Math.max(0,S.newWeeks-S.uc),split=S.uc?T(' (사용 '+S.uc+'주는 기존 단가, 남은 '+rest+'주',' (used '+S.uc+' wk at registered rate, remaining '+rest+' wk'):T(' ('+rest+'주',' ('+rest+' wk');
       var parts=[];
       if(cChg)parts.push(S.pTui!=null?T('새 코스 수업료','New course tuition')+split+' × '+T(PY+'년 학비표 ',PY+' price list ')+crfFmt(S.pTui,PL.unit)+T('/주)','/wk)')
         :T('⚠ 새 코스의 '+PY+'년 학비표 단가 없음 — 직접 입력','⚠ No '+PY+' price for the new course — enter manually'));
