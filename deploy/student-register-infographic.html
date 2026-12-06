@@ -142,12 +142,13 @@
   <div class="wrap">
     <section class="hero">
       <div class="panel hero-main">
-        <div class="eyebrow">Student Registration · 2026-12-05</div>
+        <div class="eyebrow">Student Registration · PC + Mobile · 2026-12-06</div>
         <h1><span class="ko">신전산 학생 신규 등록<br/>한 장으로 읽는 인포그래픽</span><span class="en">New-System Student Registration<br/>on a single page</span></h1>
-        <p class="lead"><span class="ko">레거시 <code>student_modify.php</code> 의 학생·과정·기숙사 칸을 하나의 입력 모달로 옮기고, 저장은 DB 함수 <code>app.student_create</code> 한 곳에서 검증합니다. 구전산 MySQL 원본은 건드리지 않습니다.</span><span class="en">The student, course and dorm fields of legacy <code>student_modify.php</code> move into one input modal, and every save is validated in a single DB function, <code>app.student_create</code>. The original legacy MySQL is never touched.</span></p>
+        <p class="lead"><span class="ko">레거시 <code>student_modify.php</code> 의 학생·과정·기숙사 칸을 하나의 입력 창(PC 모달 · 모바일 하단 시트)으로 옮기고, 저장은 DB 함수 <code>app.student_create</code> 한 곳에서 검증합니다. 구전산 MySQL 원본은 건드리지 않습니다.</span><span class="en">The student, course and dorm fields of legacy <code>student_modify.php</code> move into one input form (a modal on PC, a bottom sheet on mobile), and every save is validated in a single DB function, <code>app.student_create</code>. The original legacy MySQL is never touched.</span></p>
         <div class="meta">
           <span class="pill"><span class="ko">상태: 라이브 운영</span><span class="en">Status: live</span></span>
-          <span class="pill"><span class="ko">화면: 수강등록관리 → 🧾 신규 등록 신청</span><span class="en">Screen: Course Registration → 🧾 New registration</span></span>
+          <span class="pill"><span class="ko">PC: 수강등록관리 · STUDENT LIST → 🧾 신규 등록 신청</span><span class="en">PC: Course Registration · STUDENT LIST → 🧾 New registration</span></span>
+          <span class="pill"><span class="ko">모바일: 학생 화면 → 🧾 신규 등록 신청</span><span class="en">Mobile: Students screen → 🧾 New registration</span></span>
           <span class="pill"><span class="ko">저장 권한: Lv8 이상</span><span class="en">Save permission: Lv8+</span></span>
           <span class="pill"><span class="ko">번호 대역: 900,000,001~</span><span class="en">ID range: 900,000,001+</span></span>
         </div>
@@ -203,17 +204,18 @@
         <p class="sub"><span class="ko">클라이언트·API·DB 세 곳에서 같은 규칙으로 검사합니다.</span><span class="en">The same rules are checked in three places: browser, API and DB.</span></p>
         <div class="flow">
           <div class="flow-item"><div class="k"><span class="ko">STEP 1</span><span class="en">STEP 1</span></div><div class="v"><span class="ko"><b>로그인</b> 로그인 화면에서 Lv8 이상 계정으로 들어옵니다. 세션이 끊기면 로그인 화면이 다시 뜹니다.</span><span class="en"><b>Log in</b> Enter with a Lv8+ account. If the session expires, the login screen comes back.</span></div></div>
-          <div class="flow-item"><div class="k"><span class="ko">STEP 2</span><span class="en">STEP 2</span></div><div class="v"><span class="ko"><b>입력</b> 유학원·이름·성별·국적·캠퍼스·코스·주수·시작일을 입력합니다. 종료일은 자동입니다.</span><span class="en"><b>Fill in</b> Agency, name, gender, nationality, campus, course, weeks, start date. The end date fills itself.</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">STEP 2</span><span class="en">STEP 2</span></div><div class="v"><span class="ko"><b>입력</b> PC 모달 또는 모바일 하단 시트에서 유학원·이름·성별·국적·캠퍼스·코스·주수·시작일을 입력합니다. 종료일은 자동입니다.</span><span class="en"><b>Fill in</b> In the PC modal or the mobile bottom sheet: agency, name, gender, nationality, campus, course, weeks, start date. The end date fills itself.</span></div></div>
           <div class="flow-item"><div class="k"><span class="ko">STEP 3</span><span class="en">STEP 3</span></div><div class="v"><span class="ko"><b>검증</b> 필수값·날짜 형식·기간·허용 칸을 확인하고, 같은 영문 이름 + 같은 시작일 학생이 있으면 확인을 받습니다.</span><span class="en"><b>Validate</b> Required fields, date format, range and allowed columns; a same-name same-start student asks for confirmation.</span></div></div>
           <div class="flow-item"><div class="k"><span class="ko">STEP 4</span><span class="en">STEP 4</span></div><div class="v"><span class="ko"><b>저장</b> 학생 행 + 발급 이력(<code>student_created</code>) + 변경로그(op=insert) + 감사기록(<code>write_audit</code>)을 한 번에 남깁니다.</span><span class="en"><b>Save</b> Student row + issue record (<code>student_created</code>) + change log (op=insert) + audit (<code>write_audit</code>) in one go.</span></div></div>
         </div>
       </div>
       <div class="lane">
         <h3><span class="ko">3. 화면 구성</span><span class="en">3. Screens</span></h3>
-        <p class="sub"><span class="ko">기존 목록 화면에 버튼 하나를 더하고, 나머지는 모달 안에서 끝냅니다.</span><span class="en">One button on the existing list; everything else happens inside the modal.</span></p>
+        <p class="sub"><span class="ko">기존 목록 화면에 버튼 하나를 더하고, 나머지는 입력 창 안에서 끝냅니다. PC·모바일 모두 같습니다.</span><span class="en">One button on the existing list; everything else happens inside the form, on PC and mobile alike.</span></p>
         <div class="matrix">
-          <div class="rule-row"><div class="left">STUDENT LIST</div><div class="bar"><div class="fill g1"></div></div><div class="note"><span class="ko">진입 버튼</span><span class="en">Entry button</span></div></div>
-          <div class="rule-row"><div class="left">NEW FORM</div><div class="bar"><div class="fill g3"></div></div><div class="note"><span class="ko">3열 입력 모달</span><span class="en">3-column modal</span></div></div>
+          <div class="rule-row"><div class="left">PC LIST</div><div class="bar"><div class="fill g1"></div></div><div class="note"><span class="ko">진입 버튼 ×2</span><span class="en">Entry button ×2</span></div></div>
+          <div class="rule-row"><div class="left">PC FORM</div><div class="bar"><div class="fill g3"></div></div><div class="note"><span class="ko">3열 입력 모달</span><span class="en">3-column modal</span></div></div>
+          <div class="rule-row"><div class="left">MOBILE FORM</div><div class="bar"><div class="fill g3" style="width:64%"></div></div><div class="note"><span class="ko">1열 하단 시트</span><span class="en">1-column sheet</span></div></div>
           <div class="rule-row"><div class="left">DUP CONFIRM</div><div class="bar"><div class="fill g2"></div></div><div class="note"><span class="ko">그래도 등록</span><span class="en">Register anyway</span></div></div>
           <div class="rule-row"><div class="left">DRAFT</div><div class="bar"><div class="fill g4"></div></div><div class="note"><span class="ko">보관·복원</span><span class="en">Keep & restore</span></div></div>
         </div>
@@ -227,9 +229,39 @@
       </div>
     </section>
 
+    <section class="grid" style="margin:14px 0">
+      <article class="panel card wide7">
+        <h2><span class="ko">4. 모바일에서 등록</span><span class="en">4. Registering on mobile</span></h2>
+        <p class="sub"><span class="ko">휴대폰(<code>/m/</code>)에서도 같은 학생을 같은 규칙으로 등록합니다. 화면 모양만 다르고 저장 경로는 하나입니다.</span><span class="en">On the phone (<code>/m/</code>) the same student is registered under the same rules. Only the layout differs; there is one save path.</span></p>
+        <div class="compare">
+          <div class="box">
+            <div class="n" style="color:var(--accent2);font-weight:800;font-size:12px;letter-spacing:.08em">PC</div>
+            <h3 style="margin:8px 0"><span class="ko">목록 툴바 → 3열 모달</span><span class="en">List toolbar → 3-column modal</span></h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;line-height:1.6"><span class="ko">수강등록관리·STUDENT LIST 툴바의 <b>🧾 신규 등록 신청</b>. 23칸을 3열로 한 화면에 봅니다.</span><span class="en"><b>🧾 New registration</b> in the Course Registration and STUDENT LIST toolbars. All 23 fields on one screen in 3 columns.</span></p>
+          </div>
+          <div class="mid">⇄</div>
+          <div class="box">
+            <div class="n" style="color:var(--accent);font-weight:800;font-size:12px;letter-spacing:.08em">MOBILE</div>
+            <h3 style="margin:8px 0"><span class="ko">학생 화면 → 하단 시트</span><span class="en">Students screen → bottom sheet</span></h3>
+            <p style="margin:0;color:var(--muted);font-size:13px;line-height:1.6"><span class="ko">학생 화면 검색창 위의 <b>🧾 신규 등록 신청</b>. 같은 23칸을 1열로 내려 쓰고, [취소]·[등록] 버튼은 아래에 고정됩니다.</span><span class="en"><b>🧾 New registration</b> above the search box on the Students screen. The same 23 fields in one column, with Cancel and Register pinned at the bottom.</span></p>
+          </div>
+        </div>
+      </article>
+      <article class="panel card wide5">
+        <h2><span class="ko">모바일도 똑같이 지키는 것</span><span class="en">What mobile keeps the same</span></h2>
+        <p class="sub"><span class="ko">PC와 다른 규칙은 없습니다.</span><span class="en">No rule differs from PC.</span></p>
+        <div class="flow">
+          <div class="flow-item"><div class="k"><span class="ko">저장</span><span class="en">Save</span></div><div class="v"><span class="ko"><code>/api/edit</code> op:'student' → <code>app.student_create</code></span><span class="en"><code>/api/edit</code> op:'student' → <code>app.student_create</code></span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">중복</span><span class="en">Dupes</span></div><div class="v"><span class="ko">버튼 잠금 · 멱등키 · 같은 이름+시작일 확인</span><span class="en">Button lock · idempotency key · same name + start check</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">권한</span><span class="en">Access</span></div><div class="v"><span class="ko">Lv8 이상. Lv7 계정은 “권한 없음” 안내가 뜹니다.</span><span class="en">Lv8+. A Lv7 account sees a “no permission” notice.</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">보관</span><span class="en">Draft</span></div><div class="v"><span class="ko">실패 시 입력값을 휴대폰에 보관하고 다음에 복원합니다.</span><span class="en">On failure, input is kept on the phone and restored next time.</span></div></div>
+        </div>
+      </article>
+    </section>
+
     <section class="grid">
       <article class="panel card wide8">
-        <h2><span class="ko">4. 저장 전에 보는 10가지</span><span class="en">4. Ten checks before saving</span></h2>
+        <h2><span class="ko">5. 저장 전에 보는 10가지</span><span class="en">5. Ten checks before saving</span></h2>
         <p class="sub"><span class="ko">한 번의 저장 요청을 여러 기준으로 검사해, 막을 것과 확인받을 것을 나눕니다.</span><span class="en">Each save is checked against several rules, separating what to block from what to confirm.</span></p>
         <div class="checklist">
           <div class="check"><b>V1</b> <span class="ko">저장 권한 Lv8 이상</span><span class="en">Save permission Lv8+</span></div>
@@ -246,7 +278,7 @@
         <div class="footer"><span class="ko">V10 은 막지 않고 확인을 받습니다. [그래도 등록]을 누르면 같은 멱등키로 다시 보내 저장하고, 결과에 forced=true 가 남습니다.</span><span class="en">V10 asks rather than blocks. “Register anyway” resends with the same idempotency key and the result records forced=true.</span></div>
       </article>
       <article class="panel card wide4">
-        <h2><span class="ko">5. 한눈에 보는 메모</span><span class="en">5. At a glance</span></h2>
+        <h2><span class="ko">6. 한눈에 보는 메모</span><span class="en">6. At a glance</span></h2>
         <p class="sub"><span class="ko">운영자가 알아야 할 것만 추렸습니다.</span><span class="en">Only what operators need to know.</span></p>
         <div class="flow">
           <div class="flow-item"><div class="k"><span class="ko">핵심</span><span class="en">Core</span></div><div class="v"><span class="ko">입력은 모달, 저장은 함수 하나, 원본은 그대로.</span><span class="en">Input in a modal, save in one function, original untouched.</span></div></div>
@@ -260,7 +292,7 @@
 
     <section class="grid" style="margin-top:14px">
       <article class="panel card wide7">
-        <h2><span class="ko">6. 레거시 vs 신전산</span><span class="en">6. Legacy vs new system</span></h2>
+        <h2><span class="ko">7. 레거시 vs 신전산</span><span class="en">7. Legacy vs new system</span></h2>
         <p class="sub"><span class="ko">같은 데이터 칸을 쓰되, 누가·언제·어떤 요청으로 만들었는지를 더 남깁니다.</span><span class="en">Same data columns, plus a record of who created it, when and from which request.</span></p>
         <div class="compare">
           <div class="box">
@@ -277,19 +309,19 @@
         </div>
       </article>
       <article class="panel card wide5">
-        <h2><span class="ko">7. 산출물</span><span class="en">7. Deliverables</span></h2>
+        <h2><span class="ko">8. 산출물</span><span class="en">8. Deliverables</span></h2>
         <p class="sub"><span class="ko">라이브에 반영된 구성요소입니다.</span><span class="en">What is live now.</span></p>
         <div class="flow">
           <div class="flow-item"><div class="k"><span class="ko">DB</span><span class="en">DB</span></div><div class="v"><span class="ko"><code>app.student_create</code> · <code>app.student_new_idx</code> · <code>app.student_created</code></span><span class="en"><code>app.student_create</code> · <code>app.student_new_idx</code> · <code>app.student_created</code></span></div></div>
           <div class="flow-item"><div class="k"><span class="ko">API</span><span class="en">API</span></div><div class="v"><span class="ko"><code>/api/edit</code> op:'student' (세션 쿠키·Lv8+)</span><span class="en"><code>/api/edit</code> op:'student' (session cookie, Lv8+)</span></div></div>
-          <div class="flow-item"><div class="k"><span class="ko">UI</span><span class="en">UI</span></div><div class="v"><span class="ko">신규 등록 모달 · 중복 확인 · 입력 보관</span><span class="en">New-registration modal · dup confirm · draft</span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">UI</span><span class="en">UI</span></div><div class="v"><span class="ko">PC 신규 등록 모달 · 모바일 하단 시트 · 중복 확인 · 입력 보관</span><span class="en">PC modal · mobile bottom sheet · dup confirm · draft</span></div></div>
           <div class="flow-item"><div class="k"><span class="ko">로그인</span><span class="en">Login</span></div><div class="v"><span class="ko">PC·모바일 로그인 화면 복구, 세션 만료 시 재표시</span><span class="en">Login screen back on PC and mobile; reappears on expiry</span></div></div>
         </div>
       </article>
     </section>
 
     <section class="panel card full" style="margin-top:14px">
-      <h2><span class="ko">8. 다음에 정할 것</span><span class="en">8. Decisions still open</span></h2>
+      <h2><span class="ko">9. 다음에 정할 것</span><span class="en">9. Decisions still open</span></h2>
       <p class="sub"><span class="ko">기능은 동작하지만, 운영 방식에 따라 정해야 할 항목이 남아 있습니다.</span><span class="en">The feature works; these depend on how operations want to run it.</span></p>
       <div class="steps">
         <div class="step">
