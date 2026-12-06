@@ -193,6 +193,43 @@ const PAY_ITEMS = [ // student_payment 현지납부 칸 → [라벨, 그룹]
   ["pay_activity5", "Activity 5", "local"], ["pay_sendingfee", "Sending fee", "local"],
   ["pay_etc", "ETC", "local"], ["pay_etc2", "ETC 2", "local"]];
 
+// ── 환율: Wise 실시간 환율 (2026-12-06) ─────────────────────────────────────
+//   환불·차액 지급 통화: 한국(kor)=KRW, 일본(jap)=JPY, 그 외 국가=USD
+//   줄 통화 → 지급 통화 환율은 wise.com/rates/live (공개, 키 불필요). 10분 캐시.
+const UNIT_CUR = { "$": "USD", usd: "USD", won: "KRW", krw: "KRW", yen: "JPY", jpy: "JPY", peso: "PHP", php: "PHP" };
+export const payCurrency = (nation) => {
+  const n = String(nation || "").toLowerCase();
+  return n === "kor" ? "KRW" : n === "jap" ? "JPY" : "USD";
+};
+const FX_CACHE = new Map();
+async function wiseRate(src, dst) {
+  if (src === dst) return { value: 1, time: Date.now() };
+  const k = src + dst, hit = FX_CACHE.get(k);
+  if (hit && Date.now() - hit.at < 600000) return hit.r;
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const resp = await fetch(`https://wise.com/rates/live?source=${src}&target=${dst}`,
+      { signal: ctl.signal, headers: { accept: "application/json" } });
+    const j = await resp.json();
+    const v = Number(j && j.value);
+    if (!resp.ok || !Number.isFinite(v) || v <= 0) throw new Error(`wise ${src}->${dst} ${resp.status}`);
+    const r = { value: v, time: Number(j.time) || Date.now() };
+    FX_CACHE.set(k, { at: Date.now(), r });
+    return r;
+  } finally { clearTimeout(to); }
+}
+// units: ['$','peso',...] → {target, rates:{unit:rate}, time, source:'wise'}
+export async function wiseFx(target, units) {
+  const rates = {}; let time = 0;
+  for (const u of new Set(units)) {
+    const cur = UNIT_CUR[String(u).toLowerCase()];
+    if (!cur) continue;
+    const r = await wiseRate(cur, target);
+    rates[String(u).toLowerCase()] = r.value; time = Math.max(time, r.time);
+  }
+  return { target, rates, time: new Date(time || Date.now()).toISOString(), source: "wise" };
+}
+
 export async function feeBase(c, sidx) {
   const DT = (col) => `case when ${col}::text ~ '^\\d{4}-\\d{2}-\\d{2}' then left(${col}::text,10) else '' end`;
   const { rows } = await c.query(
@@ -200,20 +237,23 @@ export async function feeBase(c, sidx) {
             upper(coalesce(s_campus,'')) campus, coalesce(course_info::text,'') course_info,
             coalesce(course_info_week::text,'') course_week, coalesce(s_period::text,'') s_period,
             ${DT("s_sdate")} s_sdate, ${DT("s_edate")} s_edate, ${DT("s_departure")} s_departure,
+            ${DT("s_regdate")} s_regdate, ${DT("s_date")} s_date,
             lower(coalesce(now_status,'')) now_status, coalesce(pre_pay::text,'') pre_pay,
             coalesce(fee_regist1,'') fee_regist1, coalesce(fee_class1,'') fee_class1, coalesce(fee_class2,'') fee_class2,
             coalesce(fee_dorm1,'') fee_dorm1, coalesce(fee_dorm2,'') fee_dorm2,
             coalesce(fee_special1,'') fee_special1, coalesce(fee_special2,'') fee_special2,
             coalesce(fee_etc1,'') fee_etc1, coalesce(fee_etc2,'') fee_etc2,
             coalesce(fee_prepay1,'') fee_prepay1, coalesce(fee_prepay2,'') fee_prepay2,
-            coalesce(fee_gac_local,'') fee_gac_local, coalesce(exchange_rate,'') exchange_rate
+            coalesce(fee_gac_local,'') fee_gac_local, coalesce(exchange_rate,'') exchange_rate,
+            lower(coalesce(s_nation,'')) s_nation
        from legacy.student_info where s_idx = $1`, [sidx]);
   const st = rows[0];
   if (!st) return null;
   let fee = st, feeSrc = "student_info";
   if (!NUMV(st.fee_class1) && !NUMV(st.fee_dorm1)) {            // 학생칸 비었으면 최신 인보이스
     const iv = await c.query(
-      `select no, coalesce(fee_regist1,'') fee_regist1, coalesce(fee_class1,'') fee_class1, coalesce(fee_class2,'') fee_class2,
+      `select no, case when date ~ '^[0-9]{9,11}$' then to_char(to_timestamp(date::bigint) at time zone 'Asia/Manila','YYYY-MM-DD') else '' end inv_date,
+              coalesce(fee_regist1,'') fee_regist1, coalesce(fee_class1,'') fee_class1, coalesce(fee_class2,'') fee_class2,
               coalesce(fee_dorm1,'') fee_dorm1, coalesce(fee_dorm2,'') fee_dorm2,
               coalesce(fee_special1,'') fee_special1, coalesce(fee_special2,'') fee_special2,
               coalesce(fee_etc1,'') fee_etc1, coalesce(fee_etc2,'') fee_etc2,
@@ -224,6 +264,14 @@ export async function feeBase(c, sidx) {
       fee = iv.rows[0]; feeSrc = `invoice#${iv.rows[0].no}`;
     }
   }
+  // 학비 기준 연도 = 등록 연도 (2026-12-06 규정). 26년 등록 학생은 방변경·환불·코스변경 모두 26년 학비 기준,
+  // 27년 학비표를 적용하지 않는다. 레거시는 재발행 인보이스도 등록 연도 단가를 유지하므로
+  // student_info 등록 비용 = 등록 연도 학비. 인보이스 대체 시 그 발행 연도가 더 늦으면 직원 확인 경고.
+  const regDate = st.s_regdate || st.s_date || "";
+  const priceYear = regDate ? regDate.slice(0, 4) : (st.s_sdate || "").slice(0, 4);
+  const feeWarn = [];
+  if (!regDate) feeWarn.push("no_regdate");
+  if (fee.inv_date && priceYear && fee.inv_date.slice(0, 4) > priceYear) feeWarn.push("invoice_after_reg_year");
   // 주통화 추정: 레거시 입학금 100($) / 100,000(원)
   const reg = NUMV(fee.fee_regist1), cls = NUMV(fee.fee_class1);
   const main = reg >= 10000 || cls >= 100000 ? "won" : "$";
@@ -280,7 +328,9 @@ export async function feeBase(c, sidx) {
       course_info: st.course_info, course_week: st.course_week, s_period: st.s_period,
       s_sdate: st.s_sdate, s_edate: st.s_edate, s_departure: st.s_departure, now_status: st.now_status,
       pre_pay: st.pre_pay, pre_pay_label: PREPAY_LBL[st.pre_pay] || "", exchange_rate: st.exchange_rate,
+      s_nation: st.s_nation, pay_currency: payCurrency(st.s_nation), s_regdate: regDate,
     },
+    price_year: priceYear, price_basis: { year: priceYear, reg_date: regDate, inv_date: fee.inv_date || "", warn: feeWarn },
     main_unit: main, fee_src: feeSrc, lines,
     history: hist.rows.map((h) => ({ change_idx: h.change_idx, apply_date: h.apply_date, result: h.result,
       gap: h.gap, refund: h.refund, new_course: h.new_course, kind: h.kind })),
@@ -333,6 +383,20 @@ export default async function handler(req, res) {
         const r = await feeBase(c, id);
         if (!r) { res.statusCode = 404; return res.end(JSON.stringify({ ok: false, error: "not_found" })); }
         return res.end(JSON.stringify(r));
+      }
+      // Wise 실시간 환율: GET /api/edit?op=fxrate&target=KRW&units=$,peso
+      if (gop === "fxrate") {
+        const target = String(url.searchParams.get("target") || "").toUpperCase();
+        if (!["KRW", "JPY", "USD"].includes(target)) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ ok: false, error: "bad_target" }));
+        }
+        const units = String(url.searchParams.get("units") || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 6);
+        try { return res.end(JSON.stringify({ ok: true, ...(await wiseFx(target, units)) })); }
+        catch (e) {
+          res.statusCode = 502;
+          return res.end(JSON.stringify({ ok: false, error: "fx_unavailable", message: `Wise 환율 조회 실패: ${e.message}` }));
+        }
       }
       if (gop !== "splits") {
         res.statusCode = 400;
@@ -533,6 +597,31 @@ export default async function handler(req, res) {
         calc: d.calc && typeof d.calc === "object" && !Array.isArray(d.calc)
           && JSON.stringify(d.calc).length <= 2000 ? d.calc : {},
       };
+      // 지급 통화·환율은 서버가 정한다: 학생 국적 → KRW/JPY/USD, 환율은 Wise 실시간(화면 값 불신)
+      // 학비 기준 연도도 서버가 정한다: 등록 연도(s_regdate → s_date → s_sdate). 화면 값 불신.
+      {
+        const c = await getClient();
+        const { rows } = await c.query(
+          `select lower(coalesce(s_nation,'')) n,
+                  left(coalesce(nullif(substring(s_regdate::text from '^\\d{4}-\\d{2}-\\d{2}'),''),
+                                nullif(substring(s_date::text from '^\\d{4}-\\d{2}-\\d{2}'),''),
+                                substring(s_sdate::text from '^\\d{4}-\\d{2}-\\d{2}'),''),10) rd
+             from legacy.student_info where s_idx = $1`, [sidx]);
+        const rd = (rows[0] && rows[0].rd) || "";
+        data.calc = { ...data.calc, price_year: rd.slice(0, 4), price_reg_date: rd,
+          price_rule: "registration-year tuition (no later-year price list)" };
+        const target = payCurrency(rows[0] && rows[0].n);
+        try {
+          data.fx = await wiseFx(target, lines.map((l) => l.unit || data.main_unit));
+        } catch (e) {
+          // Wise 장애 시: 화면에서 직원이 입력한 환율로 대체(기록에 manual 표시)
+          const cf = d.fx && typeof d.fx === "object" ? d.fx : null;
+          const rates = {};
+          if (cf && cf.rates && typeof cf.rates === "object")
+            for (const [u, v] of Object.entries(cf.rates)) if (UNIT_CUR[u] && Number(v) > 0) rates[u] = Number(v);
+          if (Object.keys(rates).length) data.fx = { target, rates, time: new Date().toISOString(), source: "manual", error: String(e.message).slice(0, 120) };
+        }
+      }
       const r = await rpc("select app.student_change_create($1,$2::bigint,$3::jsonb,$4,$5) as r",
         [idem, sidx, JSON.stringify(data), actor, body.force === true]);
       if (r && r.ok === false && r.error !== "need_confirm") res.statusCode = 400;

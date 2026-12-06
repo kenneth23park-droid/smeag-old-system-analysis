@@ -995,7 +995,7 @@ const MENU={
     {k:'spec',t:'1.4 Graduate',u:'student_list3_en3.php',cols:['Num','Campus','Name','Gender','Nation','Start','End','Week','Info','ID']},
     {k:'spec',t:'1.APPLY LIST',u:'student_list2.php',cols:['AGENCY','NAT','NAME','KOR','BIRTH','AGE','SEX','APPLY','DEPA','BEGIN','PICKUP','END','PERI','COND','COURSE','DORM','COUNSEL','HEALTH','PA','O.S.']},
     {k:'spec',t:'1.5 HISTORY',u:'student_history.php',cols:['유학원명','국적','이름','나이','성별','등록일','출발일','시작일','종료일','기간','상태','Pickup','Make ID','Make Date']},
-    {k:'chgref',t:'2.변경환불홀딩',u:'student_list_change.php',cols:['AGENCY','NAME','STUDENT','APPLY DATE','CENTER','CHANGE','ADD COURSE','ETC FEE','REFUND','HOLDING','MODIFY','INVOICE','RESULT','COMPLETE','DELETE'],inv:true,note:'변경/환불/홀딩 접수 체크목록 — legacy.student_change 라이브'},
+    {k:'chgref',t:'2.변경환불홀딩',u:'student_list_change.php',cols:['AGENCY','NAME','STUDENT','APPLY DATE','CENTER','CHANGE','ADD COURSE','ETC FEE','REFUND','HOLDING','MODIFY','RESULT','COMPLETE','DELETE'],inv:true,note:'변경/환불/홀딩 접수 체크목록 — legacy.student_change 라이브'},
     {k:'chgref',t:'2.CHG-REF-HOLD',u:'student_list_change-back.php',note:'변경환불홀딩 영문 변형'},
     {k:'spec',t:'3.수금관리',u:'student_list_pay.php',tag:'90,533',cols:['유학원','국적','이름','나이','성별','수금방법','상태','기간','객실'],note:'pay_channel: center/account'},
     {k:'deposit',t:'4.DEPOSIT',u:'student_payment.php'},
@@ -4565,6 +4565,10 @@ function cgTypeOf(r){ // 유형 판정(복수 가능)
   if(r[CG.HOLDING])t.push('holding');
   return t;
 }
+// 유형별 인보이스: 변경=차액(GAP) · 환불=환불액 · 홀딩=홀딩비. 대상키는 접수#+유형(유형별 1건, 중복 차단)
+function cgInvAmtCol(k){return {change:CG.GAP,refund:CG.REFUND,holding:CG.HOLDING}[k];}
+function cgInvOpts(r,k){return {target:'chgref:'+r[CG.IDX]+':'+k,
+  amount:Number(String(r[cgInvAmtCol(k)]||'').replace(/[^0-9.\-]/g,''))||null};}
 function cgState(){return window._cgState||(window._cgState={from:'',to:'',center:'',type:'',result:'',q:'',shown:50,sel:{}});}
 function cgFiltered(){
   var s=cgState(),q=String(s.q||'').trim().toLowerCase();
@@ -4588,11 +4592,13 @@ function cgListHtml(){
   window._cgPage=pg;
   var HDR=['<input type="checkbox" id="cgAll" title="'+esc(T('현재 페이지 전체 선택','Select all on page'))+'">',
     'AGENCY',T('이름(영문)','NAME'),T('학생(한글)','STUDENT'),'APPLY DATE','CENTER',
-    'CHANGE','ADD COURSE','ETC FEE','REFUND','HOLDING','MODIFY','INVOICE','RESULT','COMPLETE DATE',
+    'CHANGE','ADD COURSE','ETC FEE','REFUND','HOLDING','MODIFY','RESULT','COMPLETE DATE',
     T('DUE(약속기한)','DUE DATE')];   /* Q-8: 행정팀이 앞으로 직접 입력 → 저장 가능한 입력칸 */
   var body=pg.length?pg.map(function(r,i){
     var res=cgResult(r[CG.RESULT]),od=cgOverdue(r),idx=r[CG.IDX];
     var money=function(v){return v?'<span class="cg-amt">'+esc(v)+'</span>':'—';};
+    // 인보이스 발행 버튼은 해당 유형 칸(CHANGE·REFUND·HOLDING) 안에 둔다 (2026-12-06)
+    var ib=function(k){return ' <button class="btn xs cg-inv" data-i="'+i+'" data-k="'+k+'" title="'+esc(T({change:'변경',refund:'환불',holding:'홀딩'}[k]+' 인보이스 발행(중복 자동 차단)','Publish '+k+' invoice (duplicates auto-blocked)'))+'">🧾</button>';};
     return '<tr'+(od?' class="cg-od"':'')+'>'
       +'<td><input type="checkbox" class="cg-ck" data-idx="'+esc(idx)+'"'+(s.sel[idx]?' checked':'')+'></td>'
       +'<td class="cg-ag" title="'+esc(_agName(r[CG.AGENCY])||'')+'">'+esc(r[CG.AGENCY]||'—')+'</td>'
@@ -4601,19 +4607,18 @@ function cgListHtml(){
       +'<td class="mono">'+esc(r[CG.APPLY]||'—')
         +(od?' <span class="cg-odtag" title="'+esc(T('약속기한 초과','Past due date'))+'">+'+od+'d</span>':'')+'</td>'
       +'<td>'+campusChipName(r[CG.CENTER])+'</td>'
-      +'<td>'+(r[CG.CHANGE]?'<span class="pill install">'+esc(r[CG.CHANGE])+'</span>':'—')+'</td>'
+      +'<td style="white-space:nowrap">'+(r[CG.CHANGE]?'<span class="pill install">'+esc(r[CG.CHANGE])+'</span>'+ib('change'):'—')+'</td>'
       +'<td>'+(r[CG.ADD]?esc(r[CG.ADD]):'—')+'</td>'
       +'<td class="cg-etc" title="'+esc(r[CG.ETC]||'')+'">'+(r[CG.ETC]?esc(r[CG.ETC]):'—')+'</td>'
-      +'<td class="num">'+money(r[CG.REFUND])+'</td>'
-      +'<td class="num">'+money(r[CG.HOLDING])+'</td>'
+      +'<td class="num" style="white-space:nowrap">'+money(r[CG.REFUND])+(r[CG.REFUND]?ib('refund'):'')+'</td>'
+      +'<td class="num" style="white-space:nowrap">'+money(r[CG.HOLDING])+(r[CG.HOLDING]?ib('holding'):'')+'</td>'
       +'<td><button class="btn xs cg-mod" data-i="'+i+'">'+T('상세','View')+'</button></td>'
-      +'<td><button class="btn xs cg-inv" data-i="'+i+'" title="'+esc(T('멱등 인보이스 발행(중복 자동 차단)','Idempotent invoice publish'))+'">🧾</button></td>'
       +'<td><span class="pill '+res[2]+'">'+T(res[0],res[1])+'</span></td>'
       +'<td class="mono">'+esc(r[CG.COMPLETE]||'—')+'</td>'
       +'<td><input type="date" class="cg-due" data-idx="'+esc(idx)+'" value="'+esc(r[CG.DUE]||'')+'"'
         +' title="'+esc(T('약속기한 — 변경 즉시 저장됩니다','Due date — saves on change'))+'"></td>'
       +'</tr>';
-  }).join(''):'<tr><td colspan="16" style="text-align:center;color:var(--dim);padding:18px">'+T('결과 없음','No results')+'</td></tr>';
+  }).join(''):'<tr><td colspan="15" style="text-align:center;color:var(--dim);padding:18px">'+T('결과 없음','No results')+'</td></tr>';
   var tbl='<div class="twrap"><table class="grid cg-tbl"><thead><tr>'
     +HDR.map(function(h,i){return '<th'+(i===9||i===10?' class="num"':'')+'>'+h+'</th>';}).join('')
     +'</tr></thead><tbody>'+body+'</tbody></table></div>';
@@ -4682,6 +4687,8 @@ R.chgref=function(m){
     +'⚠ <b>'+T('기한초과','Overdue')+'</b> — '+T('약속기한(info_due_date)이 지났는데 완료일이 없는 건은 <b>빨강</b>으로 표시하고 경과일(+Nd)을 붙입니다.','Rows past info_due_date without a complete date are shown in <b>red</b> with elapsed days (+Nd).')
     +' &nbsp;·&nbsp; 📅 <b>'+T('DUE(약속기한)','DUE date')+'</b> — '+T('맨 오른쪽 칸에 입력하면 <b>즉시 저장</b>되고, 기한이 지나면 위 경고가 자동으로 붙습니다.','Enter it in the right-most cell — it <b>saves immediately</b> and overdue warnings appear automatically.')
     +' &nbsp;·&nbsp; ✅ <b>'+T('일괄 확정','Bulk confirm')+'</b> — '+T('선택한 건의 처리결과를 지정값으로 저장하고 완료일을 오늘로 기록합니다(이미 종결된 건은 확인을 한 번 더 받습니다).','Saves the chosen result for selected rows and stamps today as the complete date (already-closed rows ask for confirmation).')
+    +' &nbsp;·&nbsp; 🔁 <b>'+T('코스 자동 변경','Course auto-update')+'</b> — '+T('코스변경 건을 <b>수금완료·환급완료</b>로 확정하면 학생 수강등록의 코스·주수가 새 코스로 자동 변경됩니다.','Confirming a course change as <b>Collected / Refunded</b> automatically updates the student enrollment to the new course & weeks.')
+    +' &nbsp;·&nbsp; 🧾 <b>'+T('인보이스','Invoice')+'</b> — '+T('CHANGE·REFUND·HOLDING 칸의 🧾 로 유형별 발행합니다.','Publish per type from the 🧾 in the CHANGE / REFUND / HOLDING cells.')
   +'</div>'
   +'<div id="cgList">'+cgListHtml()+'</div>';
 };
@@ -4733,8 +4740,9 @@ R.chgref__init=function(root){
       '<div style="font-size:13.5px">'+T('선택한 건이 없거나 모두 이미 종결 상태입니다.','No selection, or all selected rows are already closed.')+'</div>','warn');return;}
     bulk.disabled=true;var ok=0;
     for(var i=0;i<rows.length;i++){
-      var r=rows[i];
-      try{await publishInvoice(null,{target:'chgref:'+r[CG.IDX],amount:Number(String(r[CG.GAP]||'').replace(/[^0-9.\-]/g,''))||null});ok++;}catch(e){}
+      var r=rows[i],ks=['change','refund','holding'].filter(function(k){return cgInvAmtCol(k)!=null&&r[k==='change'?CG.CHANGE:k==='refund'?CG.REFUND:CG.HOLDING];});
+      for(var j=0;j<ks.length;j++){
+        try{await publishInvoice(null,cgInvOpts(r,ks[j]));ok++;}catch(e){}}
     }
     bulk.disabled=false;
     toast(T('일괄 발행 완료','Bulk publish done'),T(ok+'건 발행 요청(중복은 자동 차단)',ok+' requested (duplicates auto-blocked)'),true);
@@ -4767,12 +4775,14 @@ R.chgref__init=function(root){
     var today=_ymd(new Date());
     if(!confirm(T(rows.length+'건의 처리결과를 "'+target+'" 로 확정하고 완료일을 '+today+' 로 기록합니다. 진행할까요?',
                   'Confirm '+rows.length+' rows as "'+target+'" with complete date '+today+'?')))return;
-    conf.disabled=true;var ok=0,need=[],fail=[];
+    conf.disabled=true;var ok=0,need=[],fail=[],crs=[];
+    // 코스변경 건을 수금완료·환급완료로 확정하면 서버가 수강등록 코스를 자동 변경한다(res.course)
+    var noteCourse=function(r,res){var c=res&&res.course;if(c)crs.push({idx:r[CG.IDX],name:r[CG.NAME],c:c});};
     for(var i=0;i<rows.length;i++){
       var r=rows[i];
       var res=await editPost({op:'chgref',idx:Number(r[CG.IDX]),
         patch:{info_result:target,info_complete_date:today},idem:editIdem('conf'+r[CG.IDX])});
-      if(res&&res.ok){ok++;r[CG.RESULT]=target;r[CG.COMPLETE]=today;}
+      if(res&&res.ok){ok++;r[CG.RESULT]=target;r[CG.COMPLETE]=today;noteCourse(r,res);}
       else if(res&&res.error==='need_confirm')need.push(r);
       else fail.push({idx:r[CG.IDX],msg:(res&&res.message)||'?'});
     }
@@ -4783,7 +4793,7 @@ R.chgref__init=function(root){
         var r2=need[j];
         var res2=await editPost({op:'chgref',idx:Number(r2[CG.IDX]),
           patch:{info_result:target,info_complete_date:today},idem:editIdem('conff'+r2[CG.IDX]),force:true});
-        if(res2&&res2.ok){ok++;r2[CG.RESULT]=target;r2[CG.COMPLETE]=today;}
+        if(res2&&res2.ok){ok++;r2[CG.RESULT]=target;r2[CG.COMPLETE]=today;noteCourse(r2,res2);}
         else fail.push({idx:r2[CG.IDX],msg:(res2&&res2.message)||'?'});
       }
     }
@@ -4792,6 +4802,19 @@ R.chgref__init=function(root){
       '<div style="font-size:13px">'+T('성공 '+ok+'건 · 실패 '+fail.length+'건','OK '+ok+' · failed '+fail.length)+'<ul style="margin:8px 0 0 16px">'
       +fail.slice(0,8).map(function(x){return '<li>#'+esc(x.idx)+' — '+esc(x.msg)+'</li>';}).join('')+'</ul></div>','bad');
     else toast(T('일괄 확정 완료','Bulk confirm done'),T(ok+'건 저장',ok+' saved'),true);
+    if(crs.length){
+      var why={already:['이미 새 코스로 등록됨','already on the new course'],student_course_differs:['학생 코스가 접수 후 다시 바뀌어 덮어쓰지 않음','student course changed since — not overwritten'],
+        bad_period:['새 코스 주수 형식 오류 — 수동 확인','bad new-course weeks — check manually'],student_not_found:['학생 없음','student not found']};
+      msgBox(T('수강등록 코스 자동 변경','Enrollment course auto-update'),
+        '<div style="font-size:13px">'+T('코스변경 건을 확정해 학생 수강등록의 코스를 아래와 같이 바꿨습니다.','Confirmed course changes were applied to the student enrollment:')
+        +'<table class="grid" style="font-size:12px;margin-top:8px"><thead><tr><th>#</th><th>'+T('학생','Student')+'</th><th>'+T('결과','Result')+'</th></tr></thead><tbody>'
+        +crs.map(function(x){var c=x.c,w=why[c.reason];
+          return '<tr><td class="mono">'+esc(x.idx)+'</td><td>'+esc(x.name||'')+'</td><td>'
+            +(c.applied?'✅ '+T('코스','Course')+' <span class="mono">'+esc(c.from||'—')+' → '+esc(c.to)+'</span> · '+esc(c.weeks)+T('주',' wk')
+              +(c.set&&c.set.s_edate?' · '+T('종료일','End')+' '+esc(c.set.s_edate):'')
+            :'⚠ '+esc(w?T(w[0],w[1]):c.reason))+'</td></tr>';}).join('')
+        +'</tbody></table><div style="color:var(--dim);margin-top:6px">'+T('수강등록 목록은 새로고침하면 반영됩니다.','Reload to see it in the enrollment list.')+'</div></div>',
+        crs.some(function(x){return !x.c.applied;})?'warn':'good');}
     s.sel={};renderMain();
   };
   if(listBox)listBox.addEventListener('click',function(e){
@@ -4804,8 +4827,7 @@ R.chgref__init=function(root){
     if(ck){s.sel[ck.dataset.idx]=ck.checked;paint();return;}
     var inv=e.target.closest('.cg-inv');
     if(inv){var ri=(window._cgPage||[])[+inv.dataset.i];
-      if(ri)publishInvoice(inv,{target:'chgref:'+ri[CG.IDX],
-        amount:Number(String(ri[CG.GAP]||'').replace(/[^0-9.\-]/g,''))||null});
+      if(ri)publishInvoice(inv,cgInvOpts(ri,inv.dataset.k||'change'));
       return;}
     var mod=e.target.closest('.cg-mod');
     if(mod){var r2=(window._cgPage||[])[+mod.dataset.i];if(r2)cgDetail(r2);return;}
@@ -4850,6 +4872,8 @@ function cgDetail(r){
 
 /* ===== 변경·환불 신청서 (A2) — 기존 등록 교육비·로컬비용·비자비용 기준 (2026-12-06) =========
    요구: 환불신청·코스변경 시 **기존 등록된 교육비 및 로컬비용·비자비용**을 기준으로 계산한다.
+   학비 기준 연도 = 등록 연도: 26년 등록 학생은 방변경·환불·코스변경 모두 26년 학비 기준(27년 학비 적용 금지).
+     feebase.price_year 로 화면에 🔒 표시, 저장 시 서버가 student_info.s_regdate 로 calc.price_year 를 확정.
    기준선: GET /api/edit?op=feebase&sidx=N (서버가 student_info·인보이스·지난 접수 ETC·student_payment 에서 조립)
      · 교육비(주통화 $/원): 입학금·수업료·기숙사·할인·ETC·PRE PAY 조정
      · 로컬비용: LOCAL COSTS(주통화) + 센터수납 현지비용(페소)   · 비자비용: SSP·VISA·I-CARD 등(페소)
@@ -4857,15 +4881,21 @@ function cgDetail(r){
    공제/신규 제안값(직원이 고치면 그 칸은 자동계산 중단):
      · 출국 전 취소 — 레거시 환불규정 2항: 14~4일 전 기숙사 2주 / 3~0일 전 수업료 1주 + 기숙사 4주,
        입학금은 1항(등록 확정 후 환불 불가)으로 전액 공제, 로컬·비자는 아직 발생 전 → 공제 0
-     · 출국 후 — 사용 주수 비례(기준일까지 시작한 주 포함), 로컬·비자는 이미 발생 → 전액 공제
+     · 출국 후 — 4주 단위 환불(2026-12-06 규정): 사용 주수(기준일까지 시작한 주 포함)가 총 과정의 50% 이하일 때만,
+       남은 주수 중 4주 단위로 끊어지는 만큼만 환불(4주 미만 자투리는 공제). 50% 초과 사용 시 교육비 환불 없음.
+       로컬·비자는 이미 발생 → 전액 공제
+   지급 통화·환율: 한국 KRW, 일본 JPY, 그 외 국가 USD. 통화별 결과를 Wise 실시간 환율로 지급 통화 합산
+     (GET /api/edit?op=fxrate; 저장 시 서버가 Wise 환율을 다시 받아 기록)
      · 코스변경 — 수업료·기숙사·할인은 기존 ÷ 기존주수 × 새 주수, 입학금·로컬·비자는 그대로 이월
    저장: POST /api/edit {op:'chgref_new'} → app.student_change_create (멱등키·결과 서버 재계산·미종결 중복 확인)
 =============================================================================================== */
 var CRF_GROUP={tuition:['교육비','Tuition'],local:['로컬비용','Local costs'],visa:['비자비용','Visa costs']};
 function crfNum(v){var n=parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,''));return isFinite(n)?n:0;}
-function crfRound(n,u){return u==='$'?Math.round(n*100)/100:Math.round(n);}
+function crfRound(n,u){return (u==='$'||u==='USD')?Math.round(n*100)/100:Math.round(n);}
+var CRF_UNIT_CUR={'$':'USD',won:'KRW',yen:'JPY',peso:'PHP'};
+var CRF_CUR_UNIT={USD:'$',KRW:'won',JPY:'yen',PHP:'peso'};
 function crfFmt(n,u){n=crfRound(+n||0,u);var s=Math.abs(n).toLocaleString(undefined,{maximumFractionDigits:2});
-  var sg=n<0?'−':'';return u==='$'?sg+'$'+s:(u==='peso'?sg+'₱'+s:sg+s+(u==='won'?T('원',' KRW'):' '+u));}
+  var sg=n<0?'−':'';return u==='$'?sg+'$'+s:(u==='peso'?sg+'₱'+s:(u==='yen'?sg+'¥'+s:sg+s+(u==='won'?T('원',' KRW'):' '+u)));}
 function crfDays(a,b){return Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000);}
 function crfSnapshotHtml(f){
   var ref=f.kind==='refund',rows=(f.lines||[]).map(function(l){
@@ -4874,9 +4904,12 @@ function crfSnapshotHtml(f){
       +'<td class="num"><b>'+crfFmt(l.result,l.unit)+'</b></td></tr>';}).join('');
   var tot=Object.keys(f.totals||{}).map(function(u){var t=f.totals[u];
     return '<b>'+crfFmt(t.result,u)+'</b>';}).join(' · ');
-  return '<div style="font-weight:800;margin-bottom:6px">'+(ref?T('환불 계산 (기존 등록 비용 기준)','Refund calc (from registered costs)'):T('코스변경 차액 (기존 등록 비용 기준)','Change difference (from registered costs)'))+'</div>'
+  var py=f.calc&&f.calc.price_year;
+  return '<div style="font-weight:800;margin-bottom:6px">'+(ref?T('환불 계산 (기존 등록 비용 기준)','Refund calc (from registered costs)'):T('코스변경 차액 (기존 등록 비용 기준)','Change difference (from registered costs)'))
+    +(py?' <span class="chip">🔒 '+esc(T(py+'년 학비 기준',py+' tuition basis'))+'</span>':'')+'</div>'
     +'<table class="grid" style="font-size:12px"><thead><tr><th>'+T('항목','Item')+'</th><th>'+T('기존 등록','Registered')+'</th><th>'+(ref?T('공제','Deducted'):T('신규','New'))+'</th><th>'+(ref?T('환불','Refund'):T('차액','Difference'))+'</th></tr></thead><tbody>'+rows+'</tbody></table>'
     +'<div style="margin-top:6px">'+(ref?T('환불 합계','Refund total'):T('차액 합계','Total difference'))+': '+tot
+    +(f.calc&&f.calc.combined!=null&&f.calc.fx?' → <b>'+crfFmt(f.calc.combined,CRF_CUR_UNIT[f.calc.fx.target]||f.calc.fx.target)+'</b> <span style="color:var(--dim)">('+esc(f.calc.fx.target)+' · '+esc(f.calc.fx.source==='wise'?'Wise':T('수동 환율','manual rate'))+' '+esc(String(f.calc.fx.time||'').slice(0,16).replace('T',' '))+')</span>':'')
     +' <span style="color:var(--dim)">· '+esc(f.created_by||'')+' · '+esc(String(f.created_at||'').slice(0,16).replace('T',' '))+'</span></div>';
 }
 // 학생 고르기 → 신청서 열기 (변경·환불 접수 화면의 「➕ 변경/환불 신청」)
@@ -4922,8 +4955,19 @@ async function openChgRefForm(sidx,kind){
   var W=crfNum(st.s_period)||crfNum(st.course_week);
   if(!W&&st.s_sdate&&st.s_edate)W=Math.max(1,Math.ceil((crfDays(st.s_sdate,st.s_edate)+1)/7));
   W=W||1;
+  // 학비 기준 연도 = 등록 연도 (2026-12-06): 26년 등록 학생은 방변경·환불·코스변경 모두 26년 학비 기준, 27년 학비 적용 금지
+  var PB=fb.price_basis||{},PY=fb.price_year||PB.year||'';
+  var crfYearHtml=function(){var w=PB.warn||[];
+    return '<div style="margin-top:6px;padding:6px 9px;border:2px solid var(--accent-ink);border-radius:8px;font-size:12px">'
+      +'🔒 <b>'+T('학비 기준: '+(PY||'?')+'년 학비 (등록 연도)','Fee basis: '+(PY||'?')+' tuition (registration year)')+'</b>'
+      +(PB.reg_date?' <span style="color:var(--dim)">· '+T('등록일','Registered')+' '+esc(PB.reg_date)+'</span>':'')
+      +'<div style="font-size:11px;color:var(--dim);margin-top:2px">'+T('방변경·환불·코스변경 모두 등록 연도 학비로 계산합니다. 시작일이 다음 해여도 다음 해(예: '+(PY?(+PY+1):'')+'년) 학비표를 적용하지 마세요. 새 코스·새 방 금액을 직접 넣을 때도 '+(PY||'등록 연도')+'년 학비표 금액을 쓰세요.',
+        'Room change, refund and course change are all calculated on the registration-year tuition. Even if the course starts next year, do not apply the '+(PY?(+PY+1):'next-year')+' price list. When typing a new course / room price, use the '+(PY||'registration-year')+' price list.')+'</div>'
+      +(w.indexOf('invoice_after_reg_year')>=0?'<div style="color:var(--return);font-size:11.5px;margin-top:3px">⚠ '+T('기존 비용을 '+esc(PB.inv_date)+' 발행 인보이스에서 가져왔습니다(등록 연도 이후) — '+PY+'년 학비와 같은지 확인하세요.','Registered costs came from an invoice issued '+esc(PB.inv_date)+' (after the registration year) — confirm it matches the '+PY+' tuition.')+'</div>':'')
+      +(w.indexOf('no_regdate')>=0?'<div style="color:var(--return);font-size:11.5px;margin-top:3px">⚠ '+T('등록일 기록이 없어 시작일 연도로 기준 연도를 정했습니다 — 확인하세요.','No registration date — basis year taken from the start date; please confirm.')+'</div>':'')
+      +'</div>';};
   var S={kind:kind==='change'?'change':'refund',base:_ymd(new Date()),newWeeks:W,newCourse:st.course_info,
-    rate:st.exchange_rate||'',lines:fb.lines.map(function(l){return Object.assign({},l,{deducted:0,'new':l.registered,man:{}});}),calc:{}};
+    rate:st.exchange_rate||'',pay:st.pay_currency||'USD',fx:{rates:{},time:'',source:'',err:''},lines:fb.lines.map(function(l){return Object.assign({},l,{deducted:0,'new':l.registered,man:{}});}),calc:{}};
   var idem=editIdem('chgnew'),cust=0;
   var courseName=function(id){var rows=(REAL&&REAL.courses&&REAL.courses.rows)||[];
     var f=rows.filter(function(r){return String(r.idx)===String(id);})[0];
@@ -4931,7 +4975,7 @@ async function openChgRefForm(sidx,kind){
     return g?g[1]:(id?'#'+id:'—');};
   // 제안값(직원이 고친 칸은 건드리지 않음)
   var suggest=function(){
-    var dep=st.s_departure||st.s_sdate,start=st.s_sdate||dep,b=S.base,rule='',U=0,before=null;
+    var dep=st.s_departure||st.s_sdate,start=st.s_sdate||dep,b=S.base,rule='',U=0,before=null,RW=null,over=false;
     if(S.kind==='refund'){
       if(dep&&b&&b<dep){before=crfDays(b,dep);
         rule=T('출국 '+before+'일 전 취소 — 레거시 환불규정 ','Cancel '+before+' days before departure — legacy refund rule ')
@@ -4939,24 +4983,44 @@ async function openChgRefForm(sidx,kind){
             :before<=14?T('2항 (14~4일 전): 기숙사 2주 공제','2 (14–4 days): deduct 2 wks dorm')
             :T('— 15일 이상 전: 입학금만 공제','— 15+ days: registration fee only'));
       }else{U=start&&b?Math.min(W,Math.max(0,Math.ceil((crfDays(start,b)+1)/7))):W;
-        rule=T('출국 후 — 사용 '+U+'주 / '+W+'주 비례 공제(제안값), 로컬·비자는 이미 발생해 전액 공제. 출국 후 환불규정 확인 필요','After departure — pro-rata '+U+' of '+W+' weeks (suggested); local & visa already incurred, fully deducted. Check the post-departure refund policy');}
-    }else{rule=T('코스변경 — 수업료·기숙사는 기존 ÷ '+W+'주 × '+S.newWeeks+'주(제안값), 입학금·로컬·비자는 그대로 이월','Course change — tuition & dorm = registered ÷ '+W+' wk × '+S.newWeeks+' wk (suggested); registration, local & visa carried over');}
-    S.calc={rule:rule,used_weeks:U,total_weeks:W,days_before:before,new_weeks:S.newWeeks};
+        var pct=Math.round(U/W*1000)/10;over=U*2>W;RW=over?0:Math.floor((W-U)/4)*4;
+        rule=over?T('출국 후 — 사용 '+U+'주 / '+W+'주 ('+pct+'%) : 총 과정의 50% 초과 사용 → 교육비 환불 불가. 로컬·비자 전액 공제','After departure — used '+U+' of '+W+' wks ('+pct+'%): over 50% of the course → no tuition refund. Local & visa fully deducted')
+          :T('출국 후 — 사용 '+U+'주 / '+W+'주 ('+pct+'% ≤ 50%) : 남은 '+(W-U)+'주 중 4주 단위 '+RW+'주 환불'+(W-U-RW?', 자투리 '+(W-U-RW)+'주 공제':'')+'. 로컬·비자 전액 공제','After departure — used '+U+' of '+W+' wks ('+pct+'% ≤ 50%): refund '+RW+' of the remaining '+(W-U)+' wks in 4-week blocks'+(W-U-RW?' ('+(W-U-RW)+' leftover wk deducted)':'')+'. Local & visa fully deducted');}
+    }else{rule=T('코스·방 변경 — 수업료·기숙사는 기존(등록 연도 단가) ÷ '+W+'주 × '+S.newWeeks+'주(제안값), 입학금·로컬·비자는 그대로 이월','Course / room change — tuition & dorm = registered (registration-year rate) ÷ '+W+' wk × '+S.newWeeks+' wk (suggested); registration, local & visa carried over');}
+    if(PY)rule='['+T(PY+'년 학비 기준',PY+' tuition basis')+'] '+rule;
+    S.calc={rule:rule,price_year:PY,used_weeks:U,total_weeks:W,days_before:before,new_weeks:S.newWeeks,
+      refund_weeks:RW,over_half:over,policy:'4wk-blocks,<=50%'};
     S.lines.forEach(function(l){var reg=crfNum(l.registered),k=l.key,pro=['tuition','dorm','discount','prepay','etc'].indexOf(k)>=0;
       if(S.kind==='refund'&&!l.man.deducted){var d=0;
         if(k==='regist')d=reg;
         else if(before!=null){if(k==='tuition'&&before<=3)d=reg/W;
           if(k==='dorm')d=before<=3?reg/W*4:(before<=14?reg/W*2:0);}
-        else if(pro)d=reg*U/W;
+        else if(pro)d=reg*(W-RW)/W;
         else if(l.group==='local'||l.group==='visa')d=reg;
         if(reg>0)d=Math.min(d,reg);l.deducted=crfRound(d,l.unit);}
       if(S.kind==='change'&&!l.man['new']){l['new']=crfRound(pro?reg/W*S.newWeeks:reg,l.unit);}
     });
   };
+  // 지급 통화 합산: 통화별 결과 × Wise 환율(줄 통화 → 지급 통화). 환율 없는 통화가 있으면 null
+  var combined=function(t){var sum=0,ok=true;Object.keys(t).forEach(function(u){var r=crfNum(S.fx.rates[u]);if(!(r>0)){ok=false;return;}sum+=t[u].r*r;});
+    return ok&&Object.keys(t).length?crfRound(sum,S.pay):null;};
+  var fxLoad=async function(){var units=Object.keys(totals());
+    if(units.every(function(u){return crfNum(S.fx.rates[u])>0;}))return;
+    try{var r=await fetch('/api/edit?op=fxrate&target='+S.pay+'&units='+encodeURIComponent(units.join(',')),{credentials:'same-origin'});
+      var j=await r.json();if(!j.ok)throw new Error(j.message||j.error);
+      Object.assign(S.fx.rates,j.rates);S.fx.time=j.time;S.fx.source='wise';S.fx.err='';}
+    catch(e){S.fx.err=T('Wise 환율을 받지 못했습니다 — 아래에 직접 입력하세요','Could not get Wise rates — enter them below')+' ('+String(e.message||e)+')';S.fx.source='manual';}
+    if(document.getElementById('crfModal')){var fb2=body.querySelector('#crfFx');if(fb2)fb2.innerHTML=fxHtml();refreshNums();}};
+  var fxHtml=function(){var t=totals(),pu=CRF_CUR_UNIT[S.pay];
+    var nat={kor:T('한국','Korea'),jap:T('일본','Japan')}[st.s_nation]||T('기타 국가 → 달러','other → USD');
+    return T('지급 통화','Pay currency')+' <b>'+esc(S.pay)+'</b> <span style="color:var(--dim)">('+esc((st.s_nation||'?').toUpperCase())+' · '+nat+')</span> · '
+      +Object.keys(t).filter(function(u){return u!==pu;}).map(function(u){
+        return '1 '+(CRF_UNIT_CUR[u]||u)+' = '+(S.fx.source==='manual'?'<input class="rs-ctrl num" data-fx="'+esc(u)+'" value="'+esc(String(S.fx.rates[u]||''))+'" style="width:90px">':'<b class="mono">'+(S.fx.rates[u]?(+S.fx.rates[u]).toLocaleString(undefined,{maximumSignificantDigits:6}):'…')+'</b>')+' '+esc(S.pay);}).join(' · ')
+      +(S.fx.source==='wise'?' <span style="color:var(--dim)">· Wise '+esc(String(S.fx.time).slice(0,16).replace('T',' '))+' UTC</span>':'');};
   var res=function(l){return S.kind==='refund'?crfNum(l.registered)-crfNum(l.deducted):crfNum(l['new'])-crfNum(l.registered);};
   var totals=function(){var t={};S.lines.forEach(function(l){var u=l.unit||MAIN;t[u]=t[u]||{reg:0,x:0,r:0};
     t[u].reg+=crfNum(l.registered);t[u].x+=crfNum(S.kind==='refund'?l.deducted:l['new']);t[u].r+=res(l);});return t;};
-  var unitSel=function(i,u){return '<select class="rs-ctrl" data-i="'+i+'" data-f="unit" style="width:80px">'+['$','won','peso'].map(function(x){return '<option'+(x===u?' selected':'')+'>'+x+'</option>';}).join('')+'</select>';};
+  var unitSel=function(i,u){return '<select class="rs-ctrl" data-i="'+i+'" data-f="unit" style="width:80px">'+['$','won','yen','peso'].map(function(x){return '<option'+(x===u?' selected':'')+'>'+x+'</option>';}).join('')+'</select>';};
   var grpSel=function(i,g){return '<select class="rs-ctrl" data-i="'+i+'" data-f="group" style="width:120px">'+Object.keys(CRF_GROUP).map(function(x){return '<option value="'+x+'"'+(x===g?' selected':'')+'>'+T(CRF_GROUP[x][0],CRF_GROUP[x][1])+'</option>';}).join('')+'</select>';};
   var numIn=function(i,f,v){return '<input class="rs-ctrl num" data-i="'+i+'" data-f="'+f+'" value="'+esc(String(v))+'" style="width:110px;text-align:right" inputmode="decimal">';};
   var tableHtml=function(){var ref=S.kind==='refund',h='';
@@ -4977,9 +5041,11 @@ async function openChgRefForm(sidx,kind){
       var lbl=ref?(r>=0?T('학생에게 환불','Refund to student'):T('학생이 추가 납부','Student owes')):(r>0?T('추가 청구','Additional charge'):(r<0?T('차액 환불','Refund of difference'):T('차액 없음','No difference')));
       return '<div class="kpi" style="min-width:180px"><div class="k">'+esc(u.toUpperCase())+' · '+lbl+'</div><div class="v mono" style="color:'+(r>=0===ref?'var(--good)':'var(--return)')+'">'+crfFmt(Math.abs(r),u)+'</div>'
         +'<div class="d">'+T('기존','Registered')+' '+crfFmt(t[u].reg,u)+' · '+(ref?T('공제','Deducted'):T('변경 후','New'))+' '+crfFmt(t[u].x,u)+'</div></div>';}).join('');
-    var rate=crfNum(S.rate),conv='';
-    if(MAIN==='$'&&rate>0&&t.peso&&t[MAIN])conv='<div style="font-size:12px;margin-top:6px">≈ '+T('합산','Combined')+' <b>'+crfFmt(t[MAIN].r+t.peso.r/rate,'$')+'</b> <span style="color:var(--dim)">('+T('환율','rate')+' $1 = ₱'+rate+')</span></div>';
-    return '<div class="kpis" style="display:flex;gap:10px;flex-wrap:wrap">'+out+'</div>'+conv;};
+    var conv='',cm=combined(t),pu=CRF_CUR_UNIT[S.pay];
+    if(cm!=null)conv='<div class="kpi" style="min-width:220px;border:2px solid var(--accent-ink)"><div class="k">'+esc(S.pay)+' · '+(ref?(cm>=0?T('지급할 환불액','Refund to pay'):T('학생 추가 납부','Student owes')):T('지급 통화 합산','Combined in pay currency'))+'</div>'
+      +'<div class="v mono">'+crfFmt(ref?Math.abs(cm):cm,pu)+'</div><div class="d">'+Object.keys(t).filter(function(u){return u!==pu;}).map(function(u){return '1 '+(CRF_UNIT_CUR[u]||u)+' = '+(+S.fx.rates[u]).toLocaleString(undefined,{maximumSignificantDigits:6})+' '+S.pay;}).join(' · ')+'</div></div>';
+    else conv='<div class="kpi" style="min-width:220px"><div class="k">'+esc(S.pay)+'</div><div class="d" style="color:var(--return)">'+(S.fx.err?esc(S.fx.err):T('Wise 환율 불러오는 중…','Loading Wise rates…'))+'</div></div>';
+    return '<div class="kpis" style="display:flex;gap:10px;flex-wrap:wrap">'+out+conv+'</div>';};
   var refreshNums=function(){S.lines.forEach(function(l,i){var c=body.querySelector('#crfR'+i);if(c)c.textContent=crfFmt(res(l),l.unit);
       ['registered','deducted','new'].forEach(function(f){var e=body.querySelector('input[data-i="'+i+'"][data-f="'+f+'"]');if(e&&document.activeElement!==e)e.value=l[f];});});
     var tb=body.querySelector('#crfTot');if(tb)tb.innerHTML=totalHtml();
@@ -4993,6 +5059,7 @@ async function openChgRefForm(sidx,kind){
       +' · '+esc(st.s_sdate)+' ~ '+esc(st.s_edate)+' (<b>'+W+'</b> '+T('주','wk')+') · '+T('코스','Course')+' '+esc(courseName(st.course_info))
       +(st.s_departure?' · '+T('출국','Departure')+' '+esc(st.s_departure):'')+(st.pre_pay_label?' · PRE PAY '+esc(st.pre_pay_label):'')
       +' · <span class="mono">'+esc(st.now_status||'')+'</span>'
+      +crfYearHtml()
       +'<div style="font-size:11.5px;color:var(--dim);margin-top:4px">'+T('기존 등록 비용 출처','Registered costs from')+': '+esc(fb.fee_src)+(hist?' · '+T('지난 접수','Past requests')+' '+hist:'')+'</div></div>'
       +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:8px">'
         +'<label class="smi-r"><input type="radio" name="crfK" value="refund"'+(ref?' checked':'')+'> ↩ '+T('환불','Refund')+'</label>'
@@ -5000,8 +5067,8 @@ async function openChgRefForm(sidx,kind){
         +'<label class="mv-lb" style="margin:0">'+(ref?T('환불 기준일','Refund date'):T('변경 적용일','Effective date'))+'</label><input type="date" id="crfBase" class="rs-ctrl" value="'+esc(S.base)+'">'
         +(ref?'':'<label class="mv-lb" style="margin:0">'+T('새 코스','New course')+'</label><select id="crfCourse" class="rs-ctrl" style="max-width:220px">'+stuCourseOpts()+'</select>'
           +'<label class="mv-lb" style="margin:0">'+T('새 주수','New weeks')+'</label><input id="crfWeeks" type="number" min="1" max="52" class="rs-ctrl" style="width:70px" value="'+esc(S.newWeeks)+'">')
-        +'<label class="mv-lb" style="margin:0">'+T('환율 $→₱','Rate $→₱')+'</label><input id="crfRate" class="rs-ctrl" style="width:80px" value="'+esc(S.rate)+'">'
       +'</div>'
+      +'<div id="crfFx" style="font-size:12px;margin-bottom:6px">'+fxHtml()+'</div>'
       +'<div id="crfRule" style="font-size:12px;color:var(--accent-ink);margin-bottom:8px"></div>'
       +tableHtml()
       +'<div style="margin:8px 0"><button class="btn xs" id="crfAdd">➕ '+T('항목 추가 (로컬·비자 등)','Add item (local, visa…)')+'</button>'
@@ -5015,7 +5082,7 @@ async function openChgRefForm(sidx,kind){
       +'<button class="btn primary" id="crfSave">💾 '+T('접수 저장','Submit request')+'</button></div>';
     body.querySelectorAll('[data-x]').forEach(function(x){x.onclick=close;});
     var cs=body.querySelector('#crfCourse');if(cs)cs.value=String(S.newCourse||'');
-    refreshNums();};
+    refreshNums();fxLoad();};
   var keep=function(){var c=body.querySelector('#crfCmt'),d=body.querySelector('#crfDue');return {c:c?c.value:'',d:d?d.value:''};};
   var restore=function(k){var c=body.querySelector('#crfCmt'),d=body.querySelector('#crfDue');if(c)c.value=k.c;if(d)d.value=k.d;};
   body.addEventListener('change',function(e){var t=e.target;
@@ -5025,7 +5092,7 @@ async function openChgRefForm(sidx,kind){
   body.addEventListener('input',function(e){var t=e.target;
     if(t.id==='crfBase'){S.base=t.value;suggest();refreshNums();return;}
     if(t.id==='crfWeeks'){S.newWeeks=Math.max(1,crfNum(t.value)||W);suggest();refreshNums();return;}
-    if(t.id==='crfRate'){S.rate=t.value;refreshNums();return;}
+    if(t.dataset&&t.dataset.fx){S.fx.rates[t.dataset.fx]=t.value;refreshNums();return;}
     var f=t.dataset&&t.dataset.f;if(!f||f==='unit'||f==='group')return;
     var l=S.lines[+t.dataset.i];if(!l)return;
     if(f==='label'){l.label=t.value;return;}
@@ -5044,11 +5111,14 @@ async function openChgRefForm(sidx,kind){
     if(bad.length){msg(T('추가한 항목의 이름을 입력하세요.','Please name the item you added.'),true);return;}
     if(!S.base){msg(T('기준일을 입력하세요.','Please enter the date.'),true);return;}
     var t=totals(),ref=S.kind==='refund';
-    var note=(S.calc.rule||'')+' | '+Object.keys(t).map(function(u){return u+' '+(ref?'refund':'gap')+' '+crfRound(t[u].r,u);}).join(', ');
+    var cm=combined(t);
+    var note=(S.calc.rule||'')+' | '+Object.keys(t).map(function(u){return u+' '+(ref?'refund':'gap')+' '+crfRound(t[u].r,u);}).join(', ')
+      +(cm!=null?' | '+S.pay+' '+cm+' ('+(S.fx.source==='wise'?'Wise':'manual')+')':'');
     var k=keep();
     var payload={op:'chgref_new',sidx:st.s_idx,idem:idem,force:!!force,data:{kind:S.kind,main_unit:MAIN,base_date:S.base,due_date:k.d,
-      new_course:ref?'':String(S.newCourse||''),new_weeks:ref?'':String(S.newWeeks),remain_weeks:ref?String(Math.max(0,W-(S.calc.used_weeks||0))):'',
-      exchange_rate:String(S.rate||''),comment:k.c,note:note,calc:S.calc,
+      new_course:ref?'':String(S.newCourse||''),new_weeks:ref?'':String(S.newWeeks),remain_weeks:ref?String(S.calc.refund_weeks!=null?S.calc.refund_weeks:Math.max(0,W-(S.calc.used_weeks||0))):'',
+      exchange_rate:String(S.fx.rates.peso&&S.pay==='USD'?Math.round(1/S.fx.rates.peso*10000)/10000:(S.rate||'')),comment:k.c,note:note,calc:S.calc,
+      fx:{target:S.pay,rates:S.fx.rates,source:S.fx.source},
       lines:S.lines.filter(function(l){return !l.custom||String(l.label||'').trim();}).map(function(l){return {key:l.key,label:l.label,group:l.group,unit:l.unit,src:l.src,
         registered:String(l.registered),deducted:String(ref?l.deducted:''),'new':String(ref?'':l['new'])};})}};
     busy=true;var b=body.querySelector('#crfSave'),orig=b.innerHTML;b.disabled=true;b.innerHTML='<span class="spin"></span> '+T('저장 중…','Saving…');
@@ -5058,11 +5128,12 @@ async function openChgRefForm(sidx,kind){
       // 목록에 즉시 반영(다음 새로고침 때 서버 값으로 대체됨)
       try{if(REAL&&REAL.chgref&&REAL.chgref.rows&&!r.replayed){var mt=r.totals&&r.totals[MAIN]?r.totals[MAIN].result:0;
         REAL.chgref.rows.unshift([String(r.change_idx),String(st.s_idx),st.uhak_id,st.e_name,st.k_name||st.e_name,_ymd(new Date()),st.campus,
-          ref?'':'COURSE','','',ref?String(Math.max(0,mt)):'','','normal','',k.d||'','',String(r.by||''),
+          ref?'':'COURSE','','',ref?String(Math.max(0,r.combined!=null?r.combined:mt)):'','','normal','',k.d||'','',String(r.by||''),
           st.s_sdate+'~'+st.s_edate+'('+W+'weeks)',ref?'':String(mt)]);}}catch(e){}
       close();
       toast(ref?T('환불 접수 완료','Refund request saved'):T('코스변경 접수 완료','Course change saved'),
-        '#'+r.change_idx+' · '+Object.keys(r.totals||{}).map(function(u){return crfFmt(r.totals[u].result,u);}).join(' · '),true);
+        '#'+r.change_idx+' · '+Object.keys(r.totals||{}).map(function(u){return crfFmt(r.totals[u].result,u);}).join(' · ')
+          +(r.combined!=null?' → '+crfFmt(r.combined,CRF_CUR_UNIT[r.pay_currency]||'$')+' ('+r.pay_currency+')':''),true);
       if(typeof curKey!=='undefined'&&curKey==='chgref')renderMain();
       return;}
     if(r&&r.error==='need_confirm'){

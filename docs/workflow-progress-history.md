@@ -880,3 +880,43 @@
 - 화면 `rsRealAction`: 퇴실(날짜 확인창) · 홀딩(= 방막기 원장 reason HOLD, 기간·침대/방 범위·메모) · 빈방(재실자 → clear / 미확정 이동 → 이동 취소 / 방막기·홀딩 → 해제, 모두 기존 비밀번호 재확인). 셀 없이 열린 경우 학생의 현재 침대를 찾아 씀.
 - 검증: 롤백 트랜잭션(퇴실 12-20 구간 절단·facts 기록·멱등 재생·Lv7 거부 / 빈방 12-08 → 12-07 종료 후 다른 학생 검증 통과 / 기록 없음 not_found) · 로컬 Playwright(API 스텁)로 4개 작업 요청 페이로드·비밀번호 창·페이지 오류 0 확인 · 라이브 배포·alias set·코드 바이트 확인, 무세션 401 확인.
 - 이로써 배치도 셀 작업 7종(입실·퇴실·예약·방배정·방변경·홀딩·빈방) 모두 실데이터. 남은 것: 로그인 상태 라이브 클릭 E2E · 모바일 미적용.
+
+## 2026-12-06 환불 규정(4주 단위·50% 이하) + 국가별 Wise 환율
+- **출국 후 환불 규정 확정**: 사용 주수(기준일까지 시작한 주 포함)가 총 과정의 **50% 이하일 때만** 환불.
+  환불 주수 = ⌊(총주수 − 사용주수) ÷ 4⌋ × 4 (4주 미만 자투리는 공제). 50% 초과 → 교육비 환불 0. 로컬·비자 전액 공제(기존 유지).
+  출국 전 취소 규정(레거시 2항)은 변경 없음. 예) 12주 중 3주 사용 → 8주 환불, 8주 중 5주 → 0, 4주 과정은 출국 후 환불 0.
+- **지급 통화·환율**: 학생 국적 `s_nation` kor → KRW, jap → JPY, 그 외 → USD.
+  통화별($/원/엔/₱) 결과를 **Wise 실시간 환율**(`wise.com/rates/live`, 키 불필요, 10분 캐시)로 지급 통화 합산.
+  - `GET /api/edit?op=fxrate&target=KRW&units=$,peso` (화면 표시용)
+  - 저장(`chgref_new`) 시 **서버가 국적으로 통화를 정하고 Wise 환율을 다시 받아** `data.fx` 로 RPC 전달(화면 값 불신).
+    Wise 장애 시에만 화면 수동 환율 사용(`source:'manual'` 기록).
+  - `app.student_change_create`: fx 가 있으면 combined(지급 통화) 계산 → `info_refund_amount`/`change_gap_price` 에 저장,
+    `student_change_fees.calc` 에 fx·combined·pay_currency 스냅샷. Supabase 적용 완료(롤백 테스트: ₩800,000 + ₱4,000×20.59 = ₩882,360 ✓).
+- 화면: 「환율 $→₱」 칸 → 지급 통화·Wise 환율 줄 + 지급 통화 합계 KPI, 단위 선택에 yen 추가, 인포그래픽 규정 문구 갱신
+  (나레이션 음성 mp3 는 구 규정 예시 포함 — 재생성 필요 시 별도).
+- 배포: smeag-bay 프로덕션 + alias 갱신, 라이브 번들 반영 확인.
+
+## 2026-12-06 변경·환불 학비 기준 연도 = 등록 연도 (27년 학비 적용 금지)
+- **규정**: 방변경·환불·코스변경 시 26년에 등록한 학생은 **26년 학비 기준**으로 계산. 시작일이 27년이어도 27년 학비표 적용 금지.
+- 데이터 확인: 신전산에는 연도별 학비표가 없음(`legacy.tution_fee`·`course_info.i_pay` 모두 연도 칸 없음, 계산에 미사용).
+  계산은 학생 본인 등록 비용(`student_info.fee_*`) 기준. 다음 해 재발행 인보이스도 등록 연도 단가 유지 확인
+  (예: #97354 12주 ₩417,000 → 8주 ₩278,000, 주당 ₩34,750 동일). 26년 등록·27년 시작 학생 622명.
+- `/api/edit?op=feebase`: `price_year`(= s_regdate → s_date → s_sdate 연도)·`price_basis{year,reg_date,inv_date,warn}` 반환.
+  인보이스로 대체했는데 발행 연도가 등록 연도보다 늦으면 `invoice_after_reg_year` 경고, 등록일 없으면 `no_regdate` 경고.
+- 저장(`chgref_new`): 서버가 DB 등록일로 `calc.price_year`·`price_reg_date` 확정(화면 값 불신) → `student_change_fees.calc` 스냅샷.
+- 화면: 신청서 상단 🔒「학비 기준: 2026년 학비 (등록 연도)」 배너 + 다음 해 학비표 사용 금지 안내 + 경고, 규칙 문구 앞 `[2026년 학비 기준]`,
+  접수 상세 스냅샷에 연도 칩. 코스·방 변경 제안값 = 등록 단가 ÷ 기존주수 × 새 주수.
+- 검증: 로컬 feeBase(#101286 등록 2026-07-13·시작 2027-01-17 → price_year 2026) · 배포+alias set · 로그인 상태 라이브 API 동일 결과 확인.
+
+## 2026-12-06 변경·환불 인보이스 위치 이동 + 코스변경 확정 시 수강등록 코스 자동 변경
+- **인보이스 → CHANGE·REFUND·HOLDING 칸으로 이동**: 변경환불홀딩 목록의 별도 INVOICE 열 삭제. 값이 있는 CHANGE/REFUND/HOLDING 칸 안에 🧾 버튼.
+  유형별 발행: 금액 = 변경 차액(GAP) / 환불액 / 홀딩비, 대상키 `chgref:<접수#>:<change|refund|holding>`(유형별 1건, 멱등·중복 차단 유지).
+  「선택 일괄 인보이스」도 행마다 해당 유형별로 발행.
+- **코스 자동 변경**(`app.student_change_set`, admin_edits.sql): info_result 를 `collection`(수금완료)·`refund`(환급완료)로 확정하고
+  그 접수가 코스변경(info_course_new_detail ≠ old)이면 같은 트랜잭션에서 `legacy.student_info` 갱신 —
+  레거시가 확정 시 남긴 모양 그대로(실측 #27028·#27029·#27032): course_cate=코스 수, course_info=첫 코스,
+  course_info_detail/course_info_week=신규 목록(복수면 끝 ','), s_period=주 합계, 주 합계가 바뀌면 s_edate=s_sdate+7×주−1.
+  가드: 이미 새 코스면 건너뜀(already) · 학생 코스가 접수 당시와도 다르면 덮어쓰지 않음(student_course_differs) · 주수 형식 오류(bad_period).
+  `app.log_change('student_info', …, 'admin_ui:chgref_confirm')` 기록. 결과는 응답 `course` 로 반환 → 화면 일괄확정 후 결과표 표시.
+- 검증: 롤백 트랜잭션(#27045 단일 16→17, #27041 복수 26,27 / 3,3 → `26,27,`·`3,3,`·6주, already·differs·DUE만 수정 시 null) → 운영 Supabase 적용(함수 1개, MySQL 원본 무관).
+- 배포: smeag-bay 프로덕션 + alias, 라이브 번들 반영·페이지 오류 0 확인. 남은 것: 로그인 상태 실클릭 E2E.

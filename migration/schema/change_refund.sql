@@ -22,6 +22,10 @@
 --       → 나중에 학생 비용이 바뀌어도 "그때 무엇을 기준으로 계산했는지" 남는다
 --     · 결과(환불액·차액)는 화면 값을 믿지 않고 여기서 줄별로 다시 계산한다
 --   안전장치: 멱등키(write_audit UNIQUE) · 같은 학생·같은 유형 미종결 건 있으면 need_confirm
+--   지급 통화·환율(2026-12-06 추가): p_data.fx = {target, rates:{unit:rate}, time, source}
+--     · 서버(api/edit.js)가 학생 국적으로 지급 통화를 정한다: kor=KRW, jap=JPY, 그 외=USD
+--     · 환율은 Wise 실시간(wise.com/rates/live). 통화별 결과 × 환율 합 = combined(지급 통화)
+--     · fx 가 있으면 info_refund_amount / change_gap_price 는 combined(지급 통화) 값
 --   재실행 안전(create if not exists / or replace).
 -- ════════════════════════════════════════════════════════════════
 begin;
@@ -71,6 +75,8 @@ declare
   v_row   jsonb;
   v_out   jsonb; v_err bigint;
   v_state text; v_msg text; v_det text; v_hint text; v_ctx text;
+  v_fx    jsonb := case when jsonb_typeof(p_data->'fx')='object' and jsonb_typeof(p_data->'fx'->'rates')='object' then p_data->'fx' end;
+  v_comb  numeric; v_u text; v_rate numeric;
   num constant text := '[^0-9.\-]';
 begin
   if exists (select 1 from app.write_audit where idempotency_key = p_key) then
@@ -128,6 +134,19 @@ begin
     end if;
   end loop;
 
+  -- 지급 통화 합산(Wise 환율). 환율 없는 통화가 하나라도 있으면 합산하지 않는다.
+  if v_fx is not null then
+    v_comb := 0;
+    for v_u in select jsonb_object_keys(v_tot) loop
+      v_rate := nullif(v_fx->'rates'->>v_u,'')::numeric;
+      if v_rate is null or v_rate <= 0 then v_comb := null; exit; end if;
+      v_comb := v_comb + (v_tot->v_u->>'result')::numeric * v_rate;
+    end loop;
+    if v_comb is not null then
+      v_comb := round(v_comb, case when v_fx->>'target' = 'USD' then 2 else 0 end);
+    end if;
+  end if;
+
   -- 같은 학생·같은 유형의 미종결 접수가 있으면 확인
   select jsonb_agg(jsonb_build_object('change_idx',change_idx,'apply_date',apply_date,'result',info_result))
     into v_open
@@ -163,12 +182,12 @@ begin
         'info_course_new_detail', left(coalesce(p_data->>'new_course',''),50),
         'info_course_new_period', left(coalesce(p_data->>'new_weeks',''),50),
         'course_gap_price', v_tuigap::text, 'dorm_gap_price', v_dormgap::text,
-        'change_gap_price', v_mainres::text);
+        'change_gap_price', coalesce(v_comb, v_mainres)::text);
     else
       v_row := v_row || jsonb_build_object(
         'info_refund_course_detail', v_st.course_info,
         'info_refund_course_period', left(coalesce(p_data->>'remain_weeks',''),50),
-        'info_refund_amount', greatest(v_mainres,0)::text,
+        'info_refund_amount', greatest(coalesce(v_comb, v_mainres),0)::text,
         'info_refund_date', coalesce(nullif(p_data->>'base_date',''),to_char(v_now,'YYYY-MM-DD')),
         'info_refund_note', left(coalesce(p_data->>'note',''),2000));
     end if;
@@ -178,13 +197,15 @@ begin
 
     insert into app.student_change_fees(change_idx,s_idx,kind,main_unit,lines,totals,calc,idem,created_by)
       values (v_idx, p_sidx, v_kind, v_main, v_lines, v_tot,
-              coalesce(p_data->'calc','{}'::jsonb) || jsonb_build_object('base_date',p_data->>'base_date'),
+              coalesce(p_data->'calc','{}'::jsonb) || jsonb_build_object('base_date',p_data->>'base_date',
+                'fx',v_fx,'combined',v_comb,'pay_currency',v_fx->>'target'),
               p_key, p_by);
     perform app.log_change('student_change', jsonb_build_object('change_idx',v_idx), v_row - 'change_idx',
                            'admin_ui:student_change_create', 'insert');
 
     v_out := jsonb_build_object('ok',true,'change_idx',v_idx,'s_idx',p_sidx,'kind',v_kind,
                'name',v_st.k_name,'main_unit',v_main,'main_result',v_mainres,'totals',v_tot,
+               'pay_currency',v_fx->>'target','combined',v_comb,'fx',v_fx,
                'forced',(v_open is not null),'by',p_by,'at',now());
     insert into app.write_audit(idempotency_key,op,level,result,actor)
       values (p_key,'chgref_create','ok',v_out,p_by);
