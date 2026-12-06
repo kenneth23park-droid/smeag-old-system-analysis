@@ -983,3 +983,10 @@
 ## 2026-12-06 학생 등록 인포그래픽에 모바일 등록 추가
 - `deploy/student-register-infographic.html`: 히어로 알약에 PC(수강등록관리·STUDENT LIST)/모바일(학생 화면) 진입 경로, 3번 화면 구성에 MOBILE FORM 행, 신설 4번 「모바일에서 등록」(PC 모달 ⇄ 모바일 하단 시트 비교 + 모바일도 같은 규칙: 저장 경로·중복방지·Lv8·입력 보관), 이후 섹션 5~9로 번호 이동, 산출물 UI에 모바일 시트 추가. EN/한 모두.
 - 1366/390px × EN/한 넘침 0·오류 0. 라이브 배포+alias, 해시 일치(첫 요청은 엣지 캐시로 구버전 → 재요청 시 일치).
+- **라이브 로그인 실클릭 E2E (2026-12-06)**: 사용자 직접 로그인(Lv10) 후 Playwright 로 테스트 전용 학생·접수(#990000777, 16/4주 → 16,17/2,3주, 홀딩 50) 검증.
+  INVOICE 열 없음 · CHANGE·HOLDING 칸 🧾 → INV-…-000001/000002 발행, 재클릭 중복 차단 · 수금완료 일괄확정 → 결과표 ✅ 16→16,17 · 종료일 2027-01-09→01-16,
+  DB student_info `16,17,`/`2,3,`/5주 + change_log(admin_ui:chgref_confirm) 확인 · 페이지 오류 0. 결과표 창이 좁아 잘려 폭 680px 로 수정·배포.
+  정리: 테스트 학생·접수 행 삭제(감사기록 write_audit·change_log 2건은 보존 — 구전산에 없는 ID라 역동기화 영향 0건).
+- **AGENCY ID → 유학원 이름 표시 (2026-12-06)**: STUDENT MANAGEMENT INFORMATION(수정·신규) AGENCY ID 칸에 `room` 입력 시 `.기숙사예약`(레거시 목록 표기 그대로) 표시.
+  원인: 학생 화면은 유학원 목록(REAL.agencies)을 안 받고, 정적 DICT.uhak 에 room 없음 → 폼 열 때 `/api/data?parts=agencies` 1회 조회 + 대소문자 무시 매칭(room 13,195·ROOM 677·Room 391명).
+  수정 폼 AGENCY ID 를 자동완성(datalist)+이름표시로 교체. 공용 헬퍼 stuAgencyName/Ensure/Wire. 모의 API Playwright 확인(room·ROOM→.기숙사예약) 후 라이브 배포+alias, 반영 확인.

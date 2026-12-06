@@ -4829,7 +4829,8 @@ R.chgref__init=function(root){
               +(c.set&&c.set.s_edate?' · '+T('종료일','End')+' '+esc(c.set.s_edate):'')
             :'⚠ '+esc(w?T(w[0],w[1]):c.reason))+'</td></tr>';}).join('')
         +'</tbody></table><div style="color:var(--dim);margin-top:6px">'+T('수강등록 목록은 새로고침하면 반영됩니다.','Reload to see it in the enrollment list.')+'</div></div>',
-        crs.some(function(x){return !x.c.applied;})?'warn':'good');}
+        crs.some(function(x){return !x.c.applied;})?'warn':'good');
+      var mbm=document.querySelector('#msgBox .modal');if(mbm)mbm.style.maxWidth='680px';}
     s.sel={};renderMain();
   };
   if(listBox)listBox.addEventListener('click',function(e){
@@ -7666,6 +7667,26 @@ function stuAgencyList(){
     :DICT.uhak.filter(o=>o.v).map(o=>[o.v,o.t]);
   return ag.map(a=>'<option value="'+esc(a[0])+'">'+esc(a[1])+'</option>').join('');
 }
+// 유학원 ID → 이름(대소문자 무시). 예: room/Room/ROOM → ".기숙사예약"(레거시 표기 그대로)
+function stuAgencyName(id){
+  const k=String(id||'').trim().toLowerCase();if(!k)return '';
+  const live=(typeof REAL!=='undefined'&&REAL&&REAL.agencies)||[];
+  const a=live.find(x=>String(x.id||'').toLowerCase()===k);if(a)return a.name||'';
+  const d=(DICT.uhak||[]).find(o=>o.v&&o.v.toLowerCase()===k);return d?d.t:'';
+}
+// 학생 화면은 유학원 목록을 안 받는다 → 폼이 열릴 때 한 번 받아 목록·이름표시를 채운다(DICT 에는 room 등이 없음)
+function stuAgencyEnsure(cb){
+  if(typeof REAL!=='undefined'&&REAL&&REAL.agencies&&REAL.agencies.length){cb();return;}
+  if(typeof liveSync!=='function'){cb();return;}
+  liveSync({parts:['agencies']}).then(cb,cb);
+}
+// AGENCY ID 입력칸 배선: 입력하면 유학원 이름 표시(+onHit 콜백), 목록은 실데이터 도착 후 갱신
+function stuAgencyWire(inp,listEl,nmEl,onHit){
+  const show=()=>{const n=stuAgencyName(inp.value);nmEl.textContent=n;nmEl.style.color=n?'var(--accent)':'var(--dim)';if(n&&onHit)onHit();};
+  inp.oninput=show;
+  stuAgencyEnsure(()=>{if(!inp.isConnected)return;listEl.innerHTML=stuAgencyList();show();});
+  show();return show;
+}
 function openStudentNew(){
   if(document.getElementById('stuNew'))return;
   const idem=editIdem('stunew');
@@ -7787,7 +7808,7 @@ function openStudentNew(){
   const bankAuto=()=>{const u=$('snUhak').value.trim();if(!u||u===bankFor)return;clearTimeout(bankT);
     bankT=setTimeout(async()=>{bankFor=u;const j=await stuform(u);if(j&&j.ok&&j.bank&&$('snUhak').value.trim()===u){$('snBankName').value=j.bank.name;$('snBankAcc').value=j.bank.account;bankShow();}},350);};
   // 유학원 ID → 이름 표시
-  $('snUhak').oninput=()=>{const o=[...ov.querySelectorAll('#snUhakList option')].find(x=>x.value===$('snUhak').value.trim());$('snUhakNm').textContent=o?o.textContent:'';if(o)bankAuto();};
+  $('snUhak').oninput=stuAgencyWire($('snUhak'),$('snUhakList'),$('snUhakNm'),bankAuto);
   $('snUhak').onchange=bankAuto;
   const refresh=()=>{if(!$('snInvForm').value)$('snInvForm').value='general';if(!$('snCate').value)$('snCate').value='1';
     if(!$('snRegDate').value)$('snRegDate').value=todayS;grpWant=$('snGroup').value||grpWant;
@@ -8662,7 +8683,7 @@ function openStudentEdit(row,act){
       <span class="smi-first">First Applier : ${g(2)||g(3)} (${g(0)})</span><button class="modal-x" id="smiClose">✕</button></div>
     <div class="smi-body"><table class="smi-t">
       ${sec('AGENCY INFORMATION')}
-      ${rw('AGENCY ID',ipt(g(0))+' <button class="btn xs">계좌변경</button>','COUNTRY',`<div class="smi-rg">${ctryR}</div>`)}
+      ${rw('AGENCY ID',`<input id="smiUhak" list="smiUhakList" class="smi-i" autocomplete="off" value="${g(0)}"><datalist id="smiUhakList">${stuAgencyList()}</datalist><div id="smiUhakNm" style="font-size:12px;font-weight:700;margin-top:3px"></div>`+' <button class="btn xs">계좌변경</button>','COUNTRY',`<div class="smi-rg">${ctryR}</div>`)}
       ${rw('BANK NAME',ipt('CHINABANK USD ACCOUNT'),'ACCOUNT',ipt('5687-0010-16 (swift: CHBKPHMM) SME-AG'))}
       ${rw('CONSULTANT<br><i>(수속담당자)</i>',ipt(''),'OFFICE PHONE<br><i>(담당자연락처)</i>',ipt(''))}
       ${sec('STUDENT INFORMATION')}
@@ -9062,6 +9083,8 @@ function openStudentEdit(row,act){
    on('smiInvSt',()=>docInvoice(smiDocData(),'student'));
    on('smiInvPdfAg',()=>docInvoice(smiDocData(),'agency'));
    on('smiInvPdfSt',()=>docInvoice(smiDocData(),'student'));}
+  // AGENCY ID → 유학원 이름 표시(room → .기숙사예약)
+  {const u=ov.querySelector('#smiUhak');if(u)stuAgencyWire(u,ov.querySelector('#smiUhakList'),ov.querySelector('#smiUhakNm'));}
   // 여권 생년월일 → 출발일 기준 만나이 라이브 표시 + row[17] 저장
   const birthEl=ov.querySelector('#smiBirth'),ageEl=ov.querySelector('#smiAge'),ageInput=ov.querySelector('#smiAgeInput');
   const depEl2=()=>row[7]||'';
