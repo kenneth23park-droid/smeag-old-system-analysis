@@ -1168,6 +1168,9 @@ window.M_students=(function(){
     var g='<div class="mv-dgrid">';
     for(var i=0;i<pairs.length;i++){g+='<div class="mv-dk">'+pairs[i][0]+'</div><div class="mv-dv">'+pairs[i][1]+'</div>';}
     g+='</div>';
+    if(r[18]){
+      g+='<button class="mv-move" data-mvmove="'+esc(r[18])+'" style="margin-top:12px">↔ '+mvT('방이동 · 방배정','Move · assign room')+'</button>';
+    }
     if(state.mode==='manage'){
       g+='<div class="mv-acts">'
         +'<button class="mv-act" data-act="수정">수정</button>'
@@ -1182,7 +1185,10 @@ window.M_students=(function(){
     var r=rows()[i];if(!r)return;
     var nm=r[2]||r[3]||'학생';
     var sr=openSheet('학생 상세 · '+esc(nm),detailBody(r));
-    if(sr){sr.onclick=function(e){var b=e.target.closest('[data-act]');if(!b)return;toast('준비',nm+' '+b.getAttribute('data-act'),true);};}
+    if(sr){sr.onclick=function(e){
+      var mvb=e.target.closest('[data-mvmove]');
+      if(mvb){mvMoveOpen({sid:+mvb.getAttribute('data-mvmove'),name:nm,title:mvT('방이동 · ','Move · ')+nm});return;}
+      var b=e.target.closest('[data-act]');if(!b)return;toast('준비',nm+' '+b.getAttribute('data-act'),true);};}
   }
 
   /* ---- filter sheet ---- */
@@ -1269,7 +1275,7 @@ async function mmApi(method,arg){
   }catch(e){return {ok:false,error:'network',message:mvT('네트워크 오류 — 연결을 확인하세요.','Network error — check your connection.')};}
 }
 function mmBeds(){
-  const out=[];const rs=(window.REAL&&REAL.roomstat)||{};
+  const out=[];const rs=(typeof REAL!=='undefined'&&REAL&&REAL.roomstat)||{};
   (rs.groups||[]).forEach(g=>{const grp=String(g.name||'').split('/')[0].trim();
     (g.rooms||[]).forEach(r=>(r.beds||[]).forEach((b,i)=>{
       if(b.rid==null||b.rid==='')return;
@@ -1283,7 +1289,7 @@ function mmOcc(b,day,sid){
   return null;
 }
 function mmStudents(){
-  return ((window.REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[]).filter(r=>r[18])
+  return ((typeof REAL!=='undefined'&&REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[]).filter(r=>r[18])
     .map(r=>({sid:+r[18],name:r[2]||r[3]||'',kor:r[3]||'',sex:r[5]||'',nat:r[1]||'',end:r[9]||'',room:r[13]||''}));
 }
 async function mmRefresh(){
@@ -1318,6 +1324,7 @@ function mvMoveOpen(o){
     +'</div>';
   const sh=openSheet(o.title||T('방 이동 · 배정','Room move · assign'),html);
   if(!sh)return;
+  sh.onclick=null;
   const $=id=>sh.querySelector('#'+id);
   let stu=o.sid?{sid:+o.sid,name:o.name||''}:null, last=null, busy=false;
 
@@ -1564,8 +1571,17 @@ function mvMoveOpen(o){
     for(var i=0;i<beds.length;i++){
       var bed=beds[i];
       var cur=bedOccupant(bed, mS, mE);
+      // 오늘 기준 재실자 → [방이동], 비어 있으면 [방배정] (실데이터 /api/moves)
+      var nowOcc=null, act1='';
+      if(bed.rid!=null&&bed.rid!==''){
+        nowOcc=mmOcc({segs:bed.segs,fut:((REAL.roomstat.moveIn||{})[bed.rid])||[]},mmToday(),-1);
+        act1=nowOcc&&nowOcc.sid
+          ?'<button class="mv-bed-act" data-mvsid="'+esc2(nowOcc.sid)+'" data-mvnm="'+esc2(nowOcc.nm||'')+'">↔ '+mvT('방이동','Move')+'</button>'
+          :'<button class="mv-bed-act" data-mvrid="'+esc2(bed.rid)+'">＋ '+mvT('방배정','Assign')+'</button>';
+      }
       body+='<div class="mv-sh-bed"><div class="mv-sh-bedname">'+esc2(bed.name||('BED '+(i+1)))
         + (cur ? ' <span class="mv-sh-cur" style="color:'+segColor(cur.st)+'">▸ '+esc2(cur.nm||'-')+'</span>' : ' <span class="mv-empty">빈방</span>')
+        + act1
         +'</div>';
       var segs=(bed.segs||[]).slice().sort(function(a,b){ return (String(a.s||'')<String(b.s||'')) ? -1 : 1; });
       if(segs.length){
@@ -1585,9 +1601,8 @@ function mvMoveOpen(o){
       body+='</div>';
     }
     if(!beds.length) body='<div class="mv-sh-bed mv-empty">배정 정보가 없습니다.</div>';
-    var note='<div class="mv-sh-note"><label>메모</label><textarea class="mv-note-in" placeholder="이동 사유 / 메모 (placeholder)"></textarea></div>';
-    var act='<button class="mv-move" data-move="1">방 변경</button>';
-    return head+'<div class="mv-sh-body">'+body+note+act+'</div>';
+    var note='<div class="mm-note">'+mvT('오늘 기준: 재실 학생은 [↔ 방이동], 빈 침대는 [＋ 방배정]. 서버가 충돌을 검사한 뒤 Supabase 에 저장합니다.','As of today: [↔ Move] for occupants, [＋ Assign] for empty beds. The server checks conflicts, then saves to Supabase.')+'</div>';
+    return head+'<div class="mv-sh-body">'+body+note+'</div>';
   }
 
   function openRoomSheet(g, rm){
@@ -1595,12 +1610,15 @@ function mvMoveOpen(o){
     var grp=REAL.roomstat.groups[g]; if(!grp) return;
     var room=(grp.rooms||[])[rm]; if(!room) return;
     var sheet = openSheet('ROOM REPLACEMENT', buildSheetBody(grp, room));
-    if(sheet && sheet.addEventListener){
-      sheet.addEventListener('click', function(e){
-        if(e.target.closest('[data-move]')){
-          toast('방 변경','이동 기능은 준비 중입니다 (placeholder)', true);
-        }
-      });
+    if(sheet){
+      // 시트 본문은 공용 요소 — addEventListener 는 열 때마다 쌓이므로 onclick 으로 교체한다
+      sheet.onclick=function(e){
+        var mv=e.target.closest('[data-mvsid]');
+        if(mv){mvMoveOpen({sid:+mv.getAttribute('data-mvsid'),name:mv.getAttribute('data-mvnm')||'',
+          title:mvT('방이동 · ','Move · ')+(mv.getAttribute('data-mvnm')||'')});return;}
+        var as=e.target.closest('[data-mvrid]');
+        if(as){mvMoveOpen({rid:+as.getAttribute('data-mvrid'),title:mvT('방배정 · ','Assign · ')+(room.no||'')});}
+      };
     }
   }
 
