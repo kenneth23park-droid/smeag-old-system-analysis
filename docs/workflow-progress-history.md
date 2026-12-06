@@ -990,3 +990,4 @@
 - **AGENCY ID → 유학원 이름 표시 (2026-12-06)**: STUDENT MANAGEMENT INFORMATION(수정·신규) AGENCY ID 칸에 `room` 입력 시 `.기숙사예약`(레거시 목록 표기 그대로) 표시.
   원인: 학생 화면은 유학원 목록(REAL.agencies)을 안 받고, 정적 DICT.uhak 에 room 없음 → 폼 열 때 `/api/data?parts=agencies` 1회 조회 + 대소문자 무시 매칭(room 13,195·ROOM 677·Room 391명).
   수정 폼 AGENCY ID 를 자동완성(datalist)+이름표시로 교체. 공용 헬퍼 stuAgencyName/Ensure/Wire. 모의 API Playwright 확인(room·ROOM→.기숙사예약) 후 라이브 배포+alias, 반영 확인.
+- **모바일 신규 학생 등록에도 동일 적용 (2026-12-06)**: m/index.html AGENCY ID 에 room 입력 → `.기숙사예약` 표시. mvLiveSync 에 agencies 조각 추가(폼 열 때 1회 조회, REAL.agencies 저장), 대소문자 무시 매칭. 390px 모의 API Playwright 확인(오류 0) 후 라이브 배포.

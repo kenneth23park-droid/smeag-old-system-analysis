@@ -243,7 +243,7 @@ setTimeout(function(){try{window.REAL=REAL;window.DICT=DICT;}catch(e){}},0);
    · 미로그인(쿠키 없음)·실패 시에는 기존 데이터로 계속 표시.                                */
 const MVLIVE={at:{},etags:{},inflight:{},truncated:{},ttls:{students:60000,roomstat:300000,pickup:120000,changelog:60000,deposits:120000},ttl:60000,month:'',ts:0,off:false,err:''};
 const MVPARTS={dash:['students','roomstat'],enroll:['students'],stdlist:['students'],
-  roomstat:['roomstat','students'],pickup:['pickup','students'],changelog:['changelog'],cash:['students']};
+  roomstat:['roomstat','students'],pickup:['pickup','students'],changelog:['changelog'],cash:['students'],agencies:['agencies']};
 // 공용 표 화면(M_table)은 레거시 URL 로 갈리므로 URL → 조각 매핑을 함께 둔다(데스크톱 PART_TABLES 와 동일 대응).
 const MVPARTS_URL={
   'member_list.php':['members'], 'point_list.php':['points'], 'visit_list.php':['visits'],
@@ -296,6 +296,7 @@ async function mvLiveSync(it,force){
       if(j.groups)REAL.groups=j.groups;
       if(j.deposits)REAL.deposits=j.deposits;
       if(j.changelog)REAL.changelog=j.changelog;
+      if(j.agencies)REAL.agencies=j.agencies;
       // out.tables = {"<레거시 URL>":{cols,rows}} → 데스크톱과 동일하게 병합(공용 M_table 화면이 이걸 읽는다)
       if(j.tables&&typeof j.tables==='object'){REAL.tables=Object.assign(REAL.tables||{},j.tables);
         const tr=j.truncated||[];Object.keys(j.tables).forEach(u=>{
@@ -577,7 +578,14 @@ function mvOpenStudentNew(){
   let bankT=0,bankFor='';
   const bankAuto=()=>{const u=$('snUhak').value.trim();if(!u||u===bankFor)return;clearTimeout(bankT);
     bankT=setTimeout(async()=>{bankFor=u;const j=await stuform(u);if(j&&j.ok&&j.bank&&$('snUhak').value.trim()===u){$('snBankName').value=j.bank.name;$('snBankAcc').value=j.bank.account;bankShow();}},350);};
-  $('snUhak').oninput=()=>{const o=[...bd.querySelectorAll('#snUhakList option')].find(x=>x.value===$('snUhak').value.trim());$('snUhakNm').textContent=o?o.textContent:'';if(o)bankAuto();};
+  // 유학원 ID → 이름(대소문자 무시, room → .기숙사예약). 목록이 없으면 폼 열 때 /api/data?parts=agencies 1회 조회(데스크톱과 동일)
+  const agName=id=>{const k=String(id||'').trim().toLowerCase();if(!k)return '';
+    const a=((window.REAL&&REAL.agencies)||[]).find(x=>String(x.id||'').toLowerCase()===k);if(a)return a.name||'';
+    const d=(DICT.uhak||[]).find(o=>o.v&&o.v.toLowerCase()===k);return d?d.t:'';};
+  $('snUhak').oninput=()=>{const n=agName($('snUhak').value);$('snUhakNm').textContent=n;$('snUhakNm').style.color=n?'var(--accent)':'';if(n)bankAuto();};
+  if(!(window.REAL&&REAL.agencies&&REAL.agencies.length))mvLiveSync({k:'agencies'}).then(()=>{
+    if(!$('snUhak')||!(window.REAL&&REAL.agencies&&REAL.agencies.length))return;
+    $('snUhakList').innerHTML=REAL.agencies.map(a=>opt(a.id,a.name||'')).join('');$('snUhak').oninput();});
   $('snUhak').onchange=bankAuto;
   const refresh=()=>{if(!$('snInvForm').value)$('snInvForm').value='general';if(!$('snCate').value)$('snCate').value='1';
     if(!$('snRegDate').value)$('snRegDate').value=todayS;grpWant=$('snGroup').value||grpWant;
