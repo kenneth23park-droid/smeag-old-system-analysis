@@ -677,6 +677,9 @@
   #stdBody .std-act .btn.xs{font-size:10px;padding:1px 4px}
   .smi-body{overflow:auto;padding:14px 16px}
   .smi-t{width:100%;border-collapse:collapse;font-size:12.5px}
+  #stuNew .smi-t{table-layout:fixed}
+  #stuNew .smi-t th{white-space:normal;width:18%}
+  #stuNew .smi-t th i{display:inline-block;line-height:1.3}
   .smi-t th{background:var(--surface-2);text-align:left;padding:7px 11px;font-weight:700;color:var(--dim);width:15%;border:1px solid var(--border);white-space:nowrap;vertical-align:middle}
   .smi-t td{padding:5px 11px;border:1px solid var(--border);vertical-align:middle}
   .smi-t th i{font-weight:600;font-size:10px;color:var(--faint);font-style:normal}
@@ -1462,7 +1465,17 @@ function stdFiltered(){const src=REAL&&REAL.studentsFull;if(!src)return null;let
   // 최근순(내림차순): 출발일(도착) 우선, 없으면 등록/시작/종료 최신
   const key=r=>(r[7]&&r[7].length>=7)?r[7]:dts(r).reduce((mm,d)=>d>mm?d:mm,'');
   f=f.slice().sort((a,b)=>key(b).localeCompare(key(a)));
+  // 방금 신규 등록한 학생은 필터·정렬과 상관없이 맨 위 (이 탭 세션 동안)
+  const pins=stuPinned();
+  if(pins.length){const ids=new Set(pins.map(p=>''+p[18]));
+    const live=new Map();src.rows.forEach(r=>{if(r[18]!=null&&ids.has(''+r[18]))live.set(''+r[18],r);});
+    f=pins.map(p=>live.get(''+p[18])||p).concat(f.filter(r=>!(r[18]!=null&&ids.has(''+r[18]))));}
   return f;}
+const STU_PIN_KEY='smeag-stunew-pinned';
+function stuPinned(){try{return JSON.parse(sessionStorage.getItem(STU_PIN_KEY)||'[]')||[];}catch(e){return [];}}
+function stuIsPinned(r){return !!(r&&r[18]!=null&&stuPinned().some(p=>''+p[18]===''+r[18]));}
+function stuPin(row){const a=stuPinned().filter(p=>''+p[18]!==''+row[18]);a.unshift(row);
+  try{sessionStorage.setItem(STU_PIN_KEY,JSON.stringify(a.slice(0,30)));}catch(e){}}
 // 학생 목록(STUDENT LIST·수강등록관리) 실데이터 부재 상태 안내 — 샘플행 대신 사유 + 조치버튼
 function stdNoDataPanel(){
   const loading=LIVE.busy>0;
@@ -1747,7 +1760,7 @@ function paintStd(){const box=document.getElementById('stdBody');if(!box)return;
   const actCell=i=>`<td class="std-act" data-i="${i}"><button class="btn xs" data-sact="edit">${T('수정','Edit')}</button><button class="btn xs" data-sact="move">${T('변경','Move')}</button><button class="btn xs" data-sact="extend">${T('연장','Extend')}</button><button class="btn xs" data-sact="counsel">${T('상담','Consult')}</button><button class="btn xs" data-sact="brief">${T('약식','Brief')}</button></td>`;
   const docCells=i=>`<td><button class="btn xs" data-doc="log" data-i="${i}">${T('상담이력','Log')}</button></td><td><button class="btn xs" data-doc="medical" data-i="${i}">${T('진단서','Medical')}</button></td><td><button class="btn xs" data-doc="consent" data-i="${i}">${T('동의서','Consent')}</button></td><td><button class="btn xs" data-doc="report" data-i="${i}">${T('성적표','Report')}</button></td>`;
   const roomCell=(r,i)=>{const rm=dormLegacy(stuRoom(r));return rm?`<td class="mono rmc">${esc(rm)}</td>`:`<td><button class="btn xs std-assign" data-sact="move" data-i="${i}" style="color:var(--male);border-color:var(--male)">${T('방배정','Assign')}</button></td>`;};
-  const tb=pg.map((r,i)=>`<tr data-i="${i}"><td>${esc(r[0])||'—'}</td><td class="mono">${(r[1]||'').toUpperCase()}</td><td class="std-name" data-i="${i}" title="클릭 → 상세정보 · ${esc(r[2])}">${esc(r[2])}</td><td class="std-kor" title="${esc(r[3]||'')}">${r[3]?esc(r[3]):'—'}</td><td class="mono" title="${esc(r[17]||'')}">${dL(r[17])}</td><td class="num mono">${manAgeCell(r,true)}</td><td><span class="pill ${(r[5]||'').toUpperCase()==='F'?'female':'male'}">${(r[5]||'').toUpperCase()==='F'?'F':'M'}</span></td><td class="mono">${dL(r[6])}</td><td class="mono">${dL(r[7])}</td><td class="mono">${dL(r[8])}</td><td class="mono" style="color:var(--female);font-weight:700">${stdState.pickup?dL(r[7]):'—'}</td><td class="mono">${dL(r[9])}</td><td class="mono">${periW(r[10])}</td><td><span class="pill ${condPill(r[11])}">${condLegacy(r[11])}</span></td><td title="${esc(r[12]||'')}">${r[12]?esc(courseNameOf(r[12])):'—'}</td>${roomCell(r,i)}${stdState.actions?actCell(i)+docCells(i):''}</tr>`).join('');
+  const tb=pg.map((r,i)=>`<tr data-i="${i}"${stuIsPinned(r)?' class="std-new" style="background:color-mix(in srgb,var(--accent) 12%,var(--surface))" title="'+esc(T('방금 신규 등록','Just registered'))+'"':''}><td>${esc(r[0])||'—'}</td><td class="mono">${(r[1]||'').toUpperCase()}</td><td class="std-name" data-i="${i}" title="클릭 → 상세정보 · ${esc(r[2])}">${esc(r[2])}</td><td class="std-kor" title="${esc(r[3]||'')}">${r[3]?esc(r[3]):'—'}</td><td class="mono" title="${esc(r[17]||'')}">${dL(r[17])}</td><td class="num mono">${manAgeCell(r,true)}</td><td><span class="pill ${(r[5]||'').toUpperCase()==='F'?'female':'male'}">${(r[5]||'').toUpperCase()==='F'?'F':'M'}</span></td><td class="mono">${dL(r[6])}</td><td class="mono">${dL(r[7])}</td><td class="mono">${dL(r[8])}</td><td class="mono" style="color:var(--female);font-weight:700">${stdState.pickup?dL(r[7]):'—'}</td><td class="mono">${dL(r[9])}</td><td class="mono">${periW(r[10])}</td><td><span class="pill ${condPill(r[11])}">${condLegacy(r[11])}</span></td><td title="${esc(r[12]||'')}">${r[12]?esc(courseNameOf(r[12])):'—'}</td>${roomCell(r,i)}${stdState.actions?actCell(i)+docCells(i):''}</tr>`).join('');
   box.innerHTML=`<div class="twrap"><table class="grid">${cols}<tbody>${tb}</tbody></table></div>
   <div class="pager"><button class="btn" id="pgFirst" ${s.page<=0?'disabled':''}>«</button><button class="btn" id="pgPrev" ${s.page<=0?'disabled':''}>◀</button>
   <span class="pginfo">페이지 <b>${s.page+1}</b> / ${pages.toLocaleString()} · 결과 <b>${f.length.toLocaleString()}</b>건</span>
@@ -7544,64 +7557,108 @@ function stuAgencyList(){
 function openStudentNew(){
   if(document.getElementById('stuNew'))return;
   const idem=editIdem('stunew');
-  const wk=Array.from({length:52},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+T('주',' wk')+'</option>').join('');
-  const sel=(id,opts)=>'<select id="'+id+'" class="rs-ctrl" style="width:100%">'+opts+'</select>';
-  const inp=(id,ph,type)=>'<input id="'+id+'" type="'+(type||'text')+'" class="rs-ctrl" style="width:100%"'+(ph?' placeholder="'+esc(ph)+'"':'')+' autocomplete="off">';
-  const lb=(t,req)=>'<label class="mv-lb">'+t+(req?' <b style="color:var(--return)">*</b>':'')+'</label>';
-  const sec=t=>'<div class="mv-lb" style="grid-column:1/-1;margin-top:6px;padding-top:8px;border-top:1px solid var(--border);color:var(--accent)">'+t+'</div>';
+  // 레이아웃·클래스는 STUDENT MANAGEMENT INFORMATION(수정 화면, .smi/.smi-t)과 동일하게 맞춘다.
+  const ipt=(id,ph,ty,st)=>'<input id="'+id+'" class="smi-i"'+(ty?' type="'+ty+'"':'')+(ph?' placeholder="'+esc(ph)+'"':'')+(st?' style="'+st+'"':'')+' autocomplete="off">';
+  const sel=(id,opts,st)=>'<select id="'+id+'" class="smi-i"'+(st?' style="'+st+'"':'')+'>'+opts+'</select>';
+  const rw=(l1,v1,l2,v2)=>'<tr><th>'+l1+'</th><td'+(l2==null?' colspan="3"':'')+'>'+v1+'</td>'+(l2!=null?'<th>'+l2+'</th><td>'+v2+'</td>':'')+'</tr>';
+  const sec=t=>'<tr class="smi-sec"><td colspan="4">'+t+'</td></tr>';
+  const rq=' <b style="color:var(--return)">*</b>';
+  const rad=(name,opts)=>opts.map(o=>'<label class="smi-r"><input type="radio" name="'+name+'" value="'+o[0]+'"> '+esc(o[1])+'</label>').join(' ');
+  const lock=(v,st)=>'<input class="smi-i smi-locked" disabled value="'+esc(v)+'"'+(st?' style="'+st+'"':'')+' title="'+esc(T('등록 후 수정 화면에서 관리','Managed in the edit screen after registration'))+'">';
+  const COUNTRY=[['kor','KOR'],['chi','CHN'],['jap','JAP'],['twa','TWA'],['vtn','VTN'],['tha','THA'],['rus','RUS'],['sa','SA'],['mgl','MGL'],['om','OM'],['etc','ETC']];
+  const todayS=(()=>{const t=new Date();return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');})();
+  const wkOpts='<option value="">—</option>'+Array.from({length:52},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join('');
   const ov=el('div','modal-ov');ov.id='stuNew';
-  ov.innerHTML='<div class="modal mvm"><div class="modal-h"><b>🧾 '+T('신규 학생 등록','New student registration')+'</b><button class="modal-x" data-x>✕</button></div>'
-   +'<div class="modal-body"><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 14px">'
-   +sec(T('유학원','Agency'))
-   +'<div>'+lb(T('유학원 ID','Agency ID'))+'<input id="snUhak" list="snUhakList" class="rs-ctrl" style="width:100%" autocomplete="off" placeholder="'+T('입력하면 목록','type to search')+'"><datalist id="snUhakList">'+stuAgencyList()+'</datalist></div>'
-   +'<div>'+lb(T('수속 담당자','Agency contact'))+inp('snConsult')+'</div>'
-   +'<div>'+lb(T('담당자 전화','Contact phone'))+inp('snUPhone')+'</div>'
-   +sec(T('학생','Student'))
-   +'<div>'+lb(T('영문 이름','English name'),1)+inp('snEName','HONG GILDONG')+'</div>'
-   +'<div>'+lb(T('한글/현지 이름','Local name'))+inp('snKName')+'</div>'
-   +'<div>'+lb(T('성별','Gender'),1)+sel('snGender','<option value="">'+T('선택','Select')+'</option><option value="M">'+T('남 (M)','Male (M)')+'</option><option value="F">'+T('여 (F)','Female (F)')+'</option>')+'</div>'
-   +'<div>'+lb(T('국적','Nationality'))+sel('snNation',DICT.nation.filter(o=>o.v).map(o=>'<option value="'+o.v+'">'+esc(o.t)+'</option>').join(''))+'</div>'
-   +'<div>'+lb(T('나이','Age'))+inp('snAge','',"number")+'</div>'
-   +'<div>'+lb(T('생년월일/여권','Birth / passport'))+inp('snJumin','YYYY-MM-DD')+'</div>'
-   +'<div>'+lb(T('연락처','Phone'))+inp('snTel')+'</div>'
-   +'<div style="grid-column:span 2">'+lb(T('주소','Address'))+inp('snAddr')+'</div>'
-   +sec(T('과정 · 기간','Course · period'))
-   +'<div>'+lb(T('캠퍼스','Campus'),1)+sel('snCampus','<option value="">'+T('선택','Select')+'</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA">ENCANTO</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option><option value="CAPITAL">CAPITAL</option>')+'</div>'
-   +'<div>'+lb(T('코스','Course'))+sel('snCourse',stuCourseOpts())+'</div>'
-   +'<div>'+lb(T('주 수','Weeks'))+sel('snWeeks','<option value="">'+T('선택','Select')+'</option>'+wk)+'</div>'
-   +'<div>'+lb(T('시작일','Start date'),1)+inp('snSdate','','date')+'</div>'
-   +'<div>'+lb(T('종료일','End date'),1)+inp('snEdate','','date')+'</div>'
-   +'<div>'+lb(T('출발일','Departure'))+inp('snDep','','date')+'</div>'
-   +'<div style="grid-column:span 2">'+lb(T('항공 · 픽업','Flight · pickup'))+inp('snFlight',T('예: 5J 188 21:35 도착','e.g. 5J 188 arr 21:35'))+'</div>'
-   +'<div>'+lb(T('인실','Room type'))+sel('snRLimit','<option value="">'+T('선택','Select')+'</option>'+[1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+T('인실','-person')+'</option>').join(''))+'</div>'
-   +sec(T('납부 · 메모','Payment · notes'))
-   +'<div>'+lb('PRE PAY')+sel('snPrePay','<option value="">—</option><option value="1">SSP</option><option value="2">SSP+VISA</option><option value="3">SSP+VISA+Icard</option><option value="4">VISA</option><option value="5">VISA+Icard</option><option value="6">Icard</option><option value="7">ETC COMMENT</option>')+'</div>'
-   +'<div>'+lb(T('납부 방법','Pay channel'))+sel('snPayCh','<option value="account">'+T('계좌수금 (account)','Account')+'</option><option value="center">'+T('센터수금 (center)','Center')+'</option>')+'</div>'
-   +'<div></div>'
-   +'<div style="grid-column:1/-1">'+lb(T('학생 정보 (건강·특이사항)','Student info (health · notes)'))+'<textarea id="snInfo" class="rs-ctrl" style="width:100%;height:54px"></textarea></div>'
-   +'<div style="grid-column:1/-1">'+lb(T('코멘트','Comment'))+'<textarea id="snComment" class="rs-ctrl" style="width:100%;height:44px"></textarea></div>'
-   +'</div><div id="snMsg" style="margin-top:10px"></div>'
-   +'<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-x>'+T('취소','Cancel')+'</button>'
-   +'<button class="btn primary" id="snSave">💾 '+T('등록','Register')+'</button></div></div></div>';
+  ov.innerHTML='<div class="modal smi">'
+   +'<div class="modal-h"><b>STUDENT MANAGEMENT INFORMATION</b><span class="smi-badge">'+T('신규','New')+'</span>'
+   +'<span class="smi-first">'+T('신규 학생 등록','New student registration')+'</span><button class="modal-x" data-x>✕</button></div>'
+   +'<div class="smi-body"><table class="smi-t">'
+   +sec('AGENCY INFORMATION')
+   +rw('AGENCY ID','<input id="snUhak" list="snUhakList" class="smi-i" autocomplete="off" placeholder="'+T('입력하면 목록','type to search')+'"><datalist id="snUhakList">'+stuAgencyList()+'</datalist><div id="snUhakNm" style="font-size:11.5px;color:var(--dim);margin-top:3px"></div>',
+       'COUNTRY','<div class="smi-rg">'+rad('snNatR',COUNTRY)+'</div><input type="hidden" id="snNation" value="kor">')
+   +rw('BANK NAME',lock('CHINABANK USD ACCOUNT'),'ACCOUNT',lock('5687-0010-16 (swift: CHBKPHMM) SME-AG'))
+   +rw('CONSULTANT<br><i>(수속담당자)</i>',ipt('snConsult'),'OFFICE PHONE<br><i>(담당자연락처)</i>',ipt('snUPhone'))
+   +sec('STUDENT INFORMATION')
+   +rw('NAME',ipt('snKName'),'NAME(eng)'+rq,ipt('snEName','HONG GILDONG'))
+   +rw('Apply Date<br><i>'+T('등록 시 오늘 날짜 자동','auto: today on save')+'</i>','<input class="smi-i smi-locked" type="date" disabled value="'+todayS+'">','Group/University',lock('Select a Group'))
+   +rw('BIRTHDAY (여권 생년월일)<br><i>(citizen number) ※Enter the required · 출발일 기준 만나이 자동계산</i>',ipt('snBirth','','date'),
+       'PASSPORT NUMBER',ipt('snPass')+'<input type="hidden" id="snJumin">')
+   +rw('AGE<br><i>생년월일 등록시 자동계산</i>',ipt('snAge','','number','max-width:90px')+' age','SEX'+rq,rad('snGenR',[['M','MALE'],['F','FEMALE']])+'<input type="hidden" id="snGender" value="">')
+   +rw('DEPARTURE DATE',ipt('snDep','','date')+'<button type="button" class="btn xs" id="snCalc" style="margin-top:4px">PERIOD CALC</button>',
+       'PICKUP SCHEDULE<br><i>(AIRLINE INFO)</i>','<input id="snFlight" class="smi-i smi-pick" autocomplete="off" placeholder="'+esc(T('예 PR489 01:15am(8day)','e.g. PR489 01:15am(8day)'))+'">')
+   +rw('PERIOD'+rq+'<br><i>입/퇴실일 변경시 기숙사 재설정 필수</i>',ipt('snSdate','','date')+'<div style="margin:2px 0">~</div>'+ipt('snEdate','','date')
+       +'<div style="margin-top:4px">(<select id="snWeeks" class="smi-i" style="width:76px;display:inline-block">'+wkOpts+'</select> weeks)</div>',
+       'PICKUP DATE<br><i>(픽업일)</i>','<input id="snPickDt" class="smi-i smi-pick smi-locked" type="date" disabled title="'+esc(T('출발일과 같음','Same as departure'))+'">')
+   +rw('Medical History<br><i>(건강상태)</i>',rad('snMedR',[['N','없음'],['Y','있음']])+' <input id="snHealthTx" class="smi-i" style="margin-top:4px" placeholder="Medical Condition">'
+       +'<input type="hidden" id="snHealth">','Parents Agreement<br><i>(부모님 동의서)</i>','<span style="color:var(--dim)">not specified</span>')
+   +rw('AGENCY COMMENT','<textarea id="snComment" class="smi-ta" rows=2></textarea>',null)
+   +rw('PHONE<br><i>(학생 연락처)</i>',ipt('snTel'),'ADDRESS',ipt('snAddr'))
+   +sec('COURSE / DORMITORY')
+   +rw('ROOM',sel('snRLimit','<option value="">::per/room::</option>'+[1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+'room</option>').join('')),
+       'PRE PAY<br><i>(선불금)</i>',sel('snPrePay','<option value="">::PRE PAY(입교전 납부내역)::</option><option value="1">SSP</option><option value="2">SSP+VISA</option><option value="3">SSP+VISA+Icard</option><option value="4">VISA</option><option value="5">VISA+Icard</option><option value="6">Icard</option><option value="7">ETC COMMENT</option>'))
+   +rw('CAMPUS CHOICE'+rq,sel('snCampus','<option value="">::CAMPUS::</option><option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option>'),
+       'INVOICE FORMAT','<label class="smi-r"><input type="radio" checked disabled> GENERAL</label> <label class="smi-r"><input type="radio" disabled> GAC1</label> <label class="smi-r"><input type="radio" disabled> GAC2</label>')
+   +rw('COURSE CHOICE','<div class="smi-fl">'+sel('snCourse',stuCourseOpts())+'<span id="snWkEcho" class="mono" style="white-space:nowrap">— '+T('주','wk')+'</span></div>',
+       'COURSE TUITION FEE','<span style="color:var(--dim)">'+T('등록 후 산정','calculated after registration')+'</span>')
+   +rw('COURSE MODULE<br><i>(Only for IELTS)</i>',rad('snModR',[['GENERAL','GENERAL'],['ACADEMIC','ACADEMIC']])+'<input type="hidden" id="snModule">',null)
+   +sec('PAY INFORMATION')
+   +rw('PAY CHECK<br><i>(납부확인)</i>',lock('::PAY CHECK(납부체크)::'),'PAY CHANNEL<br><i>(납부방법)</i>',sel('snPayCh','<option value="account">ACCOUNT(계좌수금)</option><option value="center">CENTER(센터수금)</option>'))
+   +rw('STAFF COMMENT<br><i>[ONLY ENGLISH!]</i>','<textarea id="snInfo" class="smi-ta" rows=2></textarea>',null)
+   +'</table>'
+   +'<div style="margin-top:10px;font-size:11.5px;color:var(--dim)">'+T('DORMITORY · DETAIL COST · COMMISSION · INVOICE 는 등록 후 수정 화면(STUDENT MANAGEMENT INFORMATION)에서 관리합니다.','DORMITORY · DETAIL COST · COMMISSION · INVOICE are managed in the edit screen after registration.')+'</div>'
+   +'<div id="snMsg" style="margin-top:10px"></div></div>'
+   +'<div class="modal-foot"><button class="btn" data-x>LIST</button><button class="btn primary" id="snSave">SUBMIT</button></div></div>';
   document.body.appendChild(ov);
   const $=id=>ov.querySelector('#'+id);
   const F={uhak_id:'snUhak',uhak_consult:'snConsult',uhak_phone:'snUPhone',e_name:'snEName',k_name:'snKName',s_gender:'snGender',
     s_nation:'snNation',s_age:'snAge',s_jumin:'snJumin',s_tel:'snTel',s_addr:'snAddr',s_campus:'snCampus',course_info:'snCourse',
     course_info_week:'snWeeks',s_sdate:'snSdate',s_edate:'snEdate',s_departure:'snDep',s_flight:'snFlight',r_limit:'snRLimit',
-    pre_pay:'snPrePay',pay_channel:'snPayCh',s_info:'snInfo',comment:'snComment'};
-  const read=()=>{const d={};for(const k in F){const v=($(F[k]).value||'').trim();if(v!=='')d[k]=v;}
+    pre_pay:'snPrePay',pay_channel:'snPayCh',s_info:'snInfo',comment:'snComment',s_health:'snHealth',course_module:'snModule'};
+  // 라디오(국적·성별·코스모듈) ↔ 숨은 값 동기화 — read()/임시보관 복원은 숨은 값 기준
+  const RAD=[['snNatR','snNation'],['snGenR','snGender'],['snModR','snModule']];
+  const syncRad=()=>RAD.forEach(([n,h])=>ov.querySelectorAll('input[name="'+n+'"]').forEach(r=>{r.checked=(r.value===$(h).value);}));
+  RAD.forEach(([n,h])=>ov.querySelectorAll('input[name="'+n+'"]').forEach(r=>r.onchange=()=>{if(r.checked)$(h).value=r.value;}));
+  // 건강상태: 없음/있음 + 내용 → s_health (있음일 때만 내용 저장)
+  const medSync=()=>{const y=ov.querySelector('input[name=snMedR][value=Y]').checked;$('snHealthTx').disabled=!y;
+    $('snHealth').value=y?($('snHealthTx').value.trim()||'Y'):'';};
+  ov.querySelectorAll('input[name=snMedR]').forEach(r=>r.onchange=medSync);$('snHealthTx').oninput=medSync;
+  const medLoad=()=>{const h=$('snHealth').value;ov.querySelector('input[name=snMedR][value='+(h?'Y':'N')+']').checked=true;
+    $('snHealthTx').value=(h&&h!=='Y')?h:'';$('snHealthTx').disabled=!h;};
+  // 생년월일·여권 → s_jumin(레거시 단일 칸: 생년월일 우선, 없으면 여권번호). 둘 다면 여권은 STAFF COMMENT 로는 넣지 않고 s_jumin 에 'YYYY-MM-DD / 여권' 으로 같이 보관
+  const juminSync=()=>{const b=$('snBirth').value,p=$('snPass').value.trim();$('snJumin').value=b&&p?(b+' / '+p):(b||p);};
+  const juminLoad=()=>{const j=$('snJumin').value||'';const m=/^(\d{4}-\d\d-\d\d)(?:\s*\/\s*(.*))?$/.exec(j);
+    if(m){$('snBirth').value=m[1];$('snPass').value=m[2]||'';}else{$('snBirth').value='';$('snPass').value=j;}};
+  // 출발일 기준 만나이 자동계산
+  const ageCalc=()=>{const b=$('snBirth').value,base=$('snDep').value||$('snSdate').value||todayS;if(!b)return;
+    const B=new Date(b+'T00:00:00'),D=new Date(base+'T00:00:00');let a=D.getFullYear()-B.getFullYear();
+    if(D.getMonth()<B.getMonth()||(D.getMonth()===B.getMonth()&&D.getDate()<B.getDate()))a--;if(a>=0&&a<120)$('snAge').value=a;};
+  $('snBirth').oninput=()=>{juminSync();ageCalc();};$('snPass').oninput=juminSync;
+  const pickSync=()=>{$('snPickDt').value=$('snDep').value;};
+  $('snDep').addEventListener('input',()=>{pickSync();ageCalc();});
+  const wkEcho=()=>{$('snWkEcho').textContent=($('snWeeks').value||'—')+' '+T('주','wk');};
+  // 유학원 ID → 이름 표시
+  $('snUhak').oninput=()=>{const o=[...ov.querySelectorAll('#snUhakList option')].find(x=>x.value===$('snUhak').value.trim());$('snUhakNm').textContent=o?o.textContent:'';};
+  const refresh=()=>{syncRad();medLoad();juminLoad();pickSync();wkEcho();$('snUhak').oninput();};
+  refresh();
+  const read=()=>{medSync();juminSync();const d={};for(const k in F){const v=($(F[k]).value||'').trim();if(v!=='')d[k]=v;}
     if(d.course_info_week)d.s_period=d.course_info_week;return d;};
   const msg=(html,bad)=>{$('snMsg').innerHTML=html?'<div class="note" style="margin:0;'+(bad?'border-color:var(--return);color:var(--return)':'')+'">'+html+'</div>':'';};
   // 임시보관본 복원
   try{const dr=JSON.parse(localStorage.getItem(STU_DRAFT_KEY)||'null');
     if(dr&&dr.data){for(const k in F)if(dr.data[k]!=null)$(F[k]).value=dr.data[k];
       msg(T('지난번 저장하지 못한 입력값을 불러왔습니다.','Restored your unsaved input from last time.')+' <button class="btn xs" id="snClr">'+T('비우기','Clear')+'</button>');
-      const c=$('snClr');if(c)c.onclick=()=>{localStorage.removeItem(STU_DRAFT_KEY);for(const k in F)if(k!=='pay_channel'&&k!=='s_nation')$(F[k]).value='';msg('');};}}catch(e){}
+      const c=$('snClr');if(c)c.onclick=()=>{localStorage.removeItem(STU_DRAFT_KEY);for(const k in F)if(k!=='pay_channel'&&k!=='s_nation')$(F[k]).value='';refresh();msg('');};}
+    refresh();}catch(e){}
   // 시작일 + 주 수 → 종료일 자동(종료일을 직접 고치면 자동 중단)
   let endAuto=!$('snEdate').value;
   const autoEnd=()=>{if(!endAuto)return;const s=$('snSdate').value,w=+$('snWeeks').value;if(!s||!w)return;
     const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+w*7-1);const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),dd=String(d.getDate()).padStart(2,'0');$('snEdate').value=y+'-'+m+'-'+dd;};
-  $('snSdate').onchange=autoEnd;$('snWeeks').onchange=autoEnd;$('snEdate').oninput=()=>{endAuto=false;};
+  $('snSdate').onchange=autoEnd;$('snWeeks').onchange=()=>{wkEcho();autoEnd();};$('snEdate').oninput=()=>{endAuto=false;};
+  // PERIOD CALC(레거시): 출발일 → 시작일, 시작일+주 수 → 종료일 다시 계산
+  $('snCalc').onclick=()=>{const dp=$('snDep').value;if(dp)$('snSdate').value=dp;
+    if(!$('snSdate').value){msg(T('출발일 또는 시작일을 먼저 넣어 주세요.','Enter a departure or start date first.'),true);return;}
+    if(!$('snWeeks').value){msg(T('주 수를 선택해 주세요.','Select the number of weeks.'),true);return;}
+    endAuto=true;autoEnd();msg('');};
   const close=()=>ov.remove();
   ov.querySelectorAll('[data-x]').forEach(x=>x.onclick=close);
   let busy=false;
@@ -7619,7 +7676,15 @@ function openStudentNew(){
     if(r&&r.ok){
       try{localStorage.removeItem(STU_DRAFT_KEY);}catch(e){}
       close();
-      toast(T('학생 등록 완료','Student registered'),T('#'+r.s_idx+' '+esc(r.e_name||'')+' — 목록은 새로고침하면 보입니다.','#'+r.s_idx+' '+esc(r.e_name||'')+' — refresh the list to see it.'),true);
+      // 목록 맨 위에 바로 보이게: studentsFull 행 스키마(0~18)로 만들어 고정
+      const today=(()=>{const t=new Date();return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');})();
+      const row=[d.uhak_id||'',(d.s_nation||'').toLowerCase(),r.e_name||d.e_name,d.k_name||'',d.s_age||'',d.s_gender,today,d.s_departure||'',
+        d.s_sdate,d.s_edate,d.course_info_week||'','normal',d.course_info||'','',(d.s_campus||'').toUpperCase(),d.s_flight||'','',d.s_jumin||'',r.s_idx];
+      stuPin(row);
+      const SFr=REAL&&REAL.studentsFull&&REAL.studentsFull.rows;
+      if(SFr&&!SFr.some(x=>''+x[18]===''+r.s_idx))SFr.unshift(row);
+      if(document.getElementById('stdBody')){stdState.page=0;paintStd();const tw=document.querySelector('#stdBody .twrap');if(tw)tw.scrollTop=0;}
+      toast(T('학생 등록 완료','Student registered'),T('#'+r.s_idx+' '+esc(r.e_name||'')+' — 목록 맨 위에 표시했습니다.','#'+r.s_idx+' '+esc(r.e_name||'')+' — shown at the top of the list.'),true);
       return;
     }
     if(r&&r.error==='need_confirm'){

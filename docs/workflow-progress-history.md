@@ -920,3 +920,22 @@
   `app.log_change('student_info', …, 'admin_ui:chgref_confirm')` 기록. 결과는 응답 `course` 로 반환 → 화면 일괄확정 후 결과표 표시.
 - 검증: 롤백 트랜잭션(#27045 단일 16→17, #27041 복수 26,27 / 3,3 → `26,27,`·`3,3,`·6주, already·differs·DUE만 수정 시 null) → 운영 Supabase 적용(함수 1개, MySQL 원본 무관).
 - 배포: smeag-bay 프로덕션 + alias, 라이브 번들 반영·페이지 오류 0 확인. 남은 것: 로그인 상태 실클릭 E2E.
+
+## 2026-12-06 신규 학생 등록 후 STUDENT LIST 맨 위 고정
+- 요청: 「New registration application」으로 등록한 학생이 목록 맨 위에 보이게(기존엔 출발일 내림차순이라 묻히고 "새로고침하면 보입니다" 토스트만).
+- `deploy/index.html`: 등록 성공 시 studentsFull 행(0~18, [18]=s_idx)을 만들어 `REAL.studentsFull.rows` 에 추가 + sessionStorage `smeag-stunew-pinned` 에 고정(최대 30).
+  `stdFiltered()` 가 정렬 후 고정 행을 필터와 무관하게 맨 앞에 둔다(서버 행이 있으면 그 행 우선·중복 제거). 고정 행은 연한 강조 배경(`std-new`). 저장 직후 1페이지로 다시 그림.
+  고정은 이 탭 세션 동안만 유지(탭 닫으면 원래 정렬).
+- 배포: smeag-bay 프로덕션 + alias. 라이브 검증(Playwright, 가짜 고정 행 sessionStorage 주입 → 첫 행·강조 확인). 실제 학생 등록은 하지 않음.
+
+## 2026-12-06 신규 학생 등록 폼 → 레거시 STUDENT MANAGEMENT INFORMATION 표 형식
+- 요청: 「New student registration」 모달을 수정 화면(STUDENT MANAGEMENT INFORMATION)처럼.
+- `deploy/index.html` `openStudentNew()`: 3열 카드 그리드 → 4열 라벨|입력 표(`.snf`, 스타일은 `.smi-t` 와 동일: 좌측정렬 라벨·보조설명·청록 섹션 띠).
+  섹션 AGENCY INFORMATION / STUDENT INFORMATION. COUNTRY·SEX·PAY CHANNEL 은 라디오(숨은 필드 snNation/snGender/snPayCh 와 동기 → 저장·임시보관 로직 불변).
+  PERIOD 한 줄(시작~종료 + 주 수), PERIOD CALC 버튼(출발일→시작일, 시작일+주→종료일), 유학원 ID 입력 시 이름 표시, Apply Date 오늘 표시(저장 시 자동).
+- 배포: smeag-bay 프로덕션 + alias. 라이브 Playwright 검증(폼 렌더·라디오→숨은 값 F/jap 반영·페이지 오류 0). 실제 등록은 하지 않음.
+- 2차(같은 날, "똑같이"): 모달 껍데기까지 수정 화면과 동일하게 — `.modal.smi` + `.smi-t` 표, 헤더 STUDENT MANAGEMENT INFORMATION + [New] 배지, 하단 고정 LIST/SUBMIT.
+  행 순서도 수정 화면 그대로(AGENCY → STUDENT → COURSE/DORMITORY → PAY INFORMATION). BIRTHDAY/PASSPORT 분리(s_jumin 에 'YYYY-MM-DD / 여권' 결합 저장), 출발일 기준 만나이 자동,
+  Medical History 없음/있음 → s_health, COURSE MODULE → course_module, PICKUP DATE=출발일 표시. BANK/Group/INVOICE FORMAT/PAY CHECK 는 당시 저장 칸이 없어 잠금 표시
+  (세션 -36 이 student_create·edit.js 에 group_id·invoice_form·bank_* 등을 열어 실저장 연결을 이어받음). DORMITORY·DETAIL COST·COMMISSION·INVOICE 는 등록 후 수정 화면에서.
+  배포+alias, 라이브 Playwright 검증(라디오·생일→나이·PERIOD CALC·건강·모듈 값 반영, 오류 0). 실제 등록은 안 함.
