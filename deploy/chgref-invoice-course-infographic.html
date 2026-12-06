@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SMEAG New System · Change / Refund · Invoice & Course Auto-update (Hope)</title>
+  <style>
+    :root{
+      --bg:#07141a;
+      --bg2:#0d2028;
+      --card:#10232b;
+      --card2:#142a34;
+      --line:rgba(255,255,255,.10);
+      --text:#eaf5f8;
+      --muted:#9eb3bb;
+      --faint:#77909a;
+      --accent:#39d0bf;
+      --accent2:#78a6ff;
+      --warn:#f3c969;
+      --danger:#ff6b6b;
+      --good:#75dd8a;
+      --purple:#b690ff;
+      --shadow:0 18px 50px rgba(0,0,0,.35);
+      --radius:24px;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;background:
+      radial-gradient(circle at top left, rgba(57,208,191,.18), transparent 30%),
+      radial-gradient(circle at top right, rgba(120,166,255,.14), transparent 28%),
+      linear-gradient(180deg,var(--bg),var(--bg2) 55%, #071116);
+      color:var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    body{min-height:100vh}
+    .wrap{max-width:1440px;margin:0 auto;padding:32px 22px 48px}
+    .hero{
+      display:grid;grid-template-columns:1.2fr .8fr;gap:18px;align-items:stretch;
+      margin-bottom:18px;
+    }
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+      border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    .hero-main{padding:28px 28px 24px;position:relative;overflow:hidden}
+    .hero-main::after{
+      content:"";position:absolute;inset:auto -80px -100px auto;width:260px;height:260px;border-radius:50%;
+      background:radial-gradient(circle, rgba(57,208,191,.22), transparent 65%);
+      filter:blur(8px);pointer-events:none;
+    }
+    .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;
+      background:rgba(57,208,191,.12);color:#adfff6;border:1px solid rgba(57,208,191,.22);
+      font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+    h1{margin:14px 0 10px;font-size:clamp(30px,4vw,58px);line-height:1.03;letter-spacing:-.05em}
+    .lead{margin:0;color:var(--muted);font-size:15px;max-width:68ch;line-height:1.7}
+    .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+    .pill{padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--text);font-size:12px}
+    .hero-side{display:grid;gap:12px}
+    .stat{padding:18px;border-radius:22px;background:linear-gradient(180deg, rgba(16,35,43,.95), rgba(12,25,31,.95));
+      border:1px solid var(--line)}
+    .stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+    .stat .v{font-size:34px;font-weight:800;margin-top:8px;line-height:1}
+    .stat .d{margin-top:10px;color:var(--faint);font-size:13px;line-height:1.55}
+    .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+    .card{padding:18px 18px 16px}
+    .card h2{margin:0 0 10px;font-size:18px;letter-spacing:-.03em}
+    .card .sub{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.6}
+    .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .step{padding:15px;border-radius:18px;background:var(--card2);border:1px solid var(--line);min-height:160px}
+    .step .n{font-size:12px;color:var(--accent);font-weight:800;letter-spacing:.08em}
+    .step h3{margin:8px 0 8px;font-size:16px;line-height:1.35}
+    .step p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+    .step .tag{display:inline-flex;margin-top:12px;padding:6px 9px;border-radius:999px;font-size:11px;font-weight:700}
+    .tag.good{background:rgba(117,221,138,.12);color:#baf6c6}
+    .tag.warn{background:rgba(243,201,105,.12);color:#ffe4a6}
+    .tag.bad{background:rgba(255,107,107,.12);color:#ffb2b2}
+    .tag.info{background:rgba(120,166,255,.12);color:#c7d8ff}
+    .timeline{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}
+    .lane{padding:18px;border-radius:22px;background:linear-gradient(180deg, rgba(20,42,52,.95), rgba(12,26,33,.95));border:1px solid var(--line)}
+    .flow{display:grid;gap:10px;margin-top:8px}
+    .flow-item{display:grid;grid-template-columns:88px 1fr;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+    .flow-item:last-child{border-bottom:0;padding-bottom:0}
+    .flow-item .k{color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+    .flow-item .v{color:var(--text);font-size:13px;line-height:1.55}
+    .lane h3{margin:0 0 8px;font-size:18px}
+    .matrix{display:grid;gap:12px}
+    .rule-row{display:grid;grid-template-columns:140px 1fr 110px;gap:12px;align-items:center;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+    .rule-row .left{font-weight:800}
+    .bar{height:12px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+    .fill{height:100%;border-radius:999px}
+    .fill.g1{width:88%;background:linear-gradient(90deg,var(--good),#92f0a3)}
+    .fill.g2{width:72%;background:linear-gradient(90deg,var(--warn),#ffe08b)}
+    .fill.g3{width:55%;background:linear-gradient(90deg,var(--accent2),#a9c4ff)}
+    .fill.g4{width:34%;background:linear-gradient(90deg,var(--purple),#d2bcff)}
+    .rule-row .note{color:var(--muted);text-align:right;font-size:12px}
+    .legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+    .legend span{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;border-radius:999px;background:rgba(255,255,255,.04);
+      border:1px solid var(--line);font-size:12px;color:var(--text)}
+    .dot{width:10px;height:10px;border-radius:50%}
+    .dot.good{background:var(--good)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--danger)}
+    .dot.info{background:var(--accent2)} .dot.purple{background:var(--purple)}
+    .full{grid-column:1/-1}
+    .wide8{grid-column:span 8}
+    .wide7{grid-column:span 7}
+    .wide5{grid-column:span 5}
+    .wide6{grid-column:span 6}
+    .wide4{grid-column:span 4}
+    .wide3{grid-column:span 3}
+    .compare{display:grid;grid-template-columns:1fr 40px 1fr;gap:12px;align-items:stretch;margin-top:8px}
+    .compare .box{padding:16px;border-radius:18px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+    .compare .mid{display:grid;place-items:center;color:var(--accent);font-size:24px;font-weight:900}
+    .checklist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .check{padding:13px 14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.55}
+    .check b{color:var(--text)}
+    .footer{
+      margin-top:14px;padding:14px 16px;border-radius:18px;background:rgba(57,208,191,.08);
+      border:1px solid rgba(57,208,191,.16);color:#ccfff8;font-size:13px;line-height:1.6
+    }
+    @media (max-width:1100px){
+      .hero,.timeline{grid-template-columns:1fr}
+      .steps{grid-template-columns:1fr 1fr}
+      .wide8,.wide7,.wide5,.wide6,.wide4,.wide3{grid-column:1/-1}
+      .checklist{grid-template-columns:1fr}
+      .compare{grid-template-columns:1fr}
+      .compare .mid{transform:rotate(90deg)}
+    }
+    @media (max-width:720px){
+      .wrap{padding:16px}
+      .steps{grid-template-columns:1fr}
+      .rule-row{grid-template-columns:1fr;gap:8px}
+      .rule-row .note{text-align:left}
+      h1{font-size:32px}
+    }
+    html[lang=en] .ko{display:none} html[lang=ko] .en{display:none}
+    .lang{position:fixed;top:14px;right:14px;z-index:30;padding:8px 14px;border-radius:999px;border:1px solid var(--line);
+      background:rgba(16,35,43,.9);color:var(--text);font-weight:800;font-size:12px;cursor:pointer}
+    .lang:hover{border-color:var(--accent)}
+    code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;color:#adfff6}
+  
+    .narr{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px 84px 12px 16px;
+      border-radius:18px;background:rgba(7,20,26,.92);border:1px solid rgba(57,208,191,.25);backdrop-filter:blur(10px)}
+    .narr button{padding:9px 16px;border-radius:999px;border:1px solid rgba(57,208,191,.4);background:rgba(57,208,191,.14);
+      color:#adfff6;font-weight:800;font-size:13px;cursor:pointer}
+    .narr button:hover{background:rgba(57,208,191,.25)}
+    .narr .who{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+    .narr .av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-weight:900;color:#07141a}
+    .narr .prog{flex:1;min-width:140px;height:6px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;cursor:pointer}
+    .narr .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+    .narr .t{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+    .cap{flex-basis:100%;font-size:14px;line-height:1.6;color:var(--text);min-height:1.6em}
+    [data-sec]{transition:box-shadow .4s, border-color .4s, transform .4s}
+    [data-sec].on{border-color:rgba(57,208,191,.7)!important;box-shadow:0 0 0 2px rgba(57,208,191,.35),var(--shadow);transform:translateY(-2px)}
+    .calc{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+    .calc th,.calc td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.07);text-align:right}
+    .calc th:first-child,.calc td:first-child{text-align:left}
+    .calc th{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+    .calc tr.tot td{font-weight:800;color:var(--good);border-bottom:0}
+    .src{display:block;font-size:11px;color:var(--faint)}
+    .cur{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .cur div{flex:1;min-width:150px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+    .cur b{display:block;font-size:22px;margin-top:4px}
+</style>
+</head>
+<body>
+  <button class="lang" id="langBtn" type="button">EN</button>
+  <div class="wrap">
+    <div class="narr" id="narr">
+      <div class="who"><div class="av">H</div><div><b style="color:var(--text)">Hope</b><br/><span class="ko">나레이터</span><span class="en">Narrator</span></div></div>
+      <button id="playBtn" type="button">▶ <span class="ko">나레이션 듣기</span><span class="en">Play narration</span></button>
+      <div class="prog" id="prog"><i id="progBar"></i></div>
+      <span class="t" id="tm">0:00</span>
+      <div class="cap" id="cap"><span class="ko">▶ 를 누르면 호프가 이 화면을 설명합니다. 오른쪽 위 버튼으로 한/EN 을 바꾸면 나레이션 언어도 바뀝니다.</span><span class="en">Press ▶ and Hope explains this page. Switching 한/EN (top right) switches the narration language too.</span></div>
+      <audio id="aud_ko" preload="metadata" src="audio/chgref_invcourse_hope_ko.mp3"></audio>
+      <audio id="aud_en" preload="metadata" src="audio/chgref_invcourse_hope_en.mp3"></audio>
+    </div>
+
+    <section class="hero" data-sec="0">
+      <div class="panel hero-main">
+        <span class="eyebrow"><span class="ko">변경·환불·홀딩</span><span class="en">Change / Refund / Hold</span> · 2026-12-06</span>
+        <h1><span class="ko">인보이스는 유형 칸에서,<br/>코스는 확정과 함께</span><span class="en">Invoices from the type cell,<br/>courses on confirm</span></h1>
+        <p class="lead"><span class="ko">① 🧾 인보이스 버튼이 <b>CHANGE · REFUND · HOLDING</b> 칸 안으로 들어갔습니다. ② 코스변경 접수를 <b>수금완료 · 환급완료</b>로 확정하면 학생 <b>수강등록 코스</b>가 자동으로 바뀝니다.</span><span class="en">① The 🧾 invoice button now lives inside the <b>CHANGE · REFUND · HOLDING</b> cells. ② Confirming a course change as <b>Collected · Refunded</b> automatically updates the student's <b>enrollment course</b>.</span></p>
+        <div class="meta">
+          <span class="pill"><span class="ko">상태: 라이브 운영</span><span class="en">Status: live</span></span>
+          <span class="pill"><code>app.student_change_set</code></span>
+          <span class="pill"><span class="ko">라이브 실클릭 검증 완료</span><span class="en">Verified live by click-through</span></span>
+          <span class="pill"><span class="ko">구전산 MySQL 불변</span><span class="en">Legacy MySQL untouched</span></span>
+        </div>
+      </div>
+      <div class="hero-side">
+        <div class="stat"><div class="k">INVOICE</div><div class="v" style="color:var(--accent)">🧾 × 3</div><div class="d"><span class="ko">유형별 1건 · 중복 자동 차단</span><span class="en">One per type · duplicates blocked</span></div></div>
+        <div class="stat"><div class="k"><span class="ko">코스 자동 변경</span><span class="en">Course auto-update</span></div><div class="v" style="color:var(--good)">16 → 16,17</div><div class="d"><span class="ko">수금완료 · 환급완료 확정 시</span><span class="en">On Collected · Refunded</span></div></div>
+        <div class="stat"><div class="k"><span class="ko">안전장치</span><span class="en">Safeguards</span></div><div class="v" style="color:var(--warn)">3</div><div class="d"><span class="ko">이미 반영 · 접수 후 재변경 · 주수 오류</span><span class="en">Already · changed since · bad weeks</span></div></div>
+      </div>
+    </section>
+
+    <section class="panel card full" data-sec="1" style="margin-bottom:14px">
+      <h2><span class="ko">1. 인보이스 — 유형 칸 안의 🧾</span><span class="en">1. Invoice — the 🧾 inside each type cell</span></h2>
+      <p class="sub"><span class="ko">별도 INVOICE 열은 없어졌습니다. 값이 있는 칸에만 버튼이 보입니다.</span><span class="en">The separate INVOICE column is gone. The button appears only in cells with a value.</span></p>
+      <div class="compare">
+        <div class="box"><b><span class="ko">이전</span><span class="en">Before</span></b><table class="calc"><thead><tr><th>CHANGE</th><th>REFUND</th><th>HOLDING</th><th>INVOICE</th></tr></thead><tbody><tr><td>COURSE</td><td>—</td><td>50</td><td>🧾</td></tr></tbody></table><span class="src"><span class="ko">한 버튼 · 금액은 항상 차액(GAP)</span><span class="en">One button · amount always the gap</span></span></div>
+        <div class="mid">→</div>
+        <div class="box"><b><span class="ko">지금</span><span class="en">Now</span></b><table class="calc"><thead><tr><th>CHANGE</th><th>REFUND</th><th>HOLDING</th></tr></thead><tbody><tr><td>COURSE 🧾</td><td>—</td><td>50 🧾</td></tr></tbody></table><span class="src"><span class="ko">유형별 버튼 · 유형에 맞는 금액</span><span class="en">Per-type button · matching amount</span></span></div>
+      </div>
+      <div class="steps" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:12px">
+        <div class="step"><div class="n">CHANGE</div><h3><span class="ko">변경 차액</span><span class="en">Change difference</span></h3><p><span class="ko">change_gap_price 로 발행</span><span class="en">Published with change_gap_price</span></p><span class="tag info">chgref:#:change</span></div>
+        <div class="step"><div class="n">REFUND</div><h3><span class="ko">환불액</span><span class="en">Refund amount</span></h3><p><span class="ko">info_refund_amount 로 발행</span><span class="en">Published with info_refund_amount</span></p><span class="tag info">chgref:#:refund</span></div>
+        <div class="step"><div class="n">HOLDING</div><h3><span class="ko">홀딩비</span><span class="en">Holding fee</span></h3><p><span class="ko">info_holding_amount 로 발행</span><span class="en">Published with info_holding_amount</span></p><span class="tag info">chgref:#:holding</span></div>
+        <div class="step"><div class="n"><span class="ko">중복 차단</span><span class="en">NO DUPLICATES</span></div><h3><span class="ko">같은 유형은 1건</span><span class="en">One per type</span></h3><p><span class="ko">다시 누르면 “이미 발행됨” 안내 · 「선택 일괄 인보이스」도 유형별로 발행</span><span class="en">Clicking again shows “already published” · Bulk invoice also publishes per type</span></p><span class="tag good"><span class="ko">멱등</span><span class="en">Idempotent</span></span></div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="panel card wide7" data-sec="2">
+        <h2><span class="ko">2. 확정하면 수강등록 코스가 자동으로</span><span class="en">2. Confirm → enrollment course updates itself</span></h2>
+        <p class="sub"><span class="ko">코스변경 접수 체크 → 「수금완료」 또는 「환급완료」 → ✅ 선택 일괄 확정. 같은 저장 안에서 student_info 가 바뀝니다.</span><span class="en">Tick the course-change request → “Collected” or “Refunded” → ✅ Bulk confirm. student_info changes in the same save.</span></p>
+        <table class="calc">
+          <thead><tr><th><span class="ko">예: 16(4주) → 16·17(2+3주)</span><span class="en">e.g. 16 (4 wk) → 16·17 (2+3 wk)</span></th><th><span class="ko">확정 전</span><span class="en">Before</span></th><th><span class="ko">확정 후</span><span class="en">After</span></th></tr></thead>
+          <tbody>
+            <tr><td><span class="ko">코스 수</span><span class="en">Course count</span> <span class="src">course_cate</span></td><td>1</td><td>2</td></tr>
+            <tr><td><span class="ko">첫 코스</span><span class="en">First course</span> <span class="src">course_info</span></td><td>16</td><td>16</td></tr>
+            <tr><td><span class="ko">코스 목록</span><span class="en">Course list</span> <span class="src">course_info_detail</span></td><td>16</td><td>16,17,</td></tr>
+            <tr><td><span class="ko">주수 목록</span><span class="en">Weeks list</span> <span class="src">course_info_week</span></td><td>4</td><td>2,3,</td></tr>
+            <tr><td><span class="ko">기간</span><span class="en">Period</span> <span class="src">s_period</span></td><td><span class="ko">4주</span><span class="en">4 wk</span></td><td><span class="ko">5주</span><span class="en">5 wk</span></td></tr>
+            <tr class="tot"><td><span class="ko">종료일</span><span class="en">End date</span> <span class="src">s_edate = s_sdate + 7×<span class="ko">주</span><span class="en">wk</span> − 1</span></td><td>2027-01-09</td><td>2027-01-16</td></tr>
+          </tbody>
+        </table>
+        <div class="footer" style="margin-top:12px"><span class="ko">구전산이 확정 시 남긴 모양 그대로(실측 #27028 · #27029 · #27032). 주 합계가 그대로면 종료일은 건드리지 않습니다.</span><span class="en">Same shape the legacy system stored on confirmation (measured on #27028 · #27029 · #27032). If total weeks stay the same, the end date is left alone.</span></div>
+      </article>
+
+      <article class="panel card wide5" data-sec="3">
+        <h2><span class="ko">3. 안전장치</span><span class="en">3. Safeguards</span></h2>
+        <p class="sub"><span class="ko">잘못 덮어쓰지 않는 것이 먼저입니다.</span><span class="en">Not overwriting by mistake comes first.</span></p>
+        <div class="checklist" style="grid-template-columns:1fr">
+          <div class="check"><b>already</b> — <span class="ko">이미 새 코스로 등록돼 있으면 건너뜀(재확정해도 안전)</span><span class="en">Skipped if already on the new course (safe to re-confirm)</span></div>
+          <div class="check"><b>student_course_differs</b> — <span class="ko">접수 뒤 학생 코스가 다시 바뀌었으면 덮어쓰지 않고 ⚠ 경고</span><span class="en">If the student's course changed after the request: not overwritten, ⚠ warning</span></div>
+          <div class="check"><b>bad_period</b> — <span class="ko">새 코스 주수 형식이 맞지 않으면 손대지 않음 — 수동 확인</span><span class="en">Malformed new weeks: left untouched — check manually</span></div>
+          <div class="check"><b><span class="ko">결과표</span><span class="en">Result table</span></b> — <span class="ko">확정 후 학생별로 무엇이 바뀌었는지 표시</span><span class="en">After confirming, shows what changed per student</span></div>
+          <div class="check"><b><span class="ko">변경 기록</span><span class="en">Change log</span></b> — <code>app.log_change</code> <span class="ko">· 구전산 역동기화용(admin_ui:chgref_confirm)</span><span class="en">· for the legacy reverse sync (admin_ui:chgref_confirm)</span></div>
+          <div class="check"><b><span class="ko">대상</span><span class="en">Scope</span></b> — <span class="ko">수금완료·환급완료만. 홀딩확정·취소·기한 수정은 코스를 바꾸지 않음</span><span class="en">Collected · Refunded only. Holding · cancel · due-date edits never change the course</span></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel card full" data-sec="4" style="margin-top:14px">
+      <h2><span class="ko">4. 라이브 실클릭 검증</span><span class="en">4. Live click-through check</span></h2>
+      <p class="sub"><span class="ko">로그인(Lv10) 상태에서 테스트 전용 학생·접수(#990000777)로 확인 후 테스트 데이터 삭제.</span><span class="en">Logged in (Lv10) with a test-only student & request (#990000777); test data removed afterwards.</span></p>
+      <div class="steps">
+        <div class="step"><div class="n">CHECK 01</div><h3><span class="ko">열 구성</span><span class="en">Columns</span></h3><p><span class="ko">INVOICE 열 없음 · CHANGE·HOLDING 칸에 🧾 · 빈 REFUND 칸엔 없음</span><span class="en">No INVOICE column · 🧾 in CHANGE & HOLDING · none in empty REFUND</span></p><span class="tag good">PASS</span></div>
+        <div class="step"><div class="n">CHECK 02</div><h3><span class="ko">발행 · 중복 차단</span><span class="en">Publish · no duplicate</span></h3><p>INV-20261206-000001 / 000002 · <span class="ko">재클릭 “이미 발행됨”</span><span class="en">re-click “already published”</span></p><span class="tag good">PASS</span></div>
+        <div class="step"><div class="n">CHECK 03</div><h3><span class="ko">수금완료 확정</span><span class="en">Confirm as Collected</span></h3><p><span class="ko">결과표 ✅ 16 → 16,17 · 2,3주 · 종료 2027-01-16</span><span class="en">Result ✅ 16 → 16,17 · 2,3 wk · end 2027-01-16</span></p><span class="tag good">PASS</span></div>
+        <div class="step"><div class="n">CHECK 04</div><h3><span class="ko">DB · 오류</span><span class="en">DB · errors</span></h3><p><span class="ko">student_info 반영 · 변경 기록 확인 · 페이지 오류 0</span><span class="en">student_info updated · change log present · 0 page errors</span></p><span class="tag good">PASS</span></div>
+      </div>
+      <div class="footer"><span class="ko">나레이션: ElevenLabs · Hope (Natural, Clear and Calm) · eleven_multilingual_v2</span><span class="en">Narration: ElevenLabs · Hope (Natural, Clear and Calm) · eleven_multilingual_v2</span></div>
+    </section>
+  </div>
+  <script>
+  (function(){
+    var b=document.getElementById('langBtn'), L='en';
+    try{L=localStorage.getItem('smeag-lang')||'en';}catch(e){}
+    var CAP={"ko": ["안녕하세요, 호프입니다. 이번에는 변경·환불 화면에서 새로 바뀐 두 가지를 알려드릴게요. 인보이스는 이제 유형 칸에서 바로 발행하고, 코스 변경은 확정하는 순간 학생 수강등록에 자동으로 반영됩니다.", "먼저 인보이스입니다. 따로 있던 인보이스 열이 없어지고, 체인지, 리펀드, 홀딩 칸 안에 영수증 버튼이 생겼어요. 값이 있는 칸에만 보입니다. 변경은 차액으로, 환불은 환불액으로, 홀딩은 홀딩비로 발행되고, 같은 접수의 같은 유형은 한 번만 발행됩니다. 다시 누르면 이미 발행됐다는 안내가 나오고 중복은 막힙니다. 선택 일괄 인보이스도 유형별로 나눠서 발행해요.", "다음은 코스 자동 변경입니다. 코스 변경 접수를 수금완료나 환급완료로 확정하면, 학생 수강등록의 코스와 주수, 기간이 새 코스로 바로 바뀝니다. 예를 들어 16번 코스 4주였던 학생이 16번 2주, 17번 3주로 바꾸면, 기간은 5주가 되고 종료일도 1월 9일에서 1월 16일로 다시 계산됩니다. 구전산이 확정할 때 남기던 모양 그대로 저장합니다.", "잘못 덮어쓰지 않도록 안전장치도 있어요. 이미 새 코스로 되어 있으면 건너뛰고, 접수한 뒤에 학생 코스가 다시 바뀌었으면 덮어쓰지 않고 경고만 보여줍니다. 주수 형식이 맞지 않을 때도 손대지 않습니다. 확정이 끝나면 어떤 학생이 어떻게 바뀌었는지 결과표가 뜨고, 변경 기록은 구전산 동기화용으로 남습니다.", "이 기능은 라이브에서 로그인한 상태로, 테스트 학생을 써서 직접 눌러 확인했습니다. 인보이스 발행과 중복 차단, 수금완료 확정 후 코스 변경까지 모두 정상이었어요. 감사합니다."], "en": ["Hi, I'm Hope. Two things changed on the Change, Refund and Hold screen. Invoices are now published right from the type cells, and a confirmed course change updates the student's enrollment automatically.", "First, invoices. The separate invoice column is gone. A receipt button now sits inside the Change, Refund and Holding cells, but only where there is a value. A change invoice uses the price difference, a refund uses the refund amount, and a hold uses the holding fee. Each type is published once per request. Clicking again shows that it was already published, and the duplicate is blocked. Bulk invoice also publishes per type.", "Next, the automatic course update. When you confirm a course change as Collected or Refunded, the student's enrollment switches to the new course, weeks and period right away. For example, a student on course sixteen for four weeks who changes to course sixteen for two weeks and course seventeen for three weeks gets a five-week period, and the end date is recalculated from January ninth to January sixteenth. It's saved in exactly the shape the legacy system used on confirmation.", "There are safeguards so nothing is overwritten by mistake. If the student is already on the new course, it's skipped. If the student's course changed again after the request, it's not overwritten, and you get a warning instead. A malformed week value is left alone too. After confirming, a result table shows what changed for each student, and the change is logged for the legacy sync.", "We tested this live, logged in, with a test student. Invoice publishing, duplicate blocking, and the course update after confirming as Collected all worked. Thank you."]};
+    var A={ko:document.getElementById('aud_ko'),en:document.getElementById('aud_en')};
+    var play=document.getElementById('playBtn'),bar=document.getElementById('progBar'),tm=document.getElementById('tm'),cap=document.getElementById('cap');
+    var secs=[].slice.call(document.querySelectorAll('[data-sec]')),cur=-1;
+    // 문단 글자수 비율로 구간 시작점 계산 → 해당 섹션 강조·자막·스크롤
+    function cues(l){var n=CAP[l].map(function(p){return p.length;}),t=n.reduce(function(a,c){return a+c;},0),acc=0;
+      return n.map(function(c){var s=acc/t;acc+=c;return s;});}
+    function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+    function mark(i){if(i===cur)return;cur=i;
+      secs.forEach(function(e){e.classList.toggle('on',+e.dataset.sec===i);});
+      cap.textContent=i>=0?CAP[L][i]:'';
+      var t=secs.filter(function(e){return +e.dataset.sec===i;})[0];
+      if(t)t.scrollIntoView({behavior:'smooth',block:'center'});}
+    function btn(){var a=A[L];play.innerHTML=(a.paused?'▶ ':'⏸ ')+(L==='ko'?(a.paused?'나레이션 듣기':'일시정지'):(a.paused?'Play narration':'Pause'));}
+    ['ko','en'].forEach(function(l){var a=A[l];
+      a.addEventListener('timeupdate',function(){if(l!==L)return;var d=a.duration||0,f=d?a.currentTime/d:0;
+        bar.style.width=(f*100)+'%';tm.textContent=fmt(a.currentTime)+' / '+fmt(d);
+        var c=cues(l),i=0;for(var k=0;k<c.length;k++)if(f>=c[k])i=k;mark(i);});
+      a.addEventListener('ended',function(){mark(-1);cur=-1;btn();cap.textContent=l==='ko'?'끝 — ▶ 로 다시 들을 수 있습니다.':'Done — press ▶ to replay.';});
+      a.addEventListener('play',function(){btn();if(l===L&&cur<0)mark(0);});a.addEventListener('pause',btn);});
+    play.addEventListener('click',function(){var a=A[L];if(a.paused)a.play();else a.pause();});
+    document.getElementById('prog').addEventListener('click',function(e){var a=A[L],r=this.getBoundingClientRect();
+      if(a.duration)a.currentTime=a.duration*(e.clientX-r.left)/r.width;});
+    function set(l){var was=A[L]&&!A[L].paused,f=A[L]&&A[L].duration?A[L].currentTime/A[L].duration:0;
+      if(A[L])A[L].pause();
+      L=l==='ko'?'ko':'en';document.documentElement.lang=L;b.textContent=L==='en'?'EN':'한';
+      try{localStorage.setItem('smeag-lang',L);}catch(e){}
+      cur=-1;if(was){var a=A[L];var go=function(){if(a.duration)a.currentTime=a.duration*f;a.play();};
+        if(a.readyState>=1)go();else a.addEventListener('loadedmetadata',go,{once:true});}
+      btn();}
+    set(L); b.addEventListener('click',function(){set(L==='en'?'ko':'en');});
+  })();
+  </script>
+</body>
+</html>

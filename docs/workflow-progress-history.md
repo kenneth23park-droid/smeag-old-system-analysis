@@ -991,3 +991,6 @@
   원인: 학생 화면은 유학원 목록(REAL.agencies)을 안 받고, 정적 DICT.uhak 에 room 없음 → 폼 열 때 `/api/data?parts=agencies` 1회 조회 + 대소문자 무시 매칭(room 13,195·ROOM 677·Room 391명).
   수정 폼 AGENCY ID 를 자동완성(datalist)+이름표시로 교체. 공용 헬퍼 stuAgencyName/Ensure/Wire. 모의 API Playwright 확인(room·ROOM→.기숙사예약) 후 라이브 배포+alias, 반영 확인.
 - **모바일 신규 학생 등록에도 동일 적용 (2026-12-06)**: m/index.html AGENCY ID 에 room 입력 → `.기숙사예약` 표시. mvLiveSync 에 agencies 조각 추가(폼 열 때 1회 조회, REAL.agencies 저장), 대소문자 무시 매칭. 390px 모의 API Playwright 확인(오류 0) 후 라이브 배포.
+- **인포그래픽 + Hope 나레이션 (2026-12-06)**: `deploy/chgref-invoice-course-infographic.html` — 유형별 🧾 인보이스(이전→지금 비교) · 확정 시 코스 자동 변경(student_info 전·후 표, 16(4주)→16,17(2+3주), 종료일 01-09→01-16) · 안전장치 3종 · 라이브 실클릭 검증 결과.
+  음성: ElevenLabs Hope - Natural, Clear and Calm(`OYTbf65OHHFELVut7v2H`) · eleven_multilingual_v2, 한국어 1:58 / 영어 1:37 → `deploy/audio/chgref_invcourse_hope_{ko,en}.mp3` (크레딧 약 2,456, 각 1테이크).
+  재생 시 섹션 강조·자막·자동 스크롤, 한/EN 전환 시 같은 위치 이어 재생(기존 인포그래픽과 동일 플레이어). 변경환불홀딩 화면 헤더에 「🧾 인보이스·코스 안내」 링크. 로컬 Playwright: 재생·50% 지점 섹션2 강조·언어전환 이어재생·오류 0.

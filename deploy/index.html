@@ -4651,6 +4651,7 @@ R.chgref=function(m){
     +'<span class="actions" style="margin-left:auto;display:flex;gap:8px;align-items:center">'
     +'<button class="btn primary" id="cgNew" title="'+esc(T('기존 등록 교육비·로컬비용·비자비용을 기준으로 환불/코스변경을 계산해 접수합니다.','Calculates refund / course change from the registered tuition, local and visa costs.'))+'">➕ '+T('변경/환불 신청','New change / refund')+'</button>'
     +'<a class="btn" href="/change-refund-infographic" target="_blank" rel="noopener" title="'+esc(T('호프 나레이션 안내 인포그래픽','Infographic with Hope narration'))+'">📖 '+T('안내 (Hope)','Guide (Hope)')+'</a>'
+    +'<a class="btn" href="/chgref-invoice-course-infographic" target="_blank" rel="noopener" title="'+esc(T('유형별 인보이스·확정 시 코스 자동 변경 — 호프 나레이션','Per-type invoice & course auto-update on confirm — Hope narration'))+'">🧾 '+T('인보이스·코스 안내','Invoice & course guide')+'</a>'
     +((REAL&&REAL.chgref)?REALBADGE:'')+'</span></div>';
   if(!cgRows().length)
     return hdr+'<div class="card pad" style="color:var(--dim)">'
