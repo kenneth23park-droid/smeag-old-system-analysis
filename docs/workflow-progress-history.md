@@ -839,3 +839,44 @@
 - 학생 화면(수강등록관리·STUDENT LIST 공용 M_students) 상단에 「🧾 신규 등록 신청 / New registration」 버튼 → 하단 시트 폼 `mvOpenStudentNew()`.
 - 데스크톱과 같은 저장 경로(POST /api/edit op:'student' → app.student_create, 서버 Lv8+), 같은 멱등키·잠금·중복의심 확인(force)·필수/날짜 검증·시작일+주수→종료일 자동·실패 시 입력값 보관(같은 localStorage 키).
 - 배포+alias, 라이브 /m/ 해시 일치. 로컬 Playwright(390px): 필수칸 검증·종료일 자동 확인 / 라이브(읽기 전용): 시트 열림·23칸·오류 0. 로그인 상태 실저장은 미검증(공용계정 접근 불가).
+
+## 2026-12-06 변경·환불 신청서(A2) — 기존 등록 교육비·로컬비용·비자비용 기준 계산
+- 요청: "환불신청 및 코스변경시 기존 등록된 교육비 및 로컬비용과 비자비용으로 반영해서 환불 및 코스 변경해야 한다."
+- 기준선 `GET /api/edit?op=feebase&sidx=N`(Lv8+) — 서버가 조립, 줄마다 출처 표시:
+  · 교육비(주통화 $/원, 입학금 100 vs 100,000 으로 판정): student_info.fee_regist1·fee_class1·fee_dorm1·fee_special1(할인,−)·fee_etc1·fee_prepay1(−). 학생칸이 비면 최신 student_info_invoice.
+  · 로컬비용: fee_gac_local(인보이스 "LOCAL COSTS") + 지난 변경환불 접수 ETC 항목(info_etc_title/price 개행목록, 페소) + student_payment 현지납부칸(페소).
+  · 비자비용: 같은 출처 중 SSP·VISA·I-CARD·ACR·CRTV·연장. 기록이 없어도 입력용 빈 줄 표시.
+  · 실측: 2026년 학생 중 student_payment.pay_visa 기록 0건, fee_gac_local 306/6,034 → 대부분 비자·로컬은 직원 입력 필요.
+- 화면: 변경·환불·홀딩 접수 헤더 「➕ 변경/환불 신청」(학생 선택) · 학생 상세 STUDENT CONDITION 줄 「↩ 환불 신청서」「↔ 코스변경 신청서」 · 접수 상세(View)에 계산 스냅샷 표시.
+  · 환불 = 기존 − 공제. 제안값: 출국 전 = 레거시 환불규정 1·2항(입학금 공제, 14~4일 전 기숙사 2주, 3~0일 전 수업료 1주+기숙사 4주, 로컬·비자 0) / 출국 후 = 사용 주수 비례 + 로컬·비자 전액 공제.
+  · 코스변경 = 신규 − 기존. 제안값: 수업료·기숙사·할인 = 기존÷기존주수×새주수, 입학금·로컬·비자 이월. 항목 추가(예: 비자연장 ₱5,130) 가능.
+  · 통화별 합계(섞어 더하지 않음), 환율 입력 시 $ 합산 참고값. 직원이 고친 칸은 자동제안 중단.
+- 저장 `POST /api/edit {op:'chgref_new'}` → `app.student_change_create`(migration/schema/change_refund.sql): legacy.student_change(Supabase 사본) 900,000,001~ 대역 + `app.student_change_fees` 줄별 스냅샷. 결과는 RPC 가 재계산, 멱등키, 같은 학생·같은 유형 미종결 건 있으면 need_confirm. change_log insert 기록(역방향 동기화는 UPDATE 전용 → 구전산 MySQL 에는 안 들어감).
+- 검증: RPC 롤백 트랜잭션 테스트(환불·변경·재생·중복확인) · 라이브 Playwright: 기준선 3명, 환불(출국후 2/4주 → ₩1,045,000, 출국 10일 전 → ₩1,495,000)·변경(6주 → +₩1,045,000, 비자연장 +₱5,130) 계산, 학생 상세 버튼, 학생 선택→신청서, 실저장 1건 → 목록 반영·상세 스냅샷 확인 → 테스트 행 삭제. 페이지 오류 0.
+- 남은 것: 출국 후 환불규정(홈페이지 규정) 확정 시 제안 규칙 교체 · 신청서 인쇄/PDF(A2-7) · 확정 시 학생 상태·기숙사 연동(A2-8) · 모바일 미적용 · 학생 상세 DETAIL COST 는 아직 고정 단가(285/295/450) 표시 → 실 등록금액으로 교체 필요.
+
+## 2026-12-06 배치도 방배정·방변경 → 실데이터(Supabase) 저장 (시뮬레이션 폐지)
+- 증상: "방이동·방배정이 안 된다". 원인 2가지.
+  1. 배치도 셀 작업(방배정·입실·예약·퇴실·홀딩·빈방)과 ROOM REPLACEMENT 의 MOVE 버튼이 `DBCFG={url:''}` 때문에 전부 **로컬 시뮬레이션**이었다 — "처리 완료 · 시뮬" 토스트만 뜨고 DB 에는 0건(room_moves·room_assignments·room_blocks 모두 0).
+  2. 이동 등록 폼은 침대 기본값이 항상 Bed 1 → 사람이 있는 침대가 골라져 OCCUPANT_NOT_LEFT 로 막힘(예: CAPITAL1 302→309 는 Bed 1·2 재실, Bed 3 만 빈 침대).
+- 변경(deploy/index.html):
+  · `rsRealAction()` — 방배정·입실·방변경 = `/api/moves` 등록 → 확정 → (이동일 ≤ 오늘이면) 완료까지 한 번에, 예약 = 등록만. 퇴실·홀딩·빈방은 서버 쓰기 경로가 없어 "미연동" 안내만(저장된 척 안 함).
+  · `dbCall` 시뮬 경로 제거 → NOT_CONNECTED 오류 반환. `runWrite` 호출처 0.
+  · 이동 폼: prefill(학생·구역·방·침대·날짜) 실제 적용, 침대 목록에 이동일 기준 점유자 표시(⛔/✅)·빈 침대 자동 선택, 신청 룸타입 비면 대상 방 인실로 제안, 「등록 후 바로 확정·완료」 체크(오늘/과거면 되돌릴 수 없음 확인창), 예정시각을 +08:00 로 전송(이전엔 UTC 로 읽혀 8시간 밀림), 저장 후 배치도 강제 재조회.
+  · ROOM REPLACEMENT MOVE 의 이동일 = max(변경기간 시작, 오늘) — 과거 날짜로 완료돼 지난 재실이 잘리는 것 방지.
+- 검증: 롤백 트랜잭션으로 YAMASHITA HARUYA 302 Bed3 → 309 Bed3 create(PLANNED)·confirm·complete 성공, 오버레이에 309 ACTIVE 배정 + 302 구간 12-05 종료 확인 → 롤백 후 room_moves 0건. 라이브 smeag-bay 배포·alias set·신규 코드 바이트 확인(_sim 경로 0).
+- 남은 것: 퇴실·홀딩·빈방 실데이터 경로 · 모바일(/m/) 배치도 동일 적용 여부 확인 · 로그인 상태 라이브 클릭 E2E(공용계정 자동로그인은 권한상 미실시).
+
+## 2026-12-06 변경·환불 신청서 인포그래픽 + 호프 나레이션
+- `deploy/change-refund-infographic.html`(라이브 /change-refund-infographic) — 학생 등록 인포그래픽과 같은 디자인, 한/EN 토글, 7구간(소개·여는 곳·비용 출처·환불·코스변경·안전장치·결정사항).
+- 나레이션: ElevenLabs Hope - Natural, Clear and Calm(`OYTbf65OHHFELVut7v2H`) · eleven_multilingual_v2, 한국어 2:11 / 영어 2:03 → `deploy/audio/chgref_hope_{ko,en}.mp3`. 재생 중 해당 섹션 강조·자막·자동 스크롤, 언어 바꾸면 같은 위치에서 이어 재생.
+- 변경·환불·홀딩 접수 화면 헤더에 「📖 안내 (Hope)」 링크. 라이브 Playwright: 재생·구간 강조(55%→환불 섹션)·언어 전환 이어재생·오류 0. 스크롤 시 나레이션 바가 한/EN 버튼을 가리던 문제 수정.
+
+## 2026-12-06 배치도 퇴실·홀딩·빈방 → 실데이터 연결
+- DB(`migration/schema/room_cell_ops.sql`, Supabase 적용 완료): `app.bed_cell_events`(감사·멱등키) · `app.bed_checkout` · `app.bed_clear` (Lv8+, security definer, anon 회수).
+  · 퇴실: 그 날짜를 포함하는 재실 구간을 퇴실일까지 자름(레거시 → assignment_terminations, 신전산 ACTIVE 배정 → COMPLETED) + student_stay_facts.actual_checkout_date 기록. 진행 중 이동이 남아 있으면 건수 반환.
+  · 빈방: 지정일부터 침대를 비움(전날까지 재실). 시작일 이전이면 구간 전체 취소. 원본 room_reserve 불변.
+- API `/api/moves`: `op:'checkout'` · `op:'clear'`(비밀번호 재확인 토큰 필수 — /api/blocks 와 같은 verifyConfirm). `/api/data`: 종료<시작으로 잘린 구간은 배치도에서 숨김.
+- 화면 `rsRealAction`: 퇴실(날짜 확인창) · 홀딩(= 방막기 원장 reason HOLD, 기간·침대/방 범위·메모) · 빈방(재실자 → clear / 미확정 이동 → 이동 취소 / 방막기·홀딩 → 해제, 모두 기존 비밀번호 재확인). 셀 없이 열린 경우 학생의 현재 침대를 찾아 씀.
+- 검증: 롤백 트랜잭션(퇴실 12-20 구간 절단·facts 기록·멱등 재생·Lv7 거부 / 빈방 12-08 → 12-07 종료 후 다른 학생 검증 통과 / 기록 없음 not_found) · 로컬 Playwright(API 스텁)로 4개 작업 요청 페이로드·비밀번호 창·페이지 오류 0 확인 · 라이브 배포·alias set·코드 바이트 확인, 무세션 401 확인.
+- 이로써 배치도 셀 작업 7종(입실·퇴실·예약·방배정·방변경·홀딩·빈방) 모두 실데이터. 남은 것: 로그인 상태 라이브 클릭 E2E · 모바일 미적용.

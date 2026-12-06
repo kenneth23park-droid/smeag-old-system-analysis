@@ -255,6 +255,8 @@ async function loadRoomstat(q, month) {
         const cut = cutBy.get(rid + "|" + sg.si);
         if (cut && cut < sg.e) { sg.e = cut; sg.cut = 1; }
       }
+      // 빈방(취소)으로 시작 전에 잘린 구간(종료 < 시작)은 그리지 않는다.
+      if (arr.some((sg) => sg.e < sg.s)) segByBed.set(rid, arr.filter((sg) => sg.e >= sg.s));
     }
   }
   const gender = { M: "m", F: "f" };

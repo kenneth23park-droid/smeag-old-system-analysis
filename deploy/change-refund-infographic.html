@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SMEAG New System · Change / Refund Form Infographic (Hope)</title>
+  <style>
+    :root{
+      --bg:#07141a;
+      --bg2:#0d2028;
+      --card:#10232b;
+      --card2:#142a34;
+      --line:rgba(255,255,255,.10);
+      --text:#eaf5f8;
+      --muted:#9eb3bb;
+      --faint:#77909a;
+      --accent:#39d0bf;
+      --accent2:#78a6ff;
+      --warn:#f3c969;
+      --danger:#ff6b6b;
+      --good:#75dd8a;
+      --purple:#b690ff;
+      --shadow:0 18px 50px rgba(0,0,0,.35);
+      --radius:24px;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;background:
+      radial-gradient(circle at top left, rgba(57,208,191,.18), transparent 30%),
+      radial-gradient(circle at top right, rgba(120,166,255,.14), transparent 28%),
+      linear-gradient(180deg,var(--bg),var(--bg2) 55%, #071116);
+      color:var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    body{min-height:100vh}
+    .wrap{max-width:1440px;margin:0 auto;padding:32px 22px 48px}
+    .hero{
+      display:grid;grid-template-columns:1.2fr .8fr;gap:18px;align-items:stretch;
+      margin-bottom:18px;
+    }
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+      border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    .hero-main{padding:28px 28px 24px;position:relative;overflow:hidden}
+    .hero-main::after{
+      content:"";position:absolute;inset:auto -80px -100px auto;width:260px;height:260px;border-radius:50%;
+      background:radial-gradient(circle, rgba(57,208,191,.22), transparent 65%);
+      filter:blur(8px);pointer-events:none;
+    }
+    .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;
+      background:rgba(57,208,191,.12);color:#adfff6;border:1px solid rgba(57,208,191,.22);
+      font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+    h1{margin:14px 0 10px;font-size:clamp(30px,4vw,58px);line-height:1.03;letter-spacing:-.05em}
+    .lead{margin:0;color:var(--muted);font-size:15px;max-width:68ch;line-height:1.7}
+    .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+    .pill{padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--text);font-size:12px}
+    .hero-side{display:grid;gap:12px}
+    .stat{padding:18px;border-radius:22px;background:linear-gradient(180deg, rgba(16,35,43,.95), rgba(12,25,31,.95));
+      border:1px solid var(--line)}
+    .stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+    .stat .v{font-size:34px;font-weight:800;margin-top:8px;line-height:1}
+    .stat .d{margin-top:10px;color:var(--faint);font-size:13px;line-height:1.55}
+    .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+    .card{padding:18px 18px 16px}
+    .card h2{margin:0 0 10px;font-size:18px;letter-spacing:-.03em}
+    .card .sub{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.6}
+    .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .step{padding:15px;border-radius:18px;background:var(--card2);border:1px solid var(--line);min-height:160px}
+    .step .n{font-size:12px;color:var(--accent);font-weight:800;letter-spacing:.08em}
+    .step h3{margin:8px 0 8px;font-size:16px;line-height:1.35}
+    .step p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+    .step .tag{display:inline-flex;margin-top:12px;padding:6px 9px;border-radius:999px;font-size:11px;font-weight:700}
+    .tag.good{background:rgba(117,221,138,.12);color:#baf6c6}
+    .tag.warn{background:rgba(243,201,105,.12);color:#ffe4a6}
+    .tag.bad{background:rgba(255,107,107,.12);color:#ffb2b2}
+    .tag.info{background:rgba(120,166,255,.12);color:#c7d8ff}
+    .timeline{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}
+    .lane{padding:18px;border-radius:22px;background:linear-gradient(180deg, rgba(20,42,52,.95), rgba(12,26,33,.95));border:1px solid var(--line)}
+    .flow{display:grid;gap:10px;margin-top:8px}
+    .flow-item{display:grid;grid-template-columns:88px 1fr;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+    .flow-item:last-child{border-bottom:0;padding-bottom:0}
+    .flow-item .k{color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+    .flow-item .v{color:var(--text);font-size:13px;line-height:1.55}
+    .lane h3{margin:0 0 8px;font-size:18px}
+    .matrix{display:grid;gap:12px}
+    .rule-row{display:grid;grid-template-columns:140px 1fr 110px;gap:12px;align-items:center;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+    .rule-row .left{font-weight:800}
+    .bar{height:12px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+    .fill{height:100%;border-radius:999px}
+    .fill.g1{width:88%;background:linear-gradient(90deg,var(--good),#92f0a3)}
+    .fill.g2{width:72%;background:linear-gradient(90deg,var(--warn),#ffe08b)}
+    .fill.g3{width:55%;background:linear-gradient(90deg,var(--accent2),#a9c4ff)}
+    .fill.g4{width:34%;background:linear-gradient(90deg,var(--purple),#d2bcff)}
+    .rule-row .note{color:var(--muted);text-align:right;font-size:12px}
+    .legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+    .legend span{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;border-radius:999px;background:rgba(255,255,255,.04);
+      border:1px solid var(--line);font-size:12px;color:var(--text)}
+    .dot{width:10px;height:10px;border-radius:50%}
+    .dot.good{background:var(--good)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--danger)}
+    .dot.info{background:var(--accent2)} .dot.purple{background:var(--purple)}
+    .full{grid-column:1/-1}
+    .wide8{grid-column:span 8}
+    .wide7{grid-column:span 7}
+    .wide5{grid-column:span 5}
+    .wide6{grid-column:span 6}
+    .wide4{grid-column:span 4}
+    .wide3{grid-column:span 3}
+    .compare{display:grid;grid-template-columns:1fr 40px 1fr;gap:12px;align-items:stretch;margin-top:8px}
+    .compare .box{padding:16px;border-radius:18px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+    .compare .mid{display:grid;place-items:center;color:var(--accent);font-size:24px;font-weight:900}
+    .checklist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .check{padding:13px 14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.55}
+    .check b{color:var(--text)}
+    .footer{
+      margin-top:14px;padding:14px 16px;border-radius:18px;background:rgba(57,208,191,.08);
+      border:1px solid rgba(57,208,191,.16);color:#ccfff8;font-size:13px;line-height:1.6
+    }
+    @media (max-width:1100px){
+      .hero,.timeline{grid-template-columns:1fr}
+      .steps{grid-template-columns:1fr 1fr}
+      .wide8,.wide7,.wide5,.wide6,.wide4,.wide3{grid-column:1/-1}
+      .checklist{grid-template-columns:1fr}
+      .compare{grid-template-columns:1fr}
+      .compare .mid{transform:rotate(90deg)}
+    }
+    @media (max-width:720px){
+      .wrap{padding:16px}
+      .steps{grid-template-columns:1fr}
+      .rule-row{grid-template-columns:1fr;gap:8px}
+      .rule-row .note{text-align:left}
+      h1{font-size:32px}
+    }
+    html[lang=en] .ko{display:none} html[lang=ko] .en{display:none}
+    .lang{position:fixed;top:14px;right:14px;z-index:30;padding:8px 14px;border-radius:999px;border:1px solid var(--line);
+      background:rgba(16,35,43,.9);color:var(--text);font-weight:800;font-size:12px;cursor:pointer}
+    .lang:hover{border-color:var(--accent)}
+    code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;color:#adfff6}
+  
+    .narr{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px 84px 12px 16px;
+      border-radius:18px;background:rgba(7,20,26,.92);border:1px solid rgba(57,208,191,.25);backdrop-filter:blur(10px)}
+    .narr button{padding:9px 16px;border-radius:999px;border:1px solid rgba(57,208,191,.4);background:rgba(57,208,191,.14);
+      color:#adfff6;font-weight:800;font-size:13px;cursor:pointer}
+    .narr button:hover{background:rgba(57,208,191,.25)}
+    .narr .who{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+    .narr .av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-weight:900;color:#07141a}
+    .narr .prog{flex:1;min-width:140px;height:6px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;cursor:pointer}
+    .narr .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+    .narr .t{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+    .cap{flex-basis:100%;font-size:14px;line-height:1.6;color:var(--text);min-height:1.6em}
+    [data-sec]{transition:box-shadow .4s, border-color .4s, transform .4s}
+    [data-sec].on{border-color:rgba(57,208,191,.7)!important;box-shadow:0 0 0 2px rgba(57,208,191,.35),var(--shadow);transform:translateY(-2px)}
+    .calc{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+    .calc th,.calc td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.07);text-align:right}
+    .calc th:first-child,.calc td:first-child{text-align:left}
+    .calc th{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+    .calc tr.tot td{font-weight:800;color:var(--good);border-bottom:0}
+    .src{display:block;font-size:11px;color:var(--faint)}
+    .cur{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .cur div{flex:1;min-width:150px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+    .cur b{display:block;font-size:22px;margin-top:4px}
+</style>
+</head>
+<body>
+  <button class="lang" id="langBtn" type="button">EN</button>
+  <div class="wrap">
+    <div class="narr" id="narr">
+      <div class="who"><div class="av">H</div><div><b style="color:var(--text)">Hope</b><br/><span class="ko">나레이터</span><span class="en">Narrator</span></div></div>
+      <button id="playBtn" type="button">▶ <span class="ko">나레이션 듣기</span><span class="en">Play narration</span></button>
+      <div class="prog" id="prog"><i id="progBar"></i></div>
+      <span class="t" id="tm">0:00</span>
+      <div class="cap" id="cap"><span class="ko">▶ 를 누르면 호프가 이 화면을 설명합니다. 오른쪽 위 버튼으로 한/EN 을 바꾸면 나레이션 언어도 바뀝니다.</span><span class="en">Press ▶ and Hope explains this page. Switching 한/EN (top right) switches the narration language too.</span></div>
+      <audio id="aud_ko" preload="metadata" src="audio/chgref_hope_ko.mp3"></audio>
+      <audio id="aud_en" preload="metadata" src="audio/chgref_hope_en.mp3"></audio>
+    </div>
+
+    <section class="hero" data-sec="0">
+      <div class="panel hero-main">
+        <span class="eyebrow">A2 · <span class="ko">변경·환불 신청서</span><span class="en">Change / Refund form</span></span>
+        <h1><span class="ko">환불·코스변경은<br/>기존 등록 비용 기준으로</span><span class="en">Refunds & course changes,<br/>from the registered costs</span></h1>
+        <p class="lead"><span class="ko">학생이 처음 등록한 <b>교육비 · 로컬비용 · 비자비용</b>을 불러와 환불액과 변경 차액을 계산하고 접수합니다. 계산에 쓴 기준 금액은 접수마다 스냅샷으로 남습니다.</span><span class="en">The form loads what the student originally registered — <b>tuition, local costs and visa costs</b> — and calculates the refund or the change difference. Each request keeps a snapshot of the amounts used.</span></p>
+        <div class="meta">
+          <span class="pill"><span class="ko">상태: 라이브 운영</span><span class="en">Status: live</span></span>
+          <span class="pill">2026-12-06</span>
+          <span class="pill"><code>app.student_change_create</code></span>
+          <span class="pill"><span class="ko">구전산 MySQL 불변</span><span class="en">Legacy MySQL untouched</span></span>
+        </div>
+      </div>
+      <div class="hero-side">
+        <div class="stat"><div class="k"><span class="ko">교육비</span><span class="en">Tuition</span></div><div class="v" style="color:var(--accent)">$ / ₩</div><div class="d"><span class="ko">입학금 · 수업료 · 기숙사 · 할인 · PRE PAY</span><span class="en">Registration · tuition · dorm · discount · pre-pay</span></div></div>
+        <div class="stat"><div class="k"><span class="ko">로컬비용</span><span class="en">Local costs</span></div><div class="v" style="color:var(--warn)">LOCAL</div><div class="d"><span class="ko">인보이스 LOCAL COSTS + 센터 수납 현지비용(₱)</span><span class="en">Invoice LOCAL COSTS + center-collected fees (₱)</span></div></div>
+        <div class="stat"><div class="k"><span class="ko">비자비용</span><span class="en">Visa costs</span></div><div class="v" style="color:var(--purple)">SSP · VISA</div><div class="d"><span class="ko">SSP · VISA · I-CARD 기록(₱)</span><span class="en">SSP · visa · I-card records (₱)</span></div></div>
+      </div>
+    </section>
+
+    <section class="panel card full" data-sec="1" style="margin-bottom:14px">
+      <h2><span class="ko">1. 어디서 여나</span><span class="en">1. Where to open it</span></h2>
+      <p class="sub"><span class="ko">세 곳에서 같은 신청서가 열립니다.</span><span class="en">The same form opens from three places.</span></p>
+      <div class="steps" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <div class="step"><div class="n">ENTRY 01</div><h3><span class="ko">변경·환불·홀딩 접수</span><span class="en">Change / Refund / Hold</span></h3><p><span class="ko">화면 위쪽 <b>「➕ 변경/환불 신청」</b> → 학생 선택(이름·ID#) → 환불/코스변경 선택.</span><span class="en">Top-right <b>“➕ New change / refund”</b> → pick the student (name or ID#) → refund or course change.</span></p><span class="tag good"><span class="ko">신규</span><span class="en">New</span></span></div>
+        <div class="step"><div class="n">ENTRY 02</div><h3><span class="ko">학생 상세</span><span class="en">Student detail</span></h3><p><span class="ko">STUDENT CONDITION 줄의 <b>「↩ 환불 신청서」「↔ 코스변경 신청서」</b>.</span><span class="en"><b>“↩ Refund form”</b> and <b>“↔ Course change form”</b> on the STUDENT CONDITION row.</span></p><span class="tag good"><span class="ko">신규</span><span class="en">New</span></span></div>
+        <div class="step"><div class="n">ENTRY 03</div><h3><span class="ko">접수 목록 View</span><span class="en">Intake list · View</span></h3><p><span class="ko">저장된 접수의 <b>기존 · 공제/신규 · 결과</b>를 줄별로 다시 확인.</span><span class="en">Reopen a saved request: <b>registered · deducted/new · result</b> per line.</span></p><span class="tag info"><span class="ko">스냅샷</span><span class="en">Snapshot</span></span></div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="panel card wide5" data-sec="2">
+        <h2><span class="ko">2. 기존 등록 비용을 어디서 가져오나</span><span class="en">2. Where the registered costs come from</span></h2>
+        <p class="sub"><span class="ko">줄마다 출처가 회색으로 표시됩니다. 통화는 섞지 않습니다.</span><span class="en">Each line shows its source in grey. Currencies are never mixed.</span></p>
+        <div class="flow">
+          <div class="flow-item"><div class="k"><span class="ko">교육비</span><span class="en">Tuition</span></div><div class="v"><code>student_info.fee_regist1 · fee_class1 · fee_dorm1 · fee_special1 · fee_prepay1</code><span class="src"><span class="ko">비어 있으면 최신 인보이스(student_info_invoice)</span><span class="en">If empty: latest invoice (student_info_invoice)</span></span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">로컬</span><span class="en">Local</span></div><div class="v"><code>fee_gac_local</code> (LOCAL COSTS) + <span class="ko">지난 접수 ETC 항목</span><span class="en">past intake ETC lines</span> + <code>student_payment</code><span class="src"><span class="ko">관리비·전기·픽업 등, 페소</span><span class="en">Maintenance, electricity, pickup… in pesos</span></span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">비자</span><span class="en">Visa</span></div><div class="v">SSP · VISA · I-CARD · ACR · CRTV<span class="src"><span class="ko">기록이 없어도 입력용 빈 줄을 보여줍니다</span><span class="en">An empty line is shown for entry when no record exists</span></span></div></div>
+          <div class="flow-item"><div class="k"><span class="ko">통화</span><span class="en">Currency</span></div><div class="v"><span class="ko">입학금 100 → $, 100,000 → 원. 로컬·비자 항목은 ₱. 환율을 넣으면 $ 합산 참고값.</span><span class="en">Registration 100 → $, 100,000 → KRW. Local/visa lines in ₱. With a rate, a combined $ reference.</span></div></div>
+        </div>
+      </article>
+
+      <article class="panel card wide7" data-sec="3">
+        <h2><span class="ko">3. 환불 = 기존 − 공제</span><span class="en">3. Refund = registered − deducted</span></h2>
+        <p class="sub"><span class="ko">제안값은 직원이 고칠 수 있고, 고친 칸은 자동 계산이 멈춥니다.</span><span class="en">Suggestions are editable; an edited cell stops auto-suggesting.</span></p>
+        <div class="matrix">
+          <div class="rule-row"><div class="left"><span class="ko">출국 15일+ 전</span><span class="en">15+ days before</span></div><div class="bar"><div class="fill g1" style="width:96%"></div></div><div class="note"><span class="ko">입학금만 공제</span><span class="en">Registration fee only</span></div></div>
+          <div class="rule-row"><div class="left"><span class="ko">14~4일 전</span><span class="en">14–4 days before</span></div><div class="bar"><div class="fill g2"></div></div><div class="note"><span class="ko">+ 기숙사 2주</span><span class="en">+ 2 wks dorm</span></div></div>
+          <div class="rule-row"><div class="left"><span class="ko">3~0일 전</span><span class="en">3–0 days before</span></div><div class="bar"><div class="fill g3"></div></div><div class="note"><span class="ko">+ 수업료 1주·기숙사 4주</span><span class="en">+ 1 wk tuition, 4 wks dorm</span></div></div>
+          <div class="rule-row"><div class="left"><span class="ko">출국 후</span><span class="en">After departure</span></div><div class="bar"><div class="fill g4"></div></div><div class="note"><span class="ko">사용 주수 비례 · 로컬·비자 전액</span><span class="en">Pro-rata · local & visa in full</span></div></div>
+        </div>
+        <table class="calc">
+          <thead><tr><th><span class="ko">예: 4주 등록, 2주째 환불</span><span class="en">e.g. 4 weeks, refund in week 2</span></th><th><span class="ko">기존</span><span class="en">Registered</span></th><th><span class="ko">공제</span><span class="en">Deducted</span></th><th><span class="ko">환불</span><span class="en">Refund</span></th></tr></thead>
+          <tbody>
+            <tr><td><span class="ko">입학금</span><span class="en">Registration</span></td><td>₩100,000</td><td>₩100,000</td><td>₩0</td></tr>
+            <tr><td><span class="ko">수업료</span><span class="en">Tuition</span></td><td>₩1,140,000</td><td>₩570,000</td><td>₩570,000</td></tr>
+            <tr><td><span class="ko">기숙사</span><span class="en">Dormitory</span></td><td>₩1,190,000</td><td>₩595,000</td><td>₩595,000</td></tr>
+            <tr><td>PRE PAY</td><td>−₩240,000</td><td>−₩120,000</td><td>−₩120,000</td></tr>
+            <tr><td><span class="ko">로컬·비자</span><span class="en">Local & visa</span></td><td>₱17,700</td><td>₱17,700</td><td>₱0</td></tr>
+            <tr class="tot"><td><span class="ko">합계</span><span class="en">Total</span></td><td></td><td></td><td>₩1,045,000 · ₱0</td></tr>
+          </tbody>
+        </table>
+      </article>
+
+      <article class="panel card wide7" data-sec="4">
+        <h2><span class="ko">4. 코스변경 = 신규 − 기존</span><span class="en">4. Course change = new − registered</span></h2>
+        <p class="sub"><span class="ko">수업료·기숙사는 새 주수에 비례 제안, 입학금·로컬·비자는 이월. 새 비용은 항목 추가.</span><span class="en">Tuition & dorm suggested for the new weeks; registration, local & visa carry over. Add new costs as lines.</span></p>
+        <table class="calc">
+          <thead><tr><th><span class="ko">예: 4주 → 6주</span><span class="en">e.g. 4 → 6 weeks</span></th><th><span class="ko">기존</span><span class="en">Registered</span></th><th><span class="ko">변경 후</span><span class="en">New</span></th><th><span class="ko">차액</span><span class="en">Difference</span></th></tr></thead>
+          <tbody>
+            <tr><td><span class="ko">수업료</span><span class="en">Tuition</span></td><td>₩1,140,000</td><td>₩1,710,000</td><td>+₩570,000</td></tr>
+            <tr><td><span class="ko">기숙사</span><span class="en">Dormitory</span></td><td>₩1,190,000</td><td>₩1,785,000</td><td>+₩595,000</td></tr>
+            <tr><td>PRE PAY</td><td>−₩240,000</td><td>−₩360,000</td><td>−₩120,000</td></tr>
+            <tr><td><span class="ko">입학금 · 로컬 · 비자</span><span class="en">Registration · local · visa</span></td><td colspan="2"><span class="ko">그대로 이월</span><span class="en">carried over</span></td><td>0</td></tr>
+            <tr><td><span class="ko">+ 비자 연장비(추가 항목)</span><span class="en">+ Visa extension (added line)</span></td><td>₱0</td><td>₱5,130</td><td>+₱5,130</td></tr>
+            <tr class="tot"><td><span class="ko">추가 청구</span><span class="en">Additional charge</span></td><td></td><td></td><td>₩1,045,000 · ₱5,130</td></tr>
+          </tbody>
+        </table>
+      </article>
+
+      <article class="panel card wide5" data-sec="5">
+        <h2><span class="ko">5. 안전장치</span><span class="en">5. Safeguards</span></h2>
+        <p class="sub"><span class="ko">입력은 자유롭게, 저장은 엄격하게.</span><span class="en">Free to edit, strict to save.</span></p>
+        <div class="checklist" style="grid-template-columns:1fr">
+          <div class="check"><b><span class="ko">서버 재계산</span><span class="en">Server recalculates</span></b> — <span class="ko">화면 값을 믿지 않고 DB 함수가 줄별로 다시 계산</span><span class="en">The DB function recomputes every line, not trusting the screen</span></div>
+          <div class="check"><b><span class="ko">중복 저장 차단</span><span class="en">No double save</span></b> — <span class="ko">멱등키 + 버튼 잠금: 두 번 눌러도 1건</span><span class="en">Idempotency key + button lock: two clicks, one record</span></div>
+          <div class="check"><b><span class="ko">미처리 건 확인</span><span class="en">Open-request check</span></b> — <span class="ko">같은 학생·같은 유형 미처리 접수가 있으면 확인 후 진행</span><span class="en">Confirm if the student has an open request of the same type</span></div>
+          <div class="check"><b><span class="ko">스냅샷</span><span class="en">Snapshot</span></b> — <code>app.student_change_fees</code> <span class="ko">에 기존·공제·신규·결과 보존</span><span class="en">keeps registered · deducted · new · result</span></div>
+          <div class="check"><b><span class="ko">원본 보호</span><span class="en">Legacy protected</span></b> — <span class="ko">신전산(900,000,001~ 대역)에만 저장, 구전산 MySQL 불변</span><span class="en">Saved in the new system only (900,000,001+ range); legacy MySQL untouched</span></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel card full" data-sec="6" style="margin-top:14px">
+      <h2><span class="ko">6. 다음에 정할 것</span><span class="en">6. Decisions still open</span></h2>
+      <div class="steps">
+        <div class="step"><div class="n">NEXT 01</div><h3><span class="ko">출국 후 환불 규정</span><span class="en">Post-departure policy</span></h3><p><span class="ko">지금은 사용 주수 비례(임시). 홈페이지 규정을 주시면 그대로 반영합니다.</span><span class="en">Pro-rata for now (interim). Send the official policy and it will be applied as written.</span></p><span class="tag warn"><span class="ko">결정 필요</span><span class="en">Decision</span></span></div>
+        <div class="step"><div class="n">NEXT 02</div><h3><span class="ko">비자·로컬 입력 방식</span><span class="en">Visa & local entry</span></h3><p><span class="ko">2026년 학생 비자 금액 기록 0건, 로컬 306/6,034명. 등록 시 입력할지 정해야 합니다.</span><span class="en">2026 students: 0 visa amounts, local for 306/6,034. Decide whether to capture them at registration.</span></p><span class="tag warn"><span class="ko">결정 필요</span><span class="en">Decision</span></span></div>
+        <div class="step"><div class="n">NEXT 03</div><h3><span class="ko">학생 상세 DETAIL COST</span><span class="en">Student DETAIL COST</span></h3><p><span class="ko">아직 고정 단가(285/295/450)로 표시. 실제 등록 금액으로 교체 필요.</span><span class="en">Still shows fixed rates (285/295/450); should use the real registered amounts.</span></p><span class="tag bad"><span class="ko">개선</span><span class="en">Fix</span></span></div>
+        <div class="step"><div class="n">NEXT 04</div><h3><span class="ko">인쇄·모바일·확정 연동</span><span class="en">Print · mobile · confirm</span></h3><p><span class="ko">신청서 PDF, 모바일(/m/), 확정 시 학생 상태·기숙사 자동 반영.</span><span class="en">Form PDF, mobile (/m/), auto-update status & dorm on confirm.</span></p><span class="tag info"><span class="ko">후속 개발</span><span class="en">Follow-up</span></span></div>
+      </div>
+      <div class="footer"><span class="ko">나레이션: ElevenLabs · Hope (Natural, Clear and Calm) · eleven_multilingual_v2</span><span class="en">Narration: ElevenLabs · Hope (Natural, Clear and Calm) · eleven_multilingual_v2</span></div>
+    </section>
+  </div>
+  <script>
+  (function(){
+    var b=document.getElementById('langBtn'), L='en';
+    try{L=localStorage.getItem('smeag-lang')||'en';}catch(e){}
+    var CAP={ko:["안녕하세요, 호프입니다. 오늘은 신전산에 새로 들어간 변경·환불 신청서를 소개해 드릴게요. 이제 환불과 코스 변경은, 학생이 처음 등록한 교육비, 로컬비용, 비자비용을 기준으로 계산됩니다.", "신청서는 세 곳에서 열 수 있어요. 변경·환불·홀딩 접수 화면 위쪽의 새 신청 버튼, 학생 상세 화면의 환불 신청서와 코스변경 신청서 버튼, 그리고 접수 목록의 View에서는 저장된 계산 내역을 다시 볼 수 있습니다.", "기존 등록 비용은 시스템이 자동으로 불러옵니다. 교육비는 입학금, 수업료, 기숙사비, 할인까지. 로컬비용은 인보이스의 로컬 코스트와 센터에서 받은 현지비용. 비자비용은 SSP, 비자, 아이카드 기록입니다. 원화나 달러와 페소는 섞지 않고, 통화별로 따로 합계를 냅니다.", "환불은 기존 금액에서 공제액을 뺀 만큼입니다. 출국 전 취소는 레거시 환불 규정 그대로, 입학금을 공제하고, 출국 14일에서 4일 전이면 기숙사 2주, 3일 이내면 수업료 1주와 기숙사 4주를 공제합니다. 출국 후에는 사용한 주수만큼 비례로 공제하고, 로컬과 비자비용은 이미 쓴 비용으로 봅니다. 예를 들어 4주 등록 학생이 2주째에 환불하면, 104만 5천 원이 환불됩니다.", "코스 변경은 변경 후 금액에서 기존 금액을 뺀 차액입니다. 수업료와 기숙사비는 새 주수에 맞춰 제안되고, 입학금과 로컬, 비자비용은 그대로 이어집니다. 비자 연장비처럼 새로 드는 비용은 항목을 추가해서 넣으면 됩니다.", "모든 금액은 직원이 고칠 수 있고, 최종 계산은 서버가 다시 합니다. 두 번 눌러도 한 건만 저장되고, 같은 학생의 미처리 접수가 있으면 한 번 더 확인합니다. 계산에 쓴 기준 금액은 스냅샷으로 남습니다.", "마지막으로, 출국 후 환불 규정과 비자·로컬 비용 입력 방식은 결정이 필요합니다. 감사합니다."],en:["Hi, I'm Hope. Today I'll walk you through the new change and refund form in the new admin system. Refunds and course changes are now calculated from what the student originally registered: tuition, local costs, and visa costs.", "You can open the form from three places. The New change or refund button at the top of the Change, Refund and Hold screen. The Refund form and Course change form buttons in the student detail. And from View in the intake list, you can reopen the saved calculation.", "The registered costs load automatically. Tuition covers the registration fee, tuition, dormitory and discounts. Local costs come from the invoice's local costs and local fees collected at the center. Visa costs are the SSP, visa and I-card records. Won or dollars and pesos are never mixed; each currency gets its own total.", "A refund is the registered amount minus deductions. Cancelling before departure follows the legacy refund rule: the registration fee is kept, fourteen to four days before departure deducts two weeks of dormitory, and three days or less deducts one week of tuition and four weeks of dormitory. After departure, the deduction is pro-rata to the weeks used, and local and visa costs count as already spent. For example, a four-week student who asks for a refund in week two gets one million forty-five thousand won back.", "A course change is the new amount minus the registered amount. Tuition and dormitory are suggested for the new number of weeks, while the registration fee, local and visa costs carry over. New costs, like a visa extension, can be added as an extra line.", "Staff can adjust every amount, and the server recalculates the final result. Clicking twice still saves only once, and if the student already has an open request of the same type, you're asked to confirm. The amounts used for the calculation are kept as a snapshot.", "Finally, two things still need a decision: the post-departure refund policy, and how visa and local costs will be entered. Thank you."]};
+    var A={ko:document.getElementById('aud_ko'),en:document.getElementById('aud_en')};
+    var play=document.getElementById('playBtn'),bar=document.getElementById('progBar'),tm=document.getElementById('tm'),cap=document.getElementById('cap');
+    var secs=[].slice.call(document.querySelectorAll('[data-sec]')),cur=-1;
+    // 문단 글자수 비율로 구간 시작점 계산 → 해당 섹션 강조·자막·스크롤
+    function cues(l){var n=CAP[l].map(function(p){return p.length;}),t=n.reduce(function(a,c){return a+c;},0),acc=0;
+      return n.map(function(c){var s=acc/t;acc+=c;return s;});}
+    function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+    function mark(i){if(i===cur)return;cur=i;
+      secs.forEach(function(e){e.classList.toggle('on',+e.dataset.sec===i);});
+      cap.textContent=i>=0?CAP[L][i]:'';
+      var t=secs.filter(function(e){return +e.dataset.sec===i;})[0];
+      if(t)t.scrollIntoView({behavior:'smooth',block:'center'});}
+    function btn(){var a=A[L];play.innerHTML=(a.paused?'▶ ':'⏸ ')+(L==='ko'?(a.paused?'나레이션 듣기':'일시정지'):(a.paused?'Play narration':'Pause'));}
+    ['ko','en'].forEach(function(l){var a=A[l];
+      a.addEventListener('timeupdate',function(){if(l!==L)return;var d=a.duration||0,f=d?a.currentTime/d:0;
+        bar.style.width=(f*100)+'%';tm.textContent=fmt(a.currentTime)+' / '+fmt(d);
+        var c=cues(l),i=0;for(var k=0;k<c.length;k++)if(f>=c[k])i=k;mark(i);});
+      a.addEventListener('ended',function(){mark(-1);cur=-1;btn();cap.textContent=l==='ko'?'끝 — ▶ 로 다시 들을 수 있습니다.':'Done — press ▶ to replay.';});
+      a.addEventListener('play',function(){btn();if(l===L&&cur<0)mark(0);});a.addEventListener('pause',btn);});
+    play.addEventListener('click',function(){var a=A[L];if(a.paused)a.play();else a.pause();});
+    document.getElementById('prog').addEventListener('click',function(e){var a=A[L],r=this.getBoundingClientRect();
+      if(a.duration)a.currentTime=a.duration*(e.clientX-r.left)/r.width;});
+    function set(l){var was=A[L]&&!A[L].paused,f=A[L]&&A[L].duration?A[L].currentTime/A[L].duration:0;
+      if(A[L])A[L].pause();
+      L=l==='ko'?'ko':'en';document.documentElement.lang=L;b.textContent=L==='en'?'EN':'한';
+      try{localStorage.setItem('smeag-lang',L);}catch(e){}
+      cur=-1;if(was){var a=A[L];var go=function(){if(a.duration)a.currentTime=a.duration*f;a.play();};
+        if(a.readyState>=1)go();else a.addEventListener('loadedmetadata',go,{once:true});}
+      btn();}
+    set(L); b.addEventListener('click',function(){set(L==='en'?'ko':'en');});
+  })();
+  </script>
+</body>
+</html>

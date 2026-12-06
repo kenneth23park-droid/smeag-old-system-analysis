@@ -167,6 +167,126 @@ function normSplits(raw) {
   return out;
 }
 
+// ── 변경·환불 신청서: 기존 등록 비용 기준선 ─────────────────────────────────
+//   교육비  : student_info.fee_regist1 / fee_class1 / fee_dorm1 / fee_special1(할인) / fee_etc1 / fee_prepay1
+//             (학생칸이 비었으면 최신 인보이스 student_info_invoice 값으로 대체)
+//   로컬비용: fee_gac_local(인보이스 "LOCAL COSTS", 주통화)
+//             + 지난 접수 ETC 항목(info_etc_title/price 개행목록, 페소) 중 비자 외
+//             + student_payment 현지납부 항목(페소)
+//   비자비용: 같은 출처 중 SSP·VISA·I-CARD·ACR·CRTV·이민국·연장
+const NUMV = (v) => {
+  const s = String(v == null ? "" : v).replace(/[^0-9.\-]/g, "");
+  if (!s || s === "-" || s === ".") return 0;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : 0;
+};
+const VISA_RE = /\b(ssp|visa|i-?card|acr|crtv|immigration|extension)\b|비자|이민국/i;
+const SKIP_RE = /course|tuition|dorm|room ?change|changing fee|change fee|수업료|기숙사/i;
+const PREPAY_LBL = { 1: "SSP", 2: "SSP+VISA", 3: "SSP+VISA+Icard", 4: "VISA", 5: "VISA+Icard", 6: "Icard", 7: "ETC COMMENT" };
+const PAY_ITEMS = [ // student_payment 현지납부 칸 → [라벨, 그룹]
+  ["pay_ssp", "SSP", "visa"], ["pay_visa", "VISA", "visa"], ["pay_icard", "I-CARD", "visa"],
+  ["pay_annual", "Annual report", "visa"], ["pay_officialexam", "Official exam", "local"],
+  ["pay_ebill", "Electricity bill", "local"], ["pay_taxi", "Taxi", "local"], ["pay_gym", "Gym", "local"],
+  ["pay_farm", "Farm", "local"], ["pay_terminal", "Terminal fee", "local"], ["pay_textbook", "Textbook", "local"],
+  ["pay_activity1", "Activity 1", "local"], ["pay_activity2", "Activity 2", "local"],
+  ["pay_activity3", "Activity 3", "local"], ["pay_activity4", "Activity 4", "local"],
+  ["pay_activity5", "Activity 5", "local"], ["pay_sendingfee", "Sending fee", "local"],
+  ["pay_etc", "ETC", "local"], ["pay_etc2", "ETC 2", "local"]];
+
+export async function feeBase(c, sidx) {
+  const DT = (col) => `case when ${col}::text ~ '^\\d{4}-\\d{2}-\\d{2}' then left(${col}::text,10) else '' end`;
+  const { rows } = await c.query(
+    `select s_idx, coalesce(e_name,'') e_name, coalesce(k_name,'') k_name, coalesce(uhak_id,'') uhak_id,
+            upper(coalesce(s_campus,'')) campus, coalesce(course_info::text,'') course_info,
+            coalesce(course_info_week::text,'') course_week, coalesce(s_period::text,'') s_period,
+            ${DT("s_sdate")} s_sdate, ${DT("s_edate")} s_edate, ${DT("s_departure")} s_departure,
+            lower(coalesce(now_status,'')) now_status, coalesce(pre_pay::text,'') pre_pay,
+            coalesce(fee_regist1,'') fee_regist1, coalesce(fee_class1,'') fee_class1, coalesce(fee_class2,'') fee_class2,
+            coalesce(fee_dorm1,'') fee_dorm1, coalesce(fee_dorm2,'') fee_dorm2,
+            coalesce(fee_special1,'') fee_special1, coalesce(fee_special2,'') fee_special2,
+            coalesce(fee_etc1,'') fee_etc1, coalesce(fee_etc2,'') fee_etc2,
+            coalesce(fee_prepay1,'') fee_prepay1, coalesce(fee_prepay2,'') fee_prepay2,
+            coalesce(fee_gac_local,'') fee_gac_local, coalesce(exchange_rate,'') exchange_rate
+       from legacy.student_info where s_idx = $1`, [sidx]);
+  const st = rows[0];
+  if (!st) return null;
+  let fee = st, feeSrc = "student_info";
+  if (!NUMV(st.fee_class1) && !NUMV(st.fee_dorm1)) {            // 학생칸 비었으면 최신 인보이스
+    const iv = await c.query(
+      `select no, coalesce(fee_regist1,'') fee_regist1, coalesce(fee_class1,'') fee_class1, coalesce(fee_class2,'') fee_class2,
+              coalesce(fee_dorm1,'') fee_dorm1, coalesce(fee_dorm2,'') fee_dorm2,
+              coalesce(fee_special1,'') fee_special1, coalesce(fee_special2,'') fee_special2,
+              coalesce(fee_etc1,'') fee_etc1, coalesce(fee_etc2,'') fee_etc2,
+              coalesce(fee_prepay1,'') fee_prepay1, coalesce(fee_prepay2,'') fee_prepay2,
+              coalesce(fee_gac_local,'') fee_gac_local
+         from legacy.student_info_invoice where student_info = $1 order by no desc limit 1`, [sidx]);
+    if (iv.rows[0] && (NUMV(iv.rows[0].fee_class1) || NUMV(iv.rows[0].fee_dorm1))) {
+      fee = iv.rows[0]; feeSrc = `invoice#${iv.rows[0].no}`;
+    }
+  }
+  // 주통화 추정: 레거시 입학금 100($) / 100,000(원)
+  const reg = NUMV(fee.fee_regist1), cls = NUMV(fee.fee_class1);
+  const main = reg >= 10000 || cls >= 100000 ? "won" : "$";
+  const lines = [];
+  const add = (key, label, group, unit, amount, src, detail) =>
+    lines.push({ key, label, group, unit, registered: Math.round(amount * 100) / 100, src, detail: detail || "" });
+  if (reg) add("regist", "Registration fee", "tuition", main, reg, `${feeSrc}.fee_regist1`);
+  add("tuition", "Tuition", "tuition", main, cls, `${feeSrc}.fee_class1`, fee.fee_class2);
+  add("dorm", "Dormitory", "tuition", main, NUMV(fee.fee_dorm1), `${feeSrc}.fee_dorm1`, fee.fee_dorm2);
+  const sp = NUMV(fee.fee_special1);
+  if (sp) add("discount", "Discount", "tuition", main, -Math.abs(sp), `${feeSrc}.fee_special1`, fee.fee_special2);
+  const etc = NUMV(fee.fee_etc1);
+  if (etc) add("etc", "ETC fee", "tuition", main, etc, `${feeSrc}.fee_etc1`, fee.fee_etc2);
+  const pp = NUMV(fee.fee_prepay1);
+  if (pp) add("prepay", "Pre-pay adjustment", "tuition", main, -Math.abs(pp), `${feeSrc}.fee_prepay1`, fee.fee_prepay2);
+  add("local", "Local costs", "local", main, NUMV(fee.fee_gac_local), `${feeSrc}.fee_gac_local`);
+
+  // 지난 변경환불 접수의 ETC 항목(센터 수납 현지비용·비자비용, 페소). 신전산 환불건(결과값)·취소건은 제외.
+  const hist = await c.query(
+    `select sc.change_idx, left(coalesce(sc.apply_date,''),10) apply_date, coalesce(sc.info_etc_title,'') t,
+            coalesce(sc.info_etc_price,'') p, lower(coalesce(sc.info_result,'')) result,
+            coalesce(sc.change_gap_price,'') gap, coalesce(sc.info_refund_amount,'') refund,
+            coalesce(sc.info_course_new_detail,'') new_course, coalesce(f.kind,'') kind
+       from legacy.student_change sc left join app.student_change_fees f on f.change_idx = sc.change_idx
+      where sc.s_idx = $1 order by sc.change_idx`, [sidx]);
+  for (const h of hist.rows) {
+    if (h.result === "cancel" || h.kind === "refund") continue;
+    const ts = h.t.split(/\r?\n/), ps = h.p.split(/\r?\n/);
+    ts.forEach((t, i) => {
+      const label = t.trim(), amt = NUMV(ps[i]);
+      if (!label || !amt || SKIP_RE.test(label)) return;
+      add(`hist${h.change_idx}_${i}`, label, VISA_RE.test(label) ? "visa" : "local", "peso", amt,
+        `student_change#${h.change_idx} (${h.apply_date})`);
+    });
+  }
+  // student_payment 현지납부(레거시 센터 입력, 페소) — 숫자값만
+  const pay = await c.query(
+    `select * from legacy.student_payment where student_idx = $1 order by student_payment_ctr desc limit 1`, [sidx]);
+  const pr = pay.rows[0];
+  if (pr) {
+    for (const [col, label, group] of PAY_ITEMS) {
+      const v = String(pr[col] == null ? "" : pr[col]).trim();
+      if (!/^-?[\d,.]+$/.test(v) || !NUMV(v)) continue;
+      add(`pay_${col}`, label, group, "peso", NUMV(v), `student_payment.${col}`);
+    }
+  }
+  if (!lines.some((l) => l.group === "visa"))   // 비자 기록이 없어도 칸은 보여준다(직원 입력용)
+    add("visa", "Visa / SSP / I-card", "visa", "peso", 0, "(no record)");
+
+  return {
+    ok: true,
+    student: {
+      s_idx: st.s_idx, e_name: st.e_name, k_name: st.k_name, uhak_id: st.uhak_id, campus: st.campus,
+      course_info: st.course_info, course_week: st.course_week, s_period: st.s_period,
+      s_sdate: st.s_sdate, s_edate: st.s_edate, s_departure: st.s_departure, now_status: st.now_status,
+      pre_pay: st.pre_pay, pre_pay_label: PREPAY_LBL[st.pre_pay] || "", exchange_rate: st.exchange_rate,
+    },
+    main_unit: main, fee_src: feeSrc, lines,
+    history: hist.rows.map((h) => ({ change_idx: h.change_idx, apply_date: h.apply_date, result: h.result,
+      gap: h.gap, refund: h.refund, new_course: h.new_course, kind: h.kind })),
+  };
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -190,7 +310,31 @@ export default async function handler(req, res) {
     // ── 조회: 분할납부 내역 ────────────────────────────────────────────────
     if (req.method === "GET") {
       const url = new URL(req.url, "http://x");
-      if (url.searchParams.get("op") !== "splits") {
+      const gop = url.searchParams.get("op");
+      // 변경·환불 신청서: 기존 등록 비용 기준선 / 저장된 계산 스냅샷 (직원 전용)
+      if (gop === "feebase" || gop === "chgfees") {
+        if (level < WRITE_MIN_LEVEL) {
+          res.statusCode = 403;
+          return res.end(JSON.stringify({ ok: false, error: "forbidden",
+            message: `조회 권한이 없습니다(Lv${level} < Lv${WRITE_MIN_LEVEL}).` }));
+        }
+        const id = Number(url.searchParams.get(gop === "feebase" ? "sidx" : "idx"));
+        if (!Number.isFinite(id) || id <= 0) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ ok: false, error: "bad_id" }));
+        }
+        const c = await getClient();
+        if (gop === "chgfees") {
+          const { rows } = await c.query(
+            `select change_idx, s_idx, kind, main_unit, lines, totals, calc, created_by, created_at
+               from app.student_change_fees where change_idx = $1`, [id]);
+          return res.end(JSON.stringify({ ok: true, fees: rows[0] || null }));
+        }
+        const r = await feeBase(c, id);
+        if (!r) { res.statusCode = 404; return res.end(JSON.stringify({ ok: false, error: "not_found" })); }
+        return res.end(JSON.stringify(r));
+      }
+      if (gop !== "splits") {
         res.statusCode = 400;
         return res.end(JSON.stringify({ ok: false, error: "bad_op" }));
       }
@@ -352,9 +496,52 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(r));
     }
 
+    // ── 변경·환불 신청서(A2) — 기존 등록 교육비·로컬·비자비용 기준 계산 ──────────
+    //   결과(환불액·차액)는 RPC 가 줄별로 다시 계산한다. 여기서는 모양만 정리.
+    if (body.op === "chgref_new") {
+      const sidx = Number(body.sidx);
+      if (!Number.isFinite(sidx) || sidx <= 0) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_sidx" }));
+      }
+      const d = body.data && typeof body.data === "object" ? body.data : {};
+      const kind = String(d.kind || "").toLowerCase();
+      if (!["change", "refund"].includes(kind)) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_kind", message: "유형은 change 또는 refund 입니다." }));
+      }
+      const lines = (Array.isArray(d.lines) ? d.lines : []).slice(0, 60).map((l) => ({
+        key: S(l && l.key, 40), label: S(l && l.label, 80), group: S(l && l.group, 20),
+        unit: S(l && l.unit, 10).toLowerCase(), src: S(l && l.src, 80),
+        registered: S(l && l.registered, 20), deducted: S(l && l.deducted, 20), new: S(l && l.new, 20),
+      }));
+      if (!lines.length) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "no_lines", message: "비용 줄이 없습니다." }));
+      }
+      for (const k of ["base_date", "due_date"]) {
+        if (d[k] && !isYmd(d[k])) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ ok: false, error: "bad_date", message: `${k} 형식은 YYYY-MM-DD 입니다.` }));
+        }
+      }
+      const data = {
+        kind, lines, main_unit: S(d.main_unit, 10) || "$",
+        base_date: S(d.base_date, 10), due_date: S(d.due_date, 10),
+        new_course: S(d.new_course, 50), new_weeks: S(d.new_weeks, 10), remain_weeks: S(d.remain_weeks, 10),
+        exchange_rate: S(d.exchange_rate, 10), comment: S(d.comment, 2000), note: S(d.note, 2000),
+        calc: d.calc && typeof d.calc === "object" && !Array.isArray(d.calc)
+          && JSON.stringify(d.calc).length <= 2000 ? d.calc : {},
+      };
+      const r = await rpc("select app.student_change_create($1,$2::bigint,$3::jsonb,$4,$5) as r",
+        [idem, sidx, JSON.stringify(data), actor, body.force === true]);
+      if (r && r.ok === false && r.error !== "need_confirm") res.statusCode = 400;
+      return res.end(JSON.stringify(r));
+    }
+
     res.statusCode = 400;
     return res.end(JSON.stringify({ ok: false, error: "bad_op",
-      message: "op 은 chgref | centerpay | member | student 중 하나입니다." }));
+      message: "op 은 chgref | chgref_new | centerpay | member | student 중 하나입니다." }));
   } catch (e) {
     shared = null;
     res.statusCode = 500;

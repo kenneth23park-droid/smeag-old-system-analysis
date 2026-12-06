@@ -85,6 +85,21 @@ function verifySession(token) {
     return body;
   } catch { return null; }
 }
+// 삭제 재인증 토큰 검증 — /api/auth(action:'confirm') 발급, /api/blocks 와 같은 규약.
+function verifyConfirm(token, mb_id, purpose) {
+  try {
+    const [p, sig] = String(token || "").split(".");
+    if (!p || !sig) return false;
+    const expected = crypto.createHmac("sha256", SECRET).update(p).digest("base64url");
+    const a = Buffer.from(sig), b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+    const body = JSON.parse(Buffer.from(p, "base64url").toString("utf8"));
+    if (body.typ !== "confirm") return false;
+    if (String(body.sub || "") !== String(mb_id || "")) return false;
+    if (String(body.pur || "") !== String(purpose || "delete")) return false;
+    return Number(body.exp) > Math.floor(Date.now() / 1000);
+  } catch { return false; }
+}
 // 유효권한: 세션 레벨과 신전산 오버라이드 중 큰 값(레거시 실무자 다수가 Lv7 이라 필요).
 async function effectiveLevel(session) {
   const base = Number(session.mb_level || 0);
@@ -238,6 +253,24 @@ export default async function handler(req, res) {
       }
       const r = await rpc("select app.room_move_create($1::jsonb,$2,$3::int,$4) as r",
         [JSON.stringify(payload), actor, level, idem]);
+      return res.status(r && r.ok === false ? 400 : 200).json(r);
+    }
+
+    // ── 배치도 셀 작업: 퇴실 · 빈방(취소) — migration/schema/room_cell_ops.sql ──
+    //   원본 room_reserve 는 그대로, app.assignment_terminations 로 구간을 자른다.
+    //   빈방은 삭제 성격 → 로그인 비밀번호 재확인 토큰(/api/auth action:'confirm', purpose 'delete') 필수.
+    if (op === "checkout" || op === "clear") {
+      const sIdx = intOrNull(body.s_idx), bed = intOrNull(body.r_idx), day = dateOrNull(body.date);
+      if (!sIdx || !bed || !day) {
+        return res.status(400).json({ ok: false, error: "bad_request", message: "학생·침대·날짜가 필요합니다." });
+      }
+      if (op === "clear" && !verifyConfirm(body.confirm, session.mb_id, "delete")) {
+        return res.status(403).json({ ok: false, error: "need_confirm",
+          message: "빈방(취소)은 로그인 비밀번호를 다시 확인해야 합니다." });
+      }
+      const fn = op === "checkout" ? "bed_checkout" : "bed_clear";
+      const r = await rpc(`select app.${fn}($1::int,$2::int,$3::date,$4,$5::int,$6) as r`,
+        [sIdx, bed, day, actor, level, idem]);
       return res.status(r && r.ok === false ? 400 : 200).json(r);
     }
 

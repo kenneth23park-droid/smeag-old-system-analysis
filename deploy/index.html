@@ -2105,10 +2105,18 @@ function mvBeds(){
     const grp=(g.name||'').split('/')[0].trim();
     (g.rooms||[]).forEach(r=>{(r.beds||[]).forEach((b,i)=>{
       if(b.rid==null||b.rid==='')return;
-      out.push({rid:+b.rid,grp,room:r.no,bed:i+1,per:r.per,gender:r.gender,gname:g.name});
+      const fut=((REAL.roomstat.moveIn||{})[b.rid])||[];
+      out.push({rid:+b.rid,grp,room:r.no,bed:i+1,per:r.per,gender:r.gender,gname:g.name,segs:b.segs||[],fut});
     });});
   });
   return out;
+}
+// 침대가 day 에 누구로 차 있는가(레거시 구간 + 신전산 배정). 본인(sid)은 빈 것으로 본다(나가는 자리).
+// 화면 안내용일 뿐이고 최종 판정은 서버(app.room_move_validate)가 한다.
+function mvBedOcc(b,day,sid){
+  for(const s of (b.segs||[]))if(s.s<=day&&s.e>=day&&s.si!==sid)return {nm:s.nm,e:s.e};
+  for(const a of (b.fut||[]))if(a.s<=day&&a.e>=day&&a.si!==sid)return {nm:a.nm,e:a.e};
+  return null;
 }
 function mvStudents(){
   const src=(REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[];
@@ -2230,8 +2238,9 @@ function mvOpenForm(prefill,after){
   const beds=mvBeds(), studs=mvStudents();
   if(!beds.length){toast(T('배치도 필요','Batch chart needed'),T('기숙사 현황(배치도)을 한 번 열어 방·침대 정보를 불러오세요.','Open Dormitory Status once to load rooms/beds.'),false);return;}
   const groups=[...new Set(beds.map(b=>b.gname))];
+  prefill=prefill||{};
   const now=new Date();now.setDate(now.getDate()+1);
-  const defDate=now.toISOString().slice(0,10);
+  const defDate=/^\d{4}-\d{2}-\d{2}$/.test(prefill.date||'')?prefill.date:now.toISOString().slice(0,10);
   const ov=el('div','modal-ov');
   ov.innerHTML=`<div class="modal mvm">
     <div class="modal-h"><b>↔ ${T('방 이동 등록','New room move')}</b><button class="modal-x" data-x>✕</button></div>
@@ -2275,6 +2284,11 @@ function mvOpenForm(prefill,after){
         <div class="note" style="margin:6px 0 0">${T('경고가 있는 이동은 <b>Lv10 이상 승인</b> 후에만 확정할 수 있습니다.','A move with warnings can only be confirmed after <b>Lv10+ approval</b>.')}</div>
       </div>
 
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:12.5px;cursor:pointer">
+        <input type="checkbox" id="mvNow" ${prefill.immediate?'checked':''} style="margin-top:2px">
+        <span>${T('<b>등록 후 바로 확정·완료</b> — 이동일이 오늘이거나 지났으면 실제 방이 즉시 바뀝니다(되돌릴 수 없음). 미래 날짜면 확정까지만 하고, 그 날 [완료]를 누릅니다.',
+                  '<b>Confirm & complete right away</b> — if the date is today or past, the room changes immediately (irreversible). For a future date it stops at Confirmed; press [Complete] on the day.')}</span>
+      </label>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
         <button class="btn" data-x>${T('취소','Cancel')}</button>
         <button class="btn" id="mvCheck">🔍 ${T('충돌 검사','Check')}</button>
@@ -2312,6 +2326,7 @@ function mvOpenForm(prefill,after){
     p.innerHTML=`<b>${esc(f.name||stu.name||'')}</b> · ${esc((f.gender_raw||'').toUpperCase()||'?')} · ${esc((f.s_nation||'').toUpperCase())}
       · ${T('퇴실','Checkout')} <b>${esc((''+(f.checkout_date||'')).slice(0,10)||T('미확인','unknown'))}</b>
       ${f.checkout_confirmed?'<span class="chip" style="color:var(--good);border-color:var(--good)">'+T('확정','confirmed')+'</span>':''}`;
+    if($('mvRoom').value)fillBeds();
     check();
   };
   $('mvStuQ').addEventListener('input',renderStuList);
@@ -2323,18 +2338,29 @@ function mvOpenForm(prefill,after){
     $('mvRoom').innerHTML=`<option value="">${T('선택','Select')}</option>`+rooms.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join('');
     $('mvRoom').disabled=!rooms.length;$('mvBed').innerHTML='';$('mvBed').disabled=true;
   };
-  $('mvRoom').onchange=()=>{
-    const g=$('mvGrp').value,r=$('mvRoom').value;
+  // 침대 목록: 이동일 기준 점유자를 같이 보여주고, 사람이 있는 침대는 기본 선택하지 않는다.
+  // (예전엔 항상 Bed 1 이 기본이라 사람이 있는 침대가 골라져 "이동이 안 된다"로 보였다)
+  const fillBeds=(wantRid)=>{
+    const g=$('mvGrp').value,r=$('mvRoom').value,day=$('mvDate').value;
     const bs=beds.filter(b=>b.gname===g&&b.room===r);
-    $('mvBed').innerHTML=bs.map(b=>`<option value="${b.rid}">Bed ${b.bed} (${esc(b.per||'')})</option>`).join('');
-    $('mvBed').disabled=!bs.length;check();
+    const sid=stu&&stu.sid;
+    const keep=wantRid||+$('mvBed').value||0;
+    $('mvBed').innerHTML=bs.map(b=>{const o=day?mvBedOcc(b,day,sid):null;
+      return `<option value="${b.rid}" data-occ="${o?1:''}">Bed ${b.bed} (${esc(b.per||'')}) — ${o?'⛔ '+esc(o.nm)+' ~'+esc(String(o.e).slice(5)):'✅ '+T('빈 침대','free')}</option>`;}).join('');
+    const pick=bs.find(b=>b.rid===keep)||bs.find(b=>!(day&&mvBedOcc(b,day,sid)))||bs[0];
+    if(pick)$('mvBed').value=String(pick.rid);
+    $('mvBed').disabled=!bs.length;
+    // 신청 룸타입이 비어 있으면 대상 방 인실로 제안(화면에 보이고 고칠 수 있다 — 확정에 필요한 칸)
+    if(!$('mvFRt').value&&bs[0]){const n=parseInt(bs[0].per);if(n)$('mvFRt').value=n;}
   };
+  $('mvRoom').onchange=()=>{fillBeds();check();};
   $('mvBed').onchange=check;
-  ['mvDate','mvTime'].forEach(id=>$(id).addEventListener('change',check));
+  ['mvDate','mvTime'].forEach(id=>$(id).addEventListener('change',()=>{if($('mvRoom').value)fillBeds();check();}));
 
+  // 필리핀 현지시각(+08:00)으로 보낸다 — 시간대 없이 보내면 DB 가 UTC 로 읽어 8시간 밀린다.
   function plannedAt(){
     const d=$('mvDate').value,t=$('mvTime').value||'09:30';
-    return d?`${d}T${t}:00`:'';
+    return d?`${d}T${t}:00+08:00`:'';
   }
   function factsPatch(){
     const p={};
@@ -2380,18 +2406,53 @@ function mvOpenForm(prefill,after){
       facts:factsPatch(),
       // 멱등키: 같은 학생·침대·시각의 재전송은 서버가 최초 결과를 재생한다(중복 등록 없음)
       idem:`mv:${stu.sid}:${$('mvBed').value}:${plannedAt()}`.replace(/[^\w:.-]/g,'')};
+    const now=$('mvNow').checked, day=$('mvDate').value, today=mvToday();
+    if(now&&day<=today&&!confirm(T('이동일이 오늘(또는 지난 날짜)입니다.\n등록 → 확정 → 완료까지 한 번에 처리해 실제 방을 바꿉니다. 되돌릴 수 없습니다. 진행할까요?',
+        'The move date is today (or past).\nThis registers, confirms and completes the move, changing the actual room. It cannot be undone. Continue?'))){
+      busy=false;$('mvSave').disabled=false;return;}
     const j=await mvPost(body);
-    busy=false;$('mvSave').disabled=false;
     if(j.ok){
-      toast(T('이동 등록','Move registered'),
-        (j.replayed?T('이미 등록된 이동입니다.','Already registered.'):T('등록했습니다. 현재 방은 그대로입니다.','Registered. The current room is unchanged.')),true);
+      const mid=j.move_id||(j.move&&j.move.id);
+      const st=(j.move&&j.move.move_status)||'';
+      let ok=true, title=T('이동 등록','Move registered'),
+        msg=j.replayed?T('이미 등록된 이동입니다.','Already registered.'):T('등록했습니다. 현재 방은 그대로입니다.','Registered. The current room is unchanged.');
+      const why=x=>esc(x.message||x.error||'')+(()=>{const d=[].concat(x.blocks||[],x.info_required||[]).map(y=>y.message).join(' / ');return d?' — '+esc(d):'';})();
+      if(now&&mid&&st!=='COMPLETED'){
+        const c=(st==='CONFIRMED')?{ok:true}:await mvPost({op:'confirm',move_id:mid});
+        if(!c.ok){ok=false;title=T('등록됨 · 확정 안 됨','Registered · not confirmed');
+          msg=why(c)+' · '+T('[방 이동 관리]에서 보완 후 확정하세요.','Fix it in [Room Moves], then confirm.');}
+        else if(day<=today){
+          const d=await mvPost({op:'complete',move_id:mid,actual_move_at:plannedAt()});
+          if(d.ok){title=T('이동 완료','Move completed');msg=T('실제 방이 바뀌었습니다 (Supabase 저장).','The room has changed (saved to Supabase).');}
+          else{ok=false;title=T('확정됨 · 완료 안 됨','Confirmed · not completed');msg=why(d);}
+        }else{title=T('이동 확정','Move confirmed');msg=T(`확정했습니다. ${day} 실제 이동 후 [완료]를 누르세요.`,`Confirmed. Press [Complete] after the actual move on ${day}.`);}
+      }else if(st==='COMPLETED'){title=T('이동 완료','Move completed');msg=T('이미 완료된 이동입니다.','Already completed.');}
+      busy=false;$('mvSave').disabled=false;
+      toast(title,msg,ok);
       close();if(after)after();
     }else{
+      busy=false;$('mvSave').disabled=false;
       const det=[].concat(j.blocks||[]).map(x=>x.message).join(' / ');
       toast(T('등록 실패','Failed'),esc(j.message||j.error||'')+(det?' — '+esc(det):''),false);
       check();
     }
   };
+
+  // ── 배치도에서 넘어온 값 채우기(학생·구역·방·침대·날짜) ──
+  if(prefill.grp||prefill.rid){
+    const hit=prefill.rid?beds.find(b=>b.rid===+prefill.rid):beds.find(b=>b.grp===prefill.grp&&b.room===prefill.room);
+    if(hit){$('mvGrp').value=hit.gname;$('mvGrp').onchange();$('mvRoom').value=hit.room;fillBeds(prefill.rid?+prefill.rid:0);}
+  }
+  if(prefill.sid)pickStu(+prefill.sid);
+  else if(prefill.name){$('mvStuQ').value=prefill.name;renderStuList();}
+  else check();
+}
+// 필리핀 현지 날짜(YYYY-MM-DD)
+function mvToday(){return new Date(Date.now()+8*3600e3).toISOString().slice(0,10);}
+// 배치도 화면을 서버 최신값으로 다시 그린다(이동·배정 저장 직후).
+async function mvRefreshBoard(){
+  try{await liveSync({parts:['roomstat'],force:true});}catch(_){}
+  if(typeof renderMain==='function')renderMain();
 }
 
 R.dailyio=(m)=>{
@@ -4567,7 +4628,10 @@ R.chgref=function(m){
   var hdr='<div class="ph"><h1>'+T('변경·환불·홀딩 접수','Change / Refund / Hold')+'</h1>'
     +'<span class="sub">'+T('접수 체크목록 — 확정 대기·기한 관리','Intake checklist — pending & due management')+'</span>'
     +'<span class="url">'+esc(u)+'</span>'
-    +'<span class="actions" style="margin-left:auto">'+((REAL&&REAL.chgref)?REALBADGE:'')+'</span></div>';
+    +'<span class="actions" style="margin-left:auto;display:flex;gap:8px;align-items:center">'
+    +'<button class="btn primary" id="cgNew" title="'+esc(T('기존 등록 교육비·로컬비용·비자비용을 기준으로 환불/코스변경을 계산해 접수합니다.','Calculates refund / course change from the registered tuition, local and visa costs.'))+'">➕ '+T('변경/환불 신청','New change / refund')+'</button>'
+    +'<a class="btn" href="/change-refund-infographic" target="_blank" rel="noopener" title="'+esc(T('호프 나레이션 안내 인포그래픽','Infographic with Hope narration'))+'">📖 '+T('안내 (Hope)','Guide (Hope)')+'</a>'
+    +((REAL&&REAL.chgref)?REALBADGE:'')+'</span></div>';
   if(!cgRows().length)
     return hdr+'<div class="card pad" style="color:var(--dim)">'
       +T('접수 데이터가 없습니다 (REAL.chgref 미주입 — /api/data?parts=chgref).','No intake data (REAL.chgref not injected — /api/data?parts=chgref).')+'</div>';
@@ -4622,6 +4686,7 @@ R.chgref=function(m){
   +'<div id="cgList">'+cgListHtml()+'</div>';
 };
 R.chgref__init=function(root){
+  var nb=root.querySelector('#cgNew');if(nb)nb.onclick=openChgRefPicker;
   if(!cgRows().length)return;
   var s=cgState(),listBox=root.querySelector('#cgList');
   var val=function(id){var e=root.querySelector('#'+id);return e?e.value:'';};
@@ -4772,8 +4837,242 @@ function cgDetail(r){
     +row('DUE / COMPLETE',esc(r[CG.DUE]||'—')+' / '+esc(r[CG.COMPLETE]||'—'))
     +row(T('담당자','Manager'),esc(r[CG.MANAGER]))
     +'</table>'
-    +'<div style="margin-top:10px;font-size:11.5px;color:var(--dim)">'
-    +T('수정(변경환불 서류폼)은 A2 단계에서 연결됩니다. 현재는 읽기 전용입니다.','Editing (the change/refund form) arrives with A2. Read-only for now.')+'</div>');
+    +'<div id="cgFeeBox" style="margin-top:10px;font-size:11.5px;color:var(--dim)"><span class="spin"></span> '
+    +T('비용 계산 내역 확인 중…','Loading fee breakdown…')+'</div>');
+  // 신전산 신청서로 접수된 건이면 그때 기준이 된 기존 등록 비용·계산 내역을 보여준다.
+  fetch('/api/edit?op=chgfees&idx='+encodeURIComponent(r[CG.IDX]),{credentials:'same-origin'})
+    .then(function(x){return x.json();}).catch(function(){return null;})
+    .then(function(j){var box=document.getElementById('cgFeeBox');if(!box)return;
+      if(!j||!j.ok||!j.fees){box.textContent=T('구전산 접수 건 — 비용 계산 스냅샷 없음.','Legacy intake — no fee snapshot.');return;}
+      box.style.color='';box.innerHTML=crfSnapshotHtml(j.fees);
+      var mb=box.closest('.modal');if(mb)mb.style.maxWidth='640px';});
+}
+
+/* ===== 변경·환불 신청서 (A2) — 기존 등록 교육비·로컬비용·비자비용 기준 (2026-12-06) =========
+   요구: 환불신청·코스변경 시 **기존 등록된 교육비 및 로컬비용·비자비용**을 기준으로 계산한다.
+   기준선: GET /api/edit?op=feebase&sidx=N (서버가 student_info·인보이스·지난 접수 ETC·student_payment 에서 조립)
+     · 교육비(주통화 $/원): 입학금·수업료·기숙사·할인·ETC·PRE PAY 조정
+     · 로컬비용: LOCAL COSTS(주통화) + 센터수납 현지비용(페소)   · 비자비용: SSP·VISA·I-CARD 등(페소)
+   환불: 결과 = 기존 − 공제     코스변경: 결과 = 신규 − 기존   (통화별 합계, 섞어 더하지 않음)
+   공제/신규 제안값(직원이 고치면 그 칸은 자동계산 중단):
+     · 출국 전 취소 — 레거시 환불규정 2항: 14~4일 전 기숙사 2주 / 3~0일 전 수업료 1주 + 기숙사 4주,
+       입학금은 1항(등록 확정 후 환불 불가)으로 전액 공제, 로컬·비자는 아직 발생 전 → 공제 0
+     · 출국 후 — 사용 주수 비례(기준일까지 시작한 주 포함), 로컬·비자는 이미 발생 → 전액 공제
+     · 코스변경 — 수업료·기숙사·할인은 기존 ÷ 기존주수 × 새 주수, 입학금·로컬·비자는 그대로 이월
+   저장: POST /api/edit {op:'chgref_new'} → app.student_change_create (멱등키·결과 서버 재계산·미종결 중복 확인)
+=============================================================================================== */
+var CRF_GROUP={tuition:['교육비','Tuition'],local:['로컬비용','Local costs'],visa:['비자비용','Visa costs']};
+function crfNum(v){var n=parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,''));return isFinite(n)?n:0;}
+function crfRound(n,u){return u==='$'?Math.round(n*100)/100:Math.round(n);}
+function crfFmt(n,u){n=crfRound(+n||0,u);var s=Math.abs(n).toLocaleString(undefined,{maximumFractionDigits:2});
+  var sg=n<0?'−':'';return u==='$'?sg+'$'+s:(u==='peso'?sg+'₱'+s:sg+s+(u==='won'?T('원',' KRW'):' '+u));}
+function crfDays(a,b){return Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000);}
+function crfSnapshotHtml(f){
+  var ref=f.kind==='refund',rows=(f.lines||[]).map(function(l){
+    return '<tr><td>'+esc(l.label||l.key)+' <span style="color:var(--dim);font-size:10.5px">'+esc(T(CRF_GROUP[l.group]?CRF_GROUP[l.group][0]:'',CRF_GROUP[l.group]?CRF_GROUP[l.group][1]:''))+'</span></td>'
+      +'<td class="num">'+crfFmt(l.registered,l.unit)+'</td><td class="num">'+crfFmt(ref?l.deducted:l.new,l.unit)+'</td>'
+      +'<td class="num"><b>'+crfFmt(l.result,l.unit)+'</b></td></tr>';}).join('');
+  var tot=Object.keys(f.totals||{}).map(function(u){var t=f.totals[u];
+    return '<b>'+crfFmt(t.result,u)+'</b>';}).join(' · ');
+  return '<div style="font-weight:800;margin-bottom:6px">'+(ref?T('환불 계산 (기존 등록 비용 기준)','Refund calc (from registered costs)'):T('코스변경 차액 (기존 등록 비용 기준)','Change difference (from registered costs)'))+'</div>'
+    +'<table class="grid" style="font-size:12px"><thead><tr><th>'+T('항목','Item')+'</th><th>'+T('기존 등록','Registered')+'</th><th>'+(ref?T('공제','Deducted'):T('신규','New'))+'</th><th>'+(ref?T('환불','Refund'):T('차액','Difference'))+'</th></tr></thead><tbody>'+rows+'</tbody></table>'
+    +'<div style="margin-top:6px">'+(ref?T('환불 합계','Refund total'):T('차액 합계','Total difference'))+': '+tot
+    +' <span style="color:var(--dim)">· '+esc(f.created_by||'')+' · '+esc(String(f.created_at||'').slice(0,16).replace('T',' '))+'</span></div>';
+}
+// 학생 고르기 → 신청서 열기 (변경·환불 접수 화면의 「➕ 변경/환불 신청」)
+function openChgRefPicker(){
+  if(document.getElementById('crfPick'))return;
+  var SF=(REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[];
+  var ov=el('div','modal-ov');ov.id='crfPick';
+  ov.innerHTML='<div class="modal mvm" style="width:min(520px,94vw)"><div class="modal-h"><b>➕ '+T('변경/환불 신청','New change / refund')+'</b><button class="modal-x" data-x>✕</button></div>'
+    +'<div class="modal-body"><label class="mv-lb">'+T('학생 (이름 또는 학생 ID#)','Student (name or student ID#)')+'</label>'
+    +'<input id="crfPkQ" list="crfPkList" class="rs-ctrl" style="width:100%" autocomplete="off" placeholder="'+esc(T('이름을 입력하면 목록이 나옵니다','Type a name to search'))+'">'
+    +'<datalist id="crfPkList">'+SF.slice(0,8000).map(function(r){return '<option value="#'+esc(r[18])+' '+esc(r[2]||r[3]||'')+'">'+esc((r[3]&&r[3]!==r[2]?r[3]+' · ':'')+(r[0]||'')+' · '+(r[8]||'')+'~'+(r[9]||''))+'</option>';}).join('')+'</datalist>'
+    +'<div style="margin-top:12px;display:flex;gap:14px"><label class="smi-r"><input type="radio" name="crfPkK" value="refund" checked> ↩ '+T('환불','Refund')+'</label>'
+    +'<label class="smi-r"><input type="radio" name="crfPkK" value="change"> ↔ '+T('코스 변경','Course change')+'</label></div>'
+    +'<div id="crfPkMsg" style="margin-top:8px;color:var(--return);font-size:12px"></div>'
+    +'<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-x>'+T('취소','Cancel')+'</button><button class="btn primary" id="crfPkGo">'+T('신청서 열기','Open form')+'</button></div></div></div>';
+  document.body.appendChild(ov);
+  var close=function(){ov.remove();};
+  ov.querySelectorAll('[data-x]').forEach(function(x){x.onclick=close;});
+  var go=function(){var v=ov.querySelector('#crfPkQ').value.trim(),m=/^#?(\d{3,})/.exec(v);
+    if(!m){ov.querySelector('#crfPkMsg').textContent=T('목록에서 학생을 고르거나 학생 ID#를 입력하세요.','Pick a student from the list or enter the student ID#.');return;}
+    var k=(ov.querySelector('input[name=crfPkK]:checked')||{}).value||'refund';close();openChgRefForm(m[1],k);};
+  ov.querySelector('#crfPkGo').onclick=go;
+  ov.querySelector('#crfPkQ').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();go();}});
+  setTimeout(function(){var q=ov.querySelector('#crfPkQ');if(q)q.focus();},50);
+}
+async function openChgRefForm(sidx,kind){
+  if(document.getElementById('crfModal'))return;
+  if(!sidx){toast(T('학생 ID 없음','No student ID'),T('학생 ID#가 있어야 신청서를 열 수 있습니다.','A student ID# is required.'),false);return;}
+  var ov=el('div','modal-ov');ov.id='crfModal';
+  ov.innerHTML='<div class="modal mvm" style="width:min(1020px,96vw)"><div class="modal-h"><b id="crfTitle">'+T('변경·환불 신청서','Change / refund form')+'</b><button class="modal-x" data-x>✕</button></div>'
+    +'<div class="modal-body" id="crfBody"><span class="spin"></span> '+T('기존 등록 비용을 불러오는 중…','Loading registered costs…')+'</div></div>';
+  document.body.appendChild(ov);
+  var close=function(){ov.remove();};
+  ov.querySelectorAll('[data-x]').forEach(function(x){x.onclick=close;});
+  var body=ov.querySelector('#crfBody'),fb=null;
+  try{var resp=await fetch('/api/edit?op=feebase&sidx='+encodeURIComponent(sidx),{credentials:'same-origin'});
+    fb=await resp.json().catch(function(){return null;});
+    if(resp.status===401){try{if(window.adminShowLogin)window.adminShowLogin();}catch(e){}}
+  }catch(e){fb={ok:false,message:String((e&&e.message)||e)};}
+  if(!fb||!fb.ok){body.innerHTML='<div class="note" style="border-color:var(--return);color:var(--return)">'
+    +esc((fb&&(fb.message||fb.error))||T('기존 등록 비용을 불러오지 못했습니다.','Could not load registered costs.'))+'</div>';return;}
+  var st=fb.student,MAIN=fb.main_unit||'$';
+  var W=crfNum(st.s_period)||crfNum(st.course_week);
+  if(!W&&st.s_sdate&&st.s_edate)W=Math.max(1,Math.ceil((crfDays(st.s_sdate,st.s_edate)+1)/7));
+  W=W||1;
+  var S={kind:kind==='change'?'change':'refund',base:_ymd(new Date()),newWeeks:W,newCourse:st.course_info,
+    rate:st.exchange_rate||'',lines:fb.lines.map(function(l){return Object.assign({},l,{deducted:0,'new':l.registered,man:{}});}),calc:{}};
+  var idem=editIdem('chgnew'),cust=0;
+  var courseName=function(id){var rows=(REAL&&REAL.courses&&REAL.courses.rows)||[];
+    var f=rows.filter(function(r){return String(r.idx)===String(id);})[0];
+    if(f)return f.en||f.ko||('#'+id);var g=(typeof STU_COURSES_FALLBACK!=='undefined'?STU_COURSES_FALLBACK:[]).filter(function(r){return String(r[0])===String(id);})[0];
+    return g?g[1]:(id?'#'+id:'—');};
+  // 제안값(직원이 고친 칸은 건드리지 않음)
+  var suggest=function(){
+    var dep=st.s_departure||st.s_sdate,start=st.s_sdate||dep,b=S.base,rule='',U=0,before=null;
+    if(S.kind==='refund'){
+      if(dep&&b&&b<dep){before=crfDays(b,dep);
+        rule=T('출국 '+before+'일 전 취소 — 레거시 환불규정 ','Cancel '+before+' days before departure — legacy refund rule ')
+          +(before<=3?T('2항 (3~0일 전): 수업료 1주 + 기숙사 4주 공제','2 (3–0 days): deduct 1 wk tuition + 4 wks dorm')
+            :before<=14?T('2항 (14~4일 전): 기숙사 2주 공제','2 (14–4 days): deduct 2 wks dorm')
+            :T('— 15일 이상 전: 입학금만 공제','— 15+ days: registration fee only'));
+      }else{U=start&&b?Math.min(W,Math.max(0,Math.ceil((crfDays(start,b)+1)/7))):W;
+        rule=T('출국 후 — 사용 '+U+'주 / '+W+'주 비례 공제(제안값), 로컬·비자는 이미 발생해 전액 공제. 출국 후 환불규정 확인 필요','After departure — pro-rata '+U+' of '+W+' weeks (suggested); local & visa already incurred, fully deducted. Check the post-departure refund policy');}
+    }else{rule=T('코스변경 — 수업료·기숙사는 기존 ÷ '+W+'주 × '+S.newWeeks+'주(제안값), 입학금·로컬·비자는 그대로 이월','Course change — tuition & dorm = registered ÷ '+W+' wk × '+S.newWeeks+' wk (suggested); registration, local & visa carried over');}
+    S.calc={rule:rule,used_weeks:U,total_weeks:W,days_before:before,new_weeks:S.newWeeks};
+    S.lines.forEach(function(l){var reg=crfNum(l.registered),k=l.key,pro=['tuition','dorm','discount','prepay','etc'].indexOf(k)>=0;
+      if(S.kind==='refund'&&!l.man.deducted){var d=0;
+        if(k==='regist')d=reg;
+        else if(before!=null){if(k==='tuition'&&before<=3)d=reg/W;
+          if(k==='dorm')d=before<=3?reg/W*4:(before<=14?reg/W*2:0);}
+        else if(pro)d=reg*U/W;
+        else if(l.group==='local'||l.group==='visa')d=reg;
+        if(reg>0)d=Math.min(d,reg);l.deducted=crfRound(d,l.unit);}
+      if(S.kind==='change'&&!l.man['new']){l['new']=crfRound(pro?reg/W*S.newWeeks:reg,l.unit);}
+    });
+  };
+  var res=function(l){return S.kind==='refund'?crfNum(l.registered)-crfNum(l.deducted):crfNum(l['new'])-crfNum(l.registered);};
+  var totals=function(){var t={};S.lines.forEach(function(l){var u=l.unit||MAIN;t[u]=t[u]||{reg:0,x:0,r:0};
+    t[u].reg+=crfNum(l.registered);t[u].x+=crfNum(S.kind==='refund'?l.deducted:l['new']);t[u].r+=res(l);});return t;};
+  var unitSel=function(i,u){return '<select class="rs-ctrl" data-i="'+i+'" data-f="unit" style="width:80px">'+['$','won','peso'].map(function(x){return '<option'+(x===u?' selected':'')+'>'+x+'</option>';}).join('')+'</select>';};
+  var grpSel=function(i,g){return '<select class="rs-ctrl" data-i="'+i+'" data-f="group" style="width:120px">'+Object.keys(CRF_GROUP).map(function(x){return '<option value="'+x+'"'+(x===g?' selected':'')+'>'+T(CRF_GROUP[x][0],CRF_GROUP[x][1])+'</option>';}).join('')+'</select>';};
+  var numIn=function(i,f,v){return '<input class="rs-ctrl num" data-i="'+i+'" data-f="'+f+'" value="'+esc(String(v))+'" style="width:110px;text-align:right" inputmode="decimal">';};
+  var tableHtml=function(){var ref=S.kind==='refund',h='';
+    Object.keys(CRF_GROUP).forEach(function(g){var ls=S.lines.map(function(l,i){return [l,i];}).filter(function(p){return p[0].group===g;});
+      h+='<tr class="smi-sec"><td colspan="6">'+T(CRF_GROUP[g][0],CRF_GROUP[g][1])+'</td></tr>';
+      if(!ls.length)h+='<tr><td colspan="6" style="color:var(--dim);font-size:11.5px">'+T('등록된 항목 없음','No registered items')+'</td></tr>';
+      ls.forEach(function(p){var l=p[0],i=p[1];
+        h+='<tr><td>'+(l.custom?'<input class="rs-ctrl" data-i="'+i+'" data-f="label" value="'+esc(l.label)+'" placeholder="'+esc(T('항목명','Item'))+'" style="width:150px"> '+grpSel(i,l.group)
+            :'<b>'+esc(l.label)+'</b>'+(l.detail?'<div style="font-size:10.5px;color:var(--dim);max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(l.detail)+'">'+esc(l.detail)+'</div>':''))+'</td>'
+          +'<td style="font-size:10.5px;color:var(--dim)">'+(l.custom?unitSel(i,l.unit)+' <button class="btn xs" data-del="'+i+'">✕</button>':esc(l.src)+' · '+esc(l.unit))+'</td>'
+          +'<td class="num">'+numIn(i,'registered',l.registered)+'</td>'
+          +'<td class="num">'+numIn(i,ref?'deducted':'new',ref?l.deducted:l['new'])+'</td>'
+          +'<td class="num" style="font-weight:800" id="crfR'+i+'">'+crfFmt(res(l),l.unit)+'</td></tr>';});
+    });
+    return '<table class="grid crf-t" style="font-size:12.5px"><thead><tr><th>'+T('항목','Item')+'</th><th>'+T('출처 · 통화','Source · unit')+'</th><th>'+T('기존 등록','Registered')+'</th><th>'
+      +(ref?T('공제(사용분)','Deducted (used)'):T('변경 후','New'))+'</th><th>'+(ref?T('환불','Refund'):T('차액','Difference'))+'</th></tr></thead><tbody>'+h+'</tbody></table>';};
+  var totalHtml=function(){var t=totals(),ref=S.kind==='refund',out=Object.keys(t).map(function(u){var r=t[u].r;
+      var lbl=ref?(r>=0?T('학생에게 환불','Refund to student'):T('학생이 추가 납부','Student owes')):(r>0?T('추가 청구','Additional charge'):(r<0?T('차액 환불','Refund of difference'):T('차액 없음','No difference')));
+      return '<div class="kpi" style="min-width:180px"><div class="k">'+esc(u.toUpperCase())+' · '+lbl+'</div><div class="v mono" style="color:'+(r>=0===ref?'var(--good)':'var(--return)')+'">'+crfFmt(Math.abs(r),u)+'</div>'
+        +'<div class="d">'+T('기존','Registered')+' '+crfFmt(t[u].reg,u)+' · '+(ref?T('공제','Deducted'):T('변경 후','New'))+' '+crfFmt(t[u].x,u)+'</div></div>';}).join('');
+    var rate=crfNum(S.rate),conv='';
+    if(MAIN==='$'&&rate>0&&t.peso&&t[MAIN])conv='<div style="font-size:12px;margin-top:6px">≈ '+T('합산','Combined')+' <b>'+crfFmt(t[MAIN].r+t.peso.r/rate,'$')+'</b> <span style="color:var(--dim)">('+T('환율','rate')+' $1 = ₱'+rate+')</span></div>';
+    return '<div class="kpis" style="display:flex;gap:10px;flex-wrap:wrap">'+out+'</div>'+conv;};
+  var refreshNums=function(){S.lines.forEach(function(l,i){var c=body.querySelector('#crfR'+i);if(c)c.textContent=crfFmt(res(l),l.unit);
+      ['registered','deducted','new'].forEach(function(f){var e=body.querySelector('input[data-i="'+i+'"][data-f="'+f+'"]');if(e&&document.activeElement!==e)e.value=l[f];});});
+    var tb=body.querySelector('#crfTot');if(tb)tb.innerHTML=totalHtml();
+    var rl=body.querySelector('#crfRule');if(rl)rl.textContent=S.calc.rule||'';};
+  var hist=(fb.history||[]).slice(-6).reverse().map(function(h){return '<span class="chip">#'+esc(h.change_idx)+' '+esc(h.apply_date)
+    +(h.refund?' · REFUND '+esc(h.refund):'')+(h.gap?' · GAP '+esc(h.gap):'')+(h.result?' · '+esc(h.result):'')+'</span>';}).join(' ');
+  var render=function(){suggest();var ref=S.kind==='refund';
+    ov.querySelector('#crfTitle').textContent=(ref?'↩ ':'↔ ')+T(ref?'환불 신청서':'코스 변경 신청서',ref?'Refund request':'Course change request')+' — #'+st.s_idx+' '+(st.e_name||st.k_name);
+    body.innerHTML='<div class="note" style="margin:0 0 10px">'
+      +'<b>'+esc(st.e_name)+'</b>'+(st.k_name&&st.k_name!==st.e_name?' / '+esc(st.k_name):'')+' · '+esc(st.uhak_id||'-')+' · '+esc(st.campus)
+      +' · '+esc(st.s_sdate)+' ~ '+esc(st.s_edate)+' (<b>'+W+'</b> '+T('주','wk')+') · '+T('코스','Course')+' '+esc(courseName(st.course_info))
+      +(st.s_departure?' · '+T('출국','Departure')+' '+esc(st.s_departure):'')+(st.pre_pay_label?' · PRE PAY '+esc(st.pre_pay_label):'')
+      +' · <span class="mono">'+esc(st.now_status||'')+'</span>'
+      +'<div style="font-size:11.5px;color:var(--dim);margin-top:4px">'+T('기존 등록 비용 출처','Registered costs from')+': '+esc(fb.fee_src)+(hist?' · '+T('지난 접수','Past requests')+' '+hist:'')+'</div></div>'
+      +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:8px">'
+        +'<label class="smi-r"><input type="radio" name="crfK" value="refund"'+(ref?' checked':'')+'> ↩ '+T('환불','Refund')+'</label>'
+        +'<label class="smi-r"><input type="radio" name="crfK" value="change"'+(!ref?' checked':'')+'> ↔ '+T('코스 변경','Course change')+'</label>'
+        +'<label class="mv-lb" style="margin:0">'+(ref?T('환불 기준일','Refund date'):T('변경 적용일','Effective date'))+'</label><input type="date" id="crfBase" class="rs-ctrl" value="'+esc(S.base)+'">'
+        +(ref?'':'<label class="mv-lb" style="margin:0">'+T('새 코스','New course')+'</label><select id="crfCourse" class="rs-ctrl" style="max-width:220px">'+stuCourseOpts()+'</select>'
+          +'<label class="mv-lb" style="margin:0">'+T('새 주수','New weeks')+'</label><input id="crfWeeks" type="number" min="1" max="52" class="rs-ctrl" style="width:70px" value="'+esc(S.newWeeks)+'">')
+        +'<label class="mv-lb" style="margin:0">'+T('환율 $→₱','Rate $→₱')+'</label><input id="crfRate" class="rs-ctrl" style="width:80px" value="'+esc(S.rate)+'">'
+      +'</div>'
+      +'<div id="crfRule" style="font-size:12px;color:var(--accent-ink);margin-bottom:8px"></div>'
+      +tableHtml()
+      +'<div style="margin:8px 0"><button class="btn xs" id="crfAdd">➕ '+T('항목 추가 (로컬·비자 등)','Add item (local, visa…)')+'</button>'
+      +' <span style="font-size:11px;color:var(--dim)">'+T('회색 출처가 붙은 값은 기존 등록 기록에서 가져온 값입니다. 고친 칸은 자동 제안이 멈춥니다.','Values with a grey source come from the registered record. Cells you edit stop auto-suggesting.')+'</span></div>'
+      +'<div id="crfTot" style="margin:6px 0 10px"></div>'
+      +'<div style="display:grid;grid-template-columns:1fr 160px;gap:10px">'
+        +'<div><label class="mv-lb">'+T('코멘트 (사유 등)','Comment (reason etc.)')+'</label><textarea id="crfCmt" class="rs-ctrl" style="width:100%;height:46px"></textarea></div>'
+        +'<div><label class="mv-lb">'+T('약속기한 (DUE)','Due date')+'</label><input type="date" id="crfDue" class="rs-ctrl" style="width:100%"></div></div>'
+      +'<div id="crfMsg" style="margin-top:8px"></div>'
+      +'<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn" data-x>'+T('취소','Cancel')+'</button>'
+      +'<button class="btn primary" id="crfSave">💾 '+T('접수 저장','Submit request')+'</button></div>';
+    body.querySelectorAll('[data-x]').forEach(function(x){x.onclick=close;});
+    var cs=body.querySelector('#crfCourse');if(cs)cs.value=String(S.newCourse||'');
+    refreshNums();};
+  var keep=function(){var c=body.querySelector('#crfCmt'),d=body.querySelector('#crfDue');return {c:c?c.value:'',d:d?d.value:''};};
+  var restore=function(k){var c=body.querySelector('#crfCmt'),d=body.querySelector('#crfDue');if(c)c.value=k.c;if(d)d.value=k.d;};
+  body.addEventListener('change',function(e){var t=e.target;
+    if(t.name==='crfK'){var k=keep();S.kind=t.value;render();restore(k);return;}
+    if(t.id==='crfCourse'){S.newCourse=t.value;return;}
+    if(t.dataset&&t.dataset.f&&(t.dataset.f==='unit'||t.dataset.f==='group')){var k2=keep();S.lines[+t.dataset.i][t.dataset.f]=t.value;render();restore(k2);}});
+  body.addEventListener('input',function(e){var t=e.target;
+    if(t.id==='crfBase'){S.base=t.value;suggest();refreshNums();return;}
+    if(t.id==='crfWeeks'){S.newWeeks=Math.max(1,crfNum(t.value)||W);suggest();refreshNums();return;}
+    if(t.id==='crfRate'){S.rate=t.value;refreshNums();return;}
+    var f=t.dataset&&t.dataset.f;if(!f||f==='unit'||f==='group')return;
+    var l=S.lines[+t.dataset.i];if(!l)return;
+    if(f==='label'){l.label=t.value;return;}
+    l[f]=t.value;if(f==='deducted'||f==='new')l.man[f]=true;
+    if(f==='registered'){suggest();}
+    refreshNums();});
+  body.addEventListener('click',function(e){
+    if(e.target.id==='crfAdd'){var k=keep();cust++;S.lines.push({key:'custom'+cust,label:'',group:'visa',unit:'peso',registered:0,deducted:0,'new':0,src:'manual',custom:true,man:{}});render();restore(k);return;}
+    var d=e.target.closest('[data-del]');if(d){var k3=keep();S.lines.splice(+d.dataset.del,1);render();restore(k3);return;}
+    if(e.target.id==='crfSave')save(false);});
+  var busy=false;
+  var msg=function(html,bad){body.querySelector('#crfMsg').innerHTML=html?'<div class="note" style="margin:0;'+(bad?'border-color:var(--return);color:var(--return)':'')+'">'+html+'</div>':'';};
+  var save=async function(force){
+    if(busy)return;
+    var bad=S.lines.filter(function(l){return l.custom&&!String(l.label||'').trim()&&(crfNum(l.registered)||crfNum(l.deducted)||crfNum(l['new']));});
+    if(bad.length){msg(T('추가한 항목의 이름을 입력하세요.','Please name the item you added.'),true);return;}
+    if(!S.base){msg(T('기준일을 입력하세요.','Please enter the date.'),true);return;}
+    var t=totals(),ref=S.kind==='refund';
+    var note=(S.calc.rule||'')+' | '+Object.keys(t).map(function(u){return u+' '+(ref?'refund':'gap')+' '+crfRound(t[u].r,u);}).join(', ');
+    var k=keep();
+    var payload={op:'chgref_new',sidx:st.s_idx,idem:idem,force:!!force,data:{kind:S.kind,main_unit:MAIN,base_date:S.base,due_date:k.d,
+      new_course:ref?'':String(S.newCourse||''),new_weeks:ref?'':String(S.newWeeks),remain_weeks:ref?String(Math.max(0,W-(S.calc.used_weeks||0))):'',
+      exchange_rate:String(S.rate||''),comment:k.c,note:note,calc:S.calc,
+      lines:S.lines.filter(function(l){return !l.custom||String(l.label||'').trim();}).map(function(l){return {key:l.key,label:l.label,group:l.group,unit:l.unit,src:l.src,
+        registered:String(l.registered),deducted:String(ref?l.deducted:''),'new':String(ref?'':l['new'])};})}};
+    busy=true;var b=body.querySelector('#crfSave'),orig=b.innerHTML;b.disabled=true;b.innerHTML='<span class="spin"></span> '+T('저장 중…','Saving…');
+    var r=await editPost(payload);
+    busy=false;b.disabled=false;b.innerHTML=orig;
+    if(r&&r.ok){
+      // 목록에 즉시 반영(다음 새로고침 때 서버 값으로 대체됨)
+      try{if(REAL&&REAL.chgref&&REAL.chgref.rows&&!r.replayed){var mt=r.totals&&r.totals[MAIN]?r.totals[MAIN].result:0;
+        REAL.chgref.rows.unshift([String(r.change_idx),String(st.s_idx),st.uhak_id,st.e_name,st.k_name||st.e_name,_ymd(new Date()),st.campus,
+          ref?'':'COURSE','','',ref?String(Math.max(0,mt)):'','','normal','',k.d||'','',String(r.by||''),
+          st.s_sdate+'~'+st.s_edate+'('+W+'weeks)',ref?'':String(mt)]);}}catch(e){}
+      close();
+      toast(ref?T('환불 접수 완료','Refund request saved'):T('코스변경 접수 완료','Course change saved'),
+        '#'+r.change_idx+' · '+Object.keys(r.totals||{}).map(function(u){return crfFmt(r.totals[u].result,u);}).join(' · '),true);
+      if(typeof curKey!=='undefined'&&curKey==='chgref')renderMain();
+      return;}
+    if(r&&r.error==='need_confirm'){
+      msg('<b>'+esc(r.message||'')+'</b><br>'+(r.open||[]).map(function(o){return '#'+esc(o.change_idx)+' · '+esc(o.apply_date||'')+' · '+esc(o.result||T('확정대기','pending'));}).join('<br>')
+        +'<div style="margin-top:8px"><button class="btn xs primary" id="crfForce">'+T('그래도 접수','Submit anyway')+'</button></div>',true);
+      body.querySelector('#crfForce').onclick=function(){save(true);};return;}
+    if(r&&r.error==='forbidden'){msg(T('저장 권한이 없습니다 (Lv8 이상 필요).','You need Lv8+ to submit.'),true);return;}
+    msg(esc((r&&r.message)||T('저장에 실패했습니다.','Save failed.'))+(r&&r.error_id?' <span class="mono">(error #'+esc(r.error_id)+')</span>':''),true);
+  };
+  render();
 }
 
 // ─── Agency 통계(파생): BRANCH/GROUP RECORD(캠퍼스별) · EACH NATIONALITY(국적별) ───
@@ -7317,6 +7616,160 @@ const CELL_ACTIONS=[
   ['빈방 (취소/CLEAR)','cempty','var(--empty)'],
 ];
 
+// ═══ 배치도 작업 → 실데이터(Supabase) — 시뮬레이션 없음 ═══
+//   · 방배정·입실·방변경: /api/moves 등록→확정→완료(“바로 처리” 기본 ON) · 예약: 등록만
+//   · 퇴실: /api/moves op:'checkout' → app.bed_checkout (구간을 퇴실일까지 자름 + 실제 퇴실일 기록)
+//   · 홀딩: /api/blocks 방막기 원장(reason HOLD, 기간)
+//   · 빈방: 그 날짜에 있는 것을 비운다 — 재실자 → op:'clear'(비밀번호 재확인) / 미확정 이동 → 이동 취소 / 방막기 → 해제
+//   원본 legacy.room_reserve 는 건드리지 않는다(app 스키마 오버레이).
+function rsBedInfo(rid){return rid?mvBeds().find(b=>b.rid===+rid)||null:null;}
+// 침대·날짜의 재실자(레거시 구간 또는 신전산 ACTIVE 배정)
+function rsOccupant(b,day){
+  if(!b||!day)return null;
+  for(const s of (b.segs||[]))if(s.s<=day&&s.e>=day)return {sid:s.si,nm:s.nm,s:s.s,e:s.e};
+  for(const a of (b.fut||[]))if(a.st==='ACTIVE'&&a.s<=day&&a.e>=day)return {sid:a.si,nm:a.nm,s:a.s,e:a.e};
+  return null;
+}
+function rsAddDays(d,n){const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);}
+function rsIdem(op,parts){return (op+':'+parts.join(':')).replace(/[^\w:.-]/g,'').slice(0,80);}
+// 작은 확인 모달 — fields: [{id,label,type,value}] · onGo(values) 가 true 를 돌려주면 닫힌다
+function rsDialog(title,html,fields,goLabel,onGo,danger){
+  const ov=el('div','modal-ov');
+  ov.innerHTML=`<div class="modal" style="max-width:440px"><div class="modal-h"><b>${title}</b><button class="modal-x" data-x>✕</button></div>
+    <div class="modal-body"><div style="font-size:13px;line-height:1.8;margin-bottom:10px">${html}</div>
+    ${(fields||[]).map(f=>`<div style="margin-bottom:10px"><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${f.label}</label>
+      ${f.type==='select'?`<select id="${f.id}" class="rs-ctrl" style="width:100%">${f.options.map(o=>`<option value="${esc(o[0])}"${o[0]===f.value?' selected':''}>${esc(o[1])}</option>`).join('')}</select>`
+        :`<input id="${f.id}" type="${f.type||'text'}" class="rs-ctrl" style="width:100%" value="${esc(f.value||'')}" maxlength="200">`}</div>`).join('')}
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+      <button class="btn" data-x>${T('취소','Cancel')}</button>
+      <button class="btn primary" id="rsGo"${danger?' style="background:var(--female);border-color:var(--female)"':''}>${goLabel}</button></div></div></div>`;
+  document.body.appendChild(ov);
+  const close=()=>ov.remove();
+  ov.querySelectorAll('[data-x]').forEach(x=>x.onclick=close);
+  ov.onclick=e=>{if(e.target===ov)close();};
+  const go=ov.querySelector('#rsGo');
+  go.onclick=async()=>{
+    if(go.disabled)return;go.disabled=true;                       // 더블서밋 가드
+    const v={};(fields||[]).forEach(f=>{v[f.id]=(ov.querySelector('#'+f.id)||{}).value||'';});
+    let done=false;
+    try{done=await onGo(v);}finally{go.disabled=false;}
+    if(done!==false)close();
+  };
+}
+function rsFail(title,j){
+  const det=[].concat((j&&j.blocks)||[],(j&&j.info_required)||[]).map(x=>x.message).join(' / ');
+  toast(title,esc((j&&(j.message||j.error))||'')+(det?' — '+esc(det):''),false);
+}
+
+function rsRealAction(word,c){
+  c=c||{};
+  // 홀딩·빈방은 방막기 원장이 필요 — 아직 안 받았으면(또는 서버 미연결이면) 먼저 받고 다시 들어온다
+  if((word==='홀딩'||word==='빈방')&&!c._blk){
+    c._blk=1;
+    if(!BLK.loaded){blkLoad(()=>rsRealAction(word,c));return;}
+    if(!BLK.server){blkFetch().catch(()=>{}).then(()=>rsRealAction(word,c));return;}
+  }
+  const day=c.date||mvToday();
+  const stuRow=c.name&&c.name!=='(빈 침대)'?findStudent(c.name):null;
+  let bed=rsBedInfo(c.rid);
+  // 셀 없이(학생 목록 등) 열린 경우: 그 학생이 그 날짜에 쓰는 침대를 찾는다
+  const hint=c.sid||(stuRow&&+stuRow[18])||null;
+  if(!bed&&hint&&(word==='퇴실'||word==='빈방'||word==='홀딩'))
+    bed=mvBeds().find(b=>(b.segs||[]).some(x=>+x.si===+hint&&x.s<=day&&x.e>=day)
+                      ||(b.fut||[]).some(a=>a.st==='ACTIVE'&&+a.si===+hint&&a.s<=day&&a.e>=day))||null;
+  const occ=rsOccupant(bed,day);
+  const sid=c.sid||(occ&&occ.sid)||(stuRow&&stuRow[18])||null;
+  const where=bed?`<b>${esc(bed.grp)} ${esc(bed.room)}</b> · Bed ${bed.bed}`:`<b>${esc(c.room||'-')}</b>`;
+
+  // ── 방배정·입실·예약·방변경 → 이동 등록 폼 ──
+  if(word==='방배정'||word==='입실'||word==='예약'||word==='방변경'){
+    // 이 침대의 재실자 본인을 옮기는 경우가 아니면(=빈 침대 배정) 그 침대를 대상으로 미리 고른다
+    const selfBed=occ&&sid&&+occ.sid===+sid;
+    const d=day>mvToday()?day:mvToday();
+    mvOpenForm({rid:selfBed?null:c.rid,grp:selfBed?null:c.grp,room:selfBed?null:c.room,date:d,sid,
+      immediate:word!=='예약'},mvRefreshBoard);
+    return;
+  }
+
+  // ── 퇴실 ──
+  if(word==='퇴실'){
+    if(!bed||!occ){toast(T('퇴실','Check-out'),T(`${day} 에 이 침대를 쓰는 학생이 없습니다.`,`No one is in this bed on ${day}.`),false);return;}
+    rsDialog('🚪 '+T('퇴실 처리','Check-out'),
+      `${where}<br>${T('학생','Student')} <b>${esc(occ.nm||'')}</b> · ${esc(occ.s)} ~ ${esc(occ.e)}<br>
+       <span style="color:var(--dim);font-size:12px">${T('퇴실일까지만 재실한 것으로 기록하고, 실제 퇴실일을 저장합니다. 원본 예약은 그대로 둡니다.','The stay is cut at the checkout date and the actual checkout date is saved. The legacy reservation is kept.')}</span>`,
+      [{id:'rsDate',label:T('퇴실일','Checkout date'),type:'date',value:day}],
+      T('퇴실 처리','Check out'),
+      async v=>{
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(v.rsDate)){toast(T('퇴실일','Date'),T('날짜를 입력하세요.','Enter a date.'),false);return false;}
+        const j=await mvPost({op:'checkout',s_idx:+occ.sid,r_idx:bed.rid,date:v.rsDate,idem:rsIdem('co',[occ.sid,bed.rid,v.rsDate])});
+        if(!j.ok){rsFail(T('퇴실 실패','Check-out failed'),j);return false;}
+        toast(T('퇴실 완료','Checked out'),T(`${occ.nm} · ${v.rsDate} 퇴실로 저장했습니다.`,`${occ.nm} checked out on ${v.rsDate}.`)
+          +(j.open_moves?' '+T(`⚠ 이 학생의 진행 중 이동 ${j.open_moves}건이 남아 있습니다 — [방 이동 관리]에서 확인하세요.`,`⚠ ${j.open_moves} open move(s) remain for this student.`):''),true);
+        mvRefreshBoard();return true;});
+    return;
+  }
+
+  // ── 홀딩(침대 보류) → 방막기 원장 HOLD ──
+  if(word==='홀딩'){
+    if(!bed){toast(T('홀딩','Hold'),T('침대 정보를 찾지 못했습니다. 배치도에서 침대 칸을 눌러 주세요.','Bed not found. Click a bed cell on the chart.'),false);return;}
+    const key='BX|'+String(bed.grp).toUpperCase()+'|'+String(bed.room).toUpperCase();
+    rsDialog('⏸ '+T('홀딩 (침대 보류)','Hold bed'),
+      `${where}${occ?`<br><span style="color:#ca8a04">⚠ ${T('이 날짜에 재실자','Occupied by')} ${esc(occ.nm||'')} (~${esc(occ.e)})</span>`:''}<br>
+       <span style="color:var(--dim);font-size:12px">${T('기간 동안 이 침대에 배정·이동이 막힙니다(방막기 HOLD). 해제는 빈방 또는 방막기 해제로 합니다.','Blocks assignments to this bed for the period (HOLD). Release via Clear or Unblock.')}</span>`,
+      [{id:'rsFrom',label:T('시작','From'),type:'date',value:day},
+       {id:'rsTo',label:T('종료','To'),type:'date',value:rsAddDays(day,13)},
+       {id:'rsScope',label:T('범위','Scope'),type:'select',value:'bed',options:[['bed',T('이 침대만','This bed only')],['room',T('방 전체','Whole room')]]},
+       {id:'rsMemo',label:T('메모(선택)','Memo (optional)'),type:'text',value:occ?String(occ.nm||'')+' '+T('홀딩','hold'):''}],
+      T('홀딩 저장','Save hold'),
+      async v=>{
+        if(!v.rsFrom||!v.rsTo||v.rsTo<v.rsFrom){toast(T('기간','Period'),T('시작·종료일을 확인하세요.','Check the dates.'),false);return false;}
+        const r=await blkApply('block',[{room_key:key,bed_no:v.rsScope==='room'?0:bed.bed,group_name:bed.grp,room_no:bed.room,campus:''}],
+          {from:v.rsFrom,to:v.rsTo,reason:'HOLD',memo:v.rsMemo.trim()});
+        if(!r||!r.ok){toast(T('홀딩 실패','Hold failed'),r&&r.busy?T('이전 저장이 진행 중입니다','Previous save still running'):T('서버에 저장하지 못했습니다','Could not save to server'),false);return false;}
+        toast(T('홀딩 완료','Held'),`${esc(bed.room)} · ${v.rsFrom} ~ ${v.rsTo}`,true);
+        if(typeof renderMain==='function')renderMain();return true;});
+    return;
+  }
+
+  // ── 빈방(취소/CLEAR) ──
+  if(word==='빈방'){
+    if(!bed){toast(T('빈방','Clear'),T('침대 정보를 찾지 못했습니다.','Bed not found.'),false);return;}
+    // ① 재실자 → 그 날짜부터 비움(삭제 성격: 비밀번호 재확인)
+    if(occ){
+      rsDialog('🧹 '+T('빈방 처리 (재실 취소)','Clear bed'),
+        `${where}<br>${T('학생','Student')} <b>${esc(occ.nm||'')}</b> · ${esc(occ.s)} ~ ${esc(occ.e)}<br>
+         <span style="color:var(--female);font-size:12px">${T('지정한 날짜부터 이 침대를 비웁니다(그 전날까지만 재실). 시작일 이전 날짜면 이 배정 전체가 취소됩니다. 원본 예약은 그대로 두고 신전산에 기록합니다.','Frees the bed from the given date (stay ends the day before). A date on/before the start cancels the whole stay. The legacy reservation is kept.')}</span>`,
+        [{id:'rsDate',label:T('비우는 날짜','Clear from'),type:'date',value:day}],
+        T('빈방 처리','Clear'),
+        async v=>{
+          const tok=await askDeletePassword(T('빈방 처리','Clear bed'),esc(bed.room)+' · '+esc(occ.nm||'')+' · '+esc(v.rsDate));
+          if(!tok)return false;
+          const j=await mvPost({op:'clear',s_idx:+occ.sid,r_idx:bed.rid,date:v.rsDate,confirm:tok,idem:rsIdem('cl',[occ.sid,bed.rid,v.rsDate])});
+          if(!j.ok){rsFail(T('빈방 처리 실패','Clear failed'),j);return false;}
+          toast(T('빈방 처리 완료','Bed cleared'),T(`${occ.nm} · ${v.rsDate} 부터 비웠습니다.`,`Cleared from ${v.rsDate}.`),true);
+          mvRefreshBoard();return true;},true);
+      return;
+    }
+    // ② 미확정 이동으로 들어올 예정 → 이동 취소
+    const pend=(bed.fut||[]).find(a=>(a.st==='PENDING'||a.st==='CONFIRMED')&&a.mv&&a.s<=day&&a.e>=day);
+    if(pend){mvAction('cancel',+pend.mv,mvRefreshBoard);return;}
+    // ③ 방막기(홀딩 포함) → 해제(비밀번호 재확인은 blkApply 가 처리)
+    const blk=(BLK.list||[]).find(b=>b.room_key===('BX|'+String(bed.grp).toUpperCase()+'|'+String(bed.room).toUpperCase())
+      &&(!b.bed_no||+b.bed_no===bed.bed)&&(!b.from_date||(b.from_date<=day&&b.to_date>=day)));
+    if(blk){
+      (async()=>{const r=await blkApply('release',[{id:blk.id}],{});
+        if(r&&r.cancelled)return;
+        if(!r||!r.ok){toast(T('해제 실패','Release failed'),T('서버에 저장하지 못했습니다','Could not save to server'),false);return;}
+        toast(T('빈방 처리 완료','Cleared'),T('방막기/홀딩을 해제했습니다.','Block/hold released.'),true);
+        if(typeof renderMain==='function')renderMain();})();
+      return;
+    }
+    toast(T('빈방','Clear'),T(`${day} 에 이 침대는 이미 비어 있습니다.`,`The bed is already empty on ${day}.`),true);
+    return;
+  }
+  toast(word,T('알 수 없는 작업입니다.','Unknown action.'),false);
+}
+
 // ═══ DB 쓰기 안전 계약 클라이언트 (Supabase RPC ↔ 로컬 시뮬) ═══
 //  · DBCFG.url+anonKey 설정 & supabase-js 로드 시 → 실 app.reserve_* RPC 호출
 //  · 미설정 시 → 임베드 실데이터로 동일 4종 프리플라이트 로컬 시뮬(응답 계약 동일)
@@ -7361,11 +7814,10 @@ async function dbCall(op,params){
     if(error)return {ok:false,error:true,op,sqlstate:error.code||'',message:error.message,error_id:'—'};
     return data;
   }
-  // 로컬 시뮬(응답 계약 동일)
-  const pf=simPreflight(op,params._ctx||{});
-  if(pf.blocked&&!params.p_confirm)
-    return {ok:false,need_confirm:true,op,confidence:pf.confidence,level:pf.level,checks:pf.checks};
-  return {ok:true,op,id:params._ctx.id,confidence:pf.confidence,level:pf.level,checks:pf.checks,audit_id:Math.floor(Math.random()*1e6),_sim:true};
+  // 로컬 시뮬레이션은 폐지(2026-12-06) — 저장되지 않은 것을 "처리 완료"로 보여주지 않는다.
+  return {ok:false,error:true,op,sqlstate:'NOT_CONNECTED',error_id:'—',
+    message:T('이 작업은 아직 실데이터(Supabase)에 연결되지 않아 저장하지 않았습니다. 방배정·방변경을 사용하세요.',
+              'This action is not connected to Supabase yet, so nothing was saved. Use Assign/Move.')};
 }
 // 프리플라이트(쓰기 없이 신뢰도만) — 실 RPC app.reservation_preflight 또는 로컬 시뮬
 async function dbPreflight(op,ctx){
@@ -7509,11 +7961,7 @@ function openCellPop(cell,ev){
     b.onclick=(e)=>{e.stopPropagation();
       if(label.startsWith('방변경')){closeCellPop();openRoomReplace(cell,room,name,date);return;}
       closeCellPop();
-      const word=label.split(' ')[0];
-      const op=OPMAP[word]||'update';
-      const ctx=cellCtx(cell,room,name,date,op);
-      const verb=({'입실':'입실','퇴실':'퇴실','방배정':'배정','홀딩':'홀딩','빈방':'취소'})[word]||'변경';
-      runWrite(op,word,ctx,()=>{rsAfterWrite(cell,cls);},{alwaysConfirm:true,verb});};
+      rsRealAction(label.split(' ')[0],{rid:+(tr.dataset.ridx||0)||null,room,name,date});};
     pop.appendChild(b);
   });
   document.body.appendChild(pop);
@@ -7664,7 +8112,7 @@ function openRoomReplace(srcCell,room,name,date,infoOnly){
   grs.forEach(g=>{const parts=(g.name||'').split('/');const cat=parts[0].trim();const gm=GEN[(parts[1]||'').trim()]||['-','var(--dim)'];
     (g.rooms||[]).forEach(r=>{
       rows+=`<tr><td class="cat">${esc(cat)}</td><td class="mono">${esc(r.no)}</td><td class="mono">${esc(r.per||'')}</td>`
-          +`<td style="color:${gm[1]};font-weight:750">${gm[0]}</td><td><button class="btn rp-move" data-to="${esc(cat)} ${esc(r.no)}" data-cap="${esc(r.per||'')}">MOVE</button></td></tr>`;});
+          +`<td style="color:${gm[1]};font-weight:750">${gm[0]}</td><td><button class="btn rp-move" data-grp="${esc(cat)}" data-room="${esc(r.no)}" data-to="${esc(cat)} ${esc(r.no)}" data-cap="${esc(r.per||'')}">MOVE</button></td></tr>`;});
   });
   if(!rows)rows=`<tr><td colspan="5" style="color:var(--dim);text-align:center;padding:14px">후보 방 데이터 없음</td></tr>`;}
   // 매칭 필터 선택지 — 실제 존재하는 카테고리·인실만
@@ -7755,11 +8203,10 @@ function openRoomReplace(srcCell,room,name,date,infoOnly){
   })();
   // 빠른작업(입실/퇴실/예약/방배정/홀딩/빈방) — 셀 기준 프리플라이트+확인
   ov.querySelectorAll('.rp-qa').forEach(b=>b.onclick=()=>{
-    const w=b.dataset.w, cls=b.dataset.cls;
-    const op=OPMAP[w]||'update';
-    const verb=({'입실':'입실','퇴실':'퇴실','예약':'예약','방배정':'배정','홀딩':'홀딩','빈방':'취소'})[w]||'변경';
-    const ctx=cellCtx(srcCell,room,name,date,op);
-    runWrite(op,w,ctx,()=>{rsAfterWrite(srcCell,cls);ov.remove();},{alwaysConfirm:true,verb});});
+    const w=b.dataset.w;
+    const rid=srcCell&&srcCell.closest?+((srcCell.closest('tr')||{dataset:{}}).dataset.ridx||0)||null:null;
+    ov.remove();
+    rsRealAction(w,{rid,room,name,date:date||mvToday(),sid:sid?+sid:null});});
   // ── MATCHING: 버튼 OFF = 레거시 전체 목록 그대로 · ON = 3등급 매칭 결과 ──
   const mBtn=ov.querySelector('#rpMatch');
   if(mBtn){
@@ -7804,7 +8251,7 @@ function openRoomReplace(srcCell,room,name,date,infoOnly){
             +`<td style="color:${gm[1]};font-weight:750">${gm[0]}</td>`
             +`<td>${x.m.tier===2
                 ? `<button class="btn" disabled title="${T('이 기간에 배정할 수 없는 방입니다','Not assignable for this period')}">MOVE</button>`
-                : `<button class="btn rp-move" data-to="${esc(x.cat)} ${esc(x.r.no)}" data-cap="${esc(x.r.per||'')}" data-from="${esc(x.m.a)}" data-to2="${esc(x.m.b)}">MOVE</button>`}</td></tr>`;});
+                : `<button class="btn rp-move" data-grp="${esc(x.cat)}" data-room="${esc(x.r.no)}" data-to="${esc(x.cat)} ${esc(x.r.no)}" data-cap="${esc(x.r.per||'')}" data-from="${esc(x.m.a)}" data-to2="${esc(x.m.b)}">MOVE</button>`}</td></tr>`;});
       tbody.innerHTML=html;
       bindMove();
     }
@@ -7834,16 +8281,13 @@ function openRoomReplace(srcCell,room,name,date,infoOnly){
       if(mBtn.getAttribute('aria-pressed')==='true')render();};
   }
   function bindMove(){
-  ov.querySelectorAll('.rp-move').forEach(b=>b.onclick=async()=>{
-    // 대상 방 정원/사용 추정(후보행 CAPA 파싱), 이동은 신규 방 기준 프리플라이트
-    const capTxt=b.closest('tr').querySelector('td:nth-child(3)')?.textContent||'';
-    const cap=parseInt(capTxt)||3;
-    const ctx={room:b.dataset.to,date,bed:0,cap,occupied:1,isDup:false,exists:true,
-      hasRoom:true,hasStudent:!!(name&&name.trim()),selfOverlap:false,
-      id:Math.floor(Math.random()*1e6),rpc:{p_new_room_id:0}};
-    await runWrite('move','방변경',ctx,()=>{
-      rsAfterWrite(srcCell,'chold');
-      ov.remove();},{alwaysConfirm:true,verb:'변경'});});
+  ov.querySelectorAll('.rp-move').forEach(b=>b.onclick=()=>{
+    // 실데이터: 이동 등록 폼(서버 충돌검사 → app.room_moves)으로 넘긴다. 침대는 폼이 빈 침대를 골라 준다.
+    // 이동일 = 변경기간 시작(매칭) 또는 오늘 중 늦은 날 — 지난 날짜로 완료되어 과거 재실이 잘리는 것을 막는다.
+    const want=b.dataset.from||(ov.querySelector('#rpF')||{}).value||date||'';
+    const day=want&&want>mvToday()?want:mvToday();
+    ov.remove();
+    rsRealAction('방변경',{grp:b.dataset.grp,room:b.dataset.room,date:day,sid:sid?+sid:null,name});});
   }
   bindMove();
 }
@@ -7982,7 +8426,7 @@ function openStudentEdit(row,act){
           <div id="smiCpRows"></div>
           <div class="smi-cpchk" id="smiCpSum"></div>
         </div>`,null)}
-      ${rw('STUDENT CONDITION',sel(['NOMAL(정상)','EXTEND(연장)','REFUND(환불)','HOLDING(홀딩)','OUT(퇴교)'], (row[11]||'').toLowerCase()==='normal'?'NOMAL(정상)':'NOMAL(정상)'),'AMOUNT<br><i>(REFUND & CANCEL)</i>',`${ipt('0')} won($)`)}
+      ${rw('STUDENT CONDITION',sel(['NOMAL(정상)','EXTEND(연장)','REFUND(환불)','HOLDING(홀딩)','OUT(퇴교)'], (row[11]||'').toLowerCase()==='normal'?'NOMAL(정상)':'NOMAL(정상)'),'AMOUNT<br><i>(REFUND & CANCEL)</i>',`${ipt('0')} won($) <button class="btn xs" id="smiCrfRefund" title="${esc(T('기존 등록 교육비·로컬·비자비용 기준 환불 계산','Refund calculated from registered tuition, local & visa costs'))}">↩ ${T('환불 신청서','Refund form')}</button> <button class="btn xs" id="smiCrfChange" title="${esc(T('기존 등록 비용 기준 코스변경 차액 계산','Course change difference from registered costs'))}">↔ ${T('코스변경 신청서','Course change form')}</button>`)}
       ${rw('STAFF COMMENT<br><i>[ONLY ENGLISH!]</i>',`<textarea class="smi-ta" rows=2></textarea>`,null)}
       ${sec('COMMISSION INFO')}
       ${rw('COMMISSION<br><i>'+T('나라 정율% + 코스 정액 + 빌딩 정액','Country %% + Course fixed + Building fixed')+'</i>',`<div style="font-size:12px;line-height:1.6">
@@ -8005,6 +8449,8 @@ function openStudentEdit(row,act){
   document.body.appendChild(ov);
   const close=()=>ov.remove();
   ov.querySelector('#smiClose').onclick=close;ov.querySelector('#smiCancel').onclick=close;
+  {const rf=ov.querySelector('#smiCrfRefund'),ch=ov.querySelector('#smiCrfChange');   // 변경·환불 신청서(기존 등록 비용 기준)
+   if(rf)rf.onclick=()=>openChgRefForm(row[18],'refund');if(ch)ch.onclick=()=>openChgRefForm(row[18],'change');}
   ov.onclick=e=>{if(e.target===ov)close();};
   // DETAIL COST / COMMISSION 라이브 재계산
   //  · TOTAL = REGIST + TUITION + DORM + ETC FEE − PRE PAY
