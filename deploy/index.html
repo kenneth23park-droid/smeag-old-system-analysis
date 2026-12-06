@@ -7576,11 +7576,13 @@ function openStudentNew(){
    +sec('AGENCY INFORMATION')
    +rw('AGENCY ID','<input id="snUhak" list="snUhakList" class="smi-i" autocomplete="off" placeholder="'+T('입력하면 목록','type to search')+'"><datalist id="snUhakList">'+stuAgencyList()+'</datalist><div id="snUhakNm" style="font-size:11.5px;color:var(--dim);margin-top:3px"></div>',
        'COUNTRY','<div class="smi-rg">'+rad('snNatR',COUNTRY)+'</div><input type="hidden" id="snNation" value="kor">')
-   +rw('BANK NAME',lock('CHINABANK USD ACCOUNT'),'ACCOUNT',lock('5687-0010-16 (swift: CHBKPHMM) SME-AG'))
+   +rw('BANK NAME','<span id="snBankTx">—</span> <a href="#" id="snBankChg" style="color:#d9822b;white-space:nowrap">['+T('계좌변경','change account')+']</a><select id="snBankSel" class="smi-i" style="display:none;margin-top:4px"></select><input type="hidden" id="snBankName"><input type="hidden" id="snBankAcc">',
+       'ACCOUNT','<span id="snAccTx" style="font-size:12px;line-height:1.35">—</span>')
    +rw('CONSULTANT<br><i>(수속담당자)</i>',ipt('snConsult'),'OFFICE PHONE<br><i>(담당자연락처)</i>',ipt('snUPhone'))
    +sec('STUDENT INFORMATION')
    +rw('NAME',ipt('snKName'),'NAME(eng)'+rq,ipt('snEName','HONG GILDONG'))
-   +rw('Apply Date<br><i>'+T('등록 시 오늘 날짜 자동','auto: today on save')+'</i>','<input class="smi-i smi-locked" type="date" disabled value="'+todayS+'">','Group/University',lock('Select a Group'))
+   +rw('Apply Date',ipt('snRegDate','','date')+'<div style="color:var(--return);font-size:11.5px;margin-top:2px">'+T('주의! 꼭 필요한 경우만 수정!','Caution! Edit only if really needed!')+'</div>',
+       'Group/University',sel('snGroup','<option value="">Select a Group</option>'))
    +rw('BIRTHDAY (여권 생년월일)<br><i>(citizen number) ※Enter the required · 출발일 기준 만나이 자동계산</i>',ipt('snBirth','','date'),
        'PASSPORT NUMBER',ipt('snPass')+'<input type="hidden" id="snJumin">')
    +rw('AGE<br><i>생년월일 등록시 자동계산</i>',ipt('snAge','','number','max-width:90px')+' age','SEX'+rq,rad('snGenR',[['M','MALE'],['F','FEMALE']])+'<input type="hidden" id="snGender" value="">')
@@ -7596,10 +7598,14 @@ function openStudentNew(){
    +sec('COURSE / DORMITORY')
    +rw('ROOM',sel('snRLimit','<option value="">::per/room::</option>'+[1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+'room</option>').join('')),
        'PRE PAY<br><i>(선불금)</i>',sel('snPrePay','<option value="">::PRE PAY(입교전 납부내역)::</option><option value="1">SSP</option><option value="2">SSP+VISA</option><option value="3">SSP+VISA+Icard</option><option value="4">VISA</option><option value="5">VISA+Icard</option><option value="6">Icard</option><option value="7">ETC COMMENT</option>'))
-   +rw('CAMPUS CHOICE'+rq,sel('snCampus','<option value="">::CAMPUS::</option><option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option>'),
-       'INVOICE FORMAT','<label class="smi-r"><input type="radio" checked disabled> GENERAL</label> <label class="smi-r"><input type="radio" disabled> GAC1</label> <label class="smi-r"><input type="radio" disabled> GAC2</label>')
-   +rw('COURSE CHOICE','<div class="smi-fl">'+sel('snCourse',stuCourseOpts())+'<span id="snWkEcho" class="mono" style="white-space:nowrap">— '+T('주','wk')+'</span></div>',
-       'COURSE TUITION FEE','<span style="color:var(--dim)">'+T('등록 후 산정','calculated after registration')+'</span>')
+   +rw('DORMITORY','<span style="color:var(--dim)">'+T('배정 전 — 등록 후 배치도에서 배정','Not assigned — assign on the room board after registration')+'</span>','DORMITORY FEE','<span style="color:var(--dim)">—</span>')
+   +rw('CAMPUS CHOICE'+rq,'<div class="smi-fl">'+sel('snCampus','<option value="">::CAMPUS::</option><option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option>')
+       +sel('snRCampus','<option value="">::DORM CAMPUS::</option><option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option>','background:#fff59d;color:#222')+'</div>',
+       'INVOICE FORMAT',rad('snInvR',[['general','GENERAL'],['gac1','GAC1'],['gac2','GAC2']])+'<input type="hidden" id="snInvForm" value="general">')
+   +rw('MULTI COURSE CHOICE',rad('snCateR',[['1','ONE'],['2','TWO'],['3','THREE'],['4','FOUR'],['5','FIVE'],['6','SIX'],['7','SEVEN']])
+       +'<input type="hidden" id="snCate" value="1"><input type="hidden" id="snCourse"><input type="hidden" id="snCDetail"><input type="hidden" id="snCWeek">',null)
+   +Array.from({length:7},(_,i)=>'<tr class="sn-crow"'+(i?' style="display:none"':'')+'><th>COURSE CHOICE</th><td><div class="smi-fl">'+sel('snC'+i,stuCourseOpts())
+       +sel('snCw'+i,wkOpts,'width:76px;flex:none')+'<span style="white-space:nowrap">'+T('주','wk')+'</span></div></td><th>COURSE TUITION FEE</th><td><span style="color:var(--dim)">'+T('등록 후 산정','calculated after registration')+'</span></td></tr>').join('')
    +rw('COURSE MODULE<br><i>(Only for IELTS)</i>',rad('snModR',[['GENERAL','GENERAL'],['ACADEMIC','ACADEMIC']])+'<input type="hidden" id="snModule">',null)
    +sec('PAY INFORMATION')
    +rw('PAY CHECK<br><i>(납부확인)</i>',lock('::PAY CHECK(납부체크)::'),'PAY CHANNEL<br><i>(납부방법)</i>',sel('snPayCh','<option value="account">ACCOUNT(계좌수금)</option><option value="center">CENTER(센터수금)</option>'))
@@ -7612,10 +7618,12 @@ function openStudentNew(){
   const $=id=>ov.querySelector('#'+id);
   const F={uhak_id:'snUhak',uhak_consult:'snConsult',uhak_phone:'snUPhone',e_name:'snEName',k_name:'snKName',s_gender:'snGender',
     s_nation:'snNation',s_age:'snAge',s_jumin:'snJumin',s_tel:'snTel',s_addr:'snAddr',s_campus:'snCampus',course_info:'snCourse',
-    course_info_week:'snWeeks',s_sdate:'snSdate',s_edate:'snEdate',s_departure:'snDep',s_flight:'snFlight',r_limit:'snRLimit',
-    pre_pay:'snPrePay',pay_channel:'snPayCh',s_info:'snInfo',comment:'snComment',s_health:'snHealth',course_module:'snModule'};
+    course_info_week:'snCWeek',s_sdate:'snSdate',s_edate:'snEdate',s_departure:'snDep',s_flight:'snFlight',r_limit:'snRLimit',
+    pre_pay:'snPrePay',pay_channel:'snPayCh',s_info:'snInfo',comment:'snComment',s_health:'snHealth',course_module:'snModule',
+    s_period:'snWeeks',course_cate:'snCate',course_info_detail:'snCDetail',group_id:'snGroup',invoice_form:'snInvForm',
+    bank_name:'snBankName',bank_account:'snBankAcc',s_regdate:'snRegDate',r_campus:'snRCampus'};
   // 라디오(국적·성별·코스모듈) ↔ 숨은 값 동기화 — read()/임시보관 복원은 숨은 값 기준
-  const RAD=[['snNatR','snNation'],['snGenR','snGender'],['snModR','snModule']];
+  const RAD=[['snNatR','snNation'],['snGenR','snGender'],['snModR','snModule'],['snInvR','snInvForm'],['snCateR','snCate']];
   const syncRad=()=>RAD.forEach(([n,h])=>ov.querySelectorAll('input[name="'+n+'"]').forEach(r=>{r.checked=(r.value===$(h).value);}));
   RAD.forEach(([n,h])=>ov.querySelectorAll('input[name="'+n+'"]').forEach(r=>r.onchange=()=>{if(r.checked)$(h).value=r.value;}));
   // 건강상태: 없음/있음 + 내용 → s_health (있음일 때만 내용 저장)
@@ -7635,17 +7643,50 @@ function openStudentNew(){
   $('snBirth').oninput=()=>{juminSync();ageCalc();};$('snPass').oninput=juminSync;
   const pickSync=()=>{$('snPickDt').value=$('snDep').value;};
   $('snDep').addEventListener('input',()=>{pickSync();ageCalc();});
-  const wkEcho=()=>{$('snWkEcho').textContent=($('snWeeks').value||'—')+' '+T('주','wk');};
+  // MULTI COURSE CHOICE(레거시 저장형식): 1코스 → course_info_detail "14", course_info_week "4"
+  //   2코스 이상 → "14,16," / "4,4,"(끝 쉼표). course_info=첫 코스, course_cate=코스 수, s_period=PERIOD 주 수
+  const cateN=()=>Math.min(7,Math.max(1,+$('snCate').value||1));
+  const showRows=()=>{const n=cateN();ov.querySelectorAll('.sn-crow').forEach((tr,i)=>{tr.style.display=i<n?'':'none';});gacSync();};
+  const courseSync=()=>{const n=cateN(),cs=[],ws=[];for(let i=0;i<n;i++){cs.push($('snC'+i).value);ws.push($('snCw'+i).value);}
+    $('snCourse').value=cs[0]||'';
+    if(n===1){$('snCDetail').value=cs[0]||'';$('snCWeek').value=ws[0]||$('snWeeks').value||'';}
+    else{$('snCDetail').value=cs.join(',')+',';$('snCWeek').value=ws.join(',')+',';}};
+  const courseMissing=()=>{const n=cateN();if(n===1)return false;for(let i=0;i<n;i++)if(!$('snC'+i).value||!$('snCw'+i).value)return true;return false;};
+  const courseLoad=()=>{const n=cateN(),cs=($('snCDetail').value||$('snCourse').value||'').split(',').filter(Boolean),ws=($('snCWeek').value||'').split(',').filter(Boolean);
+    for(let i=0;i<7;i++){$('snC'+i).value=cs[i]||'';$('snCw'+i).value=ws[i]||'';}showRows();};
+  // GAC1/GAC2 는 GAC 코스를 고른 경우에만(레거시와 같이 평소엔 비활성)
+  const gacSync=()=>{const n=cateN();let gac=false;for(let i=0;i<n;i++){const o=$('snC'+i).selectedOptions[0];if(o&&/GAC/i.test(o.textContent))gac=true;}
+    ov.querySelectorAll('input[name=snInvR]').forEach(r=>{if(r.value!=='general')r.disabled=!gac;});
+    if(!gac&&$('snInvForm').value!=='general'){$('snInvForm').value='general';syncRad();}};
+  for(let i=0;i<7;i++){$('snC'+i).onchange=gacSync;}
+  ov.querySelectorAll('input[name=snCateR]').forEach(r=>r.addEventListener('change',showRows));
+  const wkEcho=()=>{if(cateN()===1&&$('snWeeks').value)$('snCw0').value=$('snWeeks').value;};
+  // 계좌: 유학원의 최근 입금계좌 자동 + [계좌변경]으로 목록 선택 / 그룹 목록  (GET /api/edit?op=stuform)
+  const bankShow=()=>{$('snBankTx').textContent=$('snBankName').value||'—';$('snAccTx').textContent=$('snBankAcc').value||'—';};
+  let banks=[],grpWant='';
+  const bankFill=()=>{$('snBankSel').innerHTML='<option value="">::BANK::</option>'+banks.map((b,i)=>'<option value="'+i+'">'+esc(b.name)+' — '+esc(String(b.account).slice(0,46))+'</option>').join('');};
+  $('snBankChg').onclick=e=>{e.preventDefault();const sb=$('snBankSel');sb.style.display=sb.style.display==='none'?'':'none';};
+  $('snBankSel').onchange=()=>{const b=banks[+$('snBankSel').value];if(b){$('snBankName').value=b.name;$('snBankAcc').value=b.account;bankShow();}};
+  const stuform=async uhak=>{try{const r=await fetch('/api/edit?op=stuform'+(uhak?'&uhak='+encodeURIComponent(uhak):''),{credentials:'same-origin'});
+    return r.ok?await r.json():null;}catch(e){return null;}};
+  stuform('').then(j=>{if(!j||!j.ok)return;banks=j.banks||[];bankFill();
+    const g=$('snGroup'),want=grpWant||g.value;g.innerHTML='<option value="">Select a Group</option>'+(j.groups||[]).map(x=>'<option value="'+esc(x.g_id)+'">'+esc(x.group_name)+(x.group_country?' ('+esc(x.group_country)+')':'')+'</option>').join('');g.value=want;});
+  let bankT=0,bankFor='';
+  const bankAuto=()=>{const u=$('snUhak').value.trim();if(!u||u===bankFor)return;clearTimeout(bankT);
+    bankT=setTimeout(async()=>{bankFor=u;const j=await stuform(u);if(j&&j.ok&&j.bank&&$('snUhak').value.trim()===u){$('snBankName').value=j.bank.name;$('snBankAcc').value=j.bank.account;bankShow();}},350);};
   // 유학원 ID → 이름 표시
-  $('snUhak').oninput=()=>{const o=[...ov.querySelectorAll('#snUhakList option')].find(x=>x.value===$('snUhak').value.trim());$('snUhakNm').textContent=o?o.textContent:'';};
-  const refresh=()=>{syncRad();medLoad();juminLoad();pickSync();wkEcho();$('snUhak').oninput();};
+  $('snUhak').oninput=()=>{const o=[...ov.querySelectorAll('#snUhakList option')].find(x=>x.value===$('snUhak').value.trim());$('snUhakNm').textContent=o?o.textContent:'';if(o)bankAuto();};
+  $('snUhak').onchange=bankAuto;
+  const refresh=()=>{if(!$('snInvForm').value)$('snInvForm').value='general';if(!$('snCate').value)$('snCate').value='1';
+    if(!$('snRegDate').value)$('snRegDate').value=todayS;grpWant=$('snGroup').value||grpWant;
+    syncRad();medLoad();juminLoad();pickSync();courseLoad();bankShow();$('snUhak').oninput();};
   refresh();
-  const read=()=>{medSync();juminSync();const d={};for(const k in F){const v=($(F[k]).value||'').trim();if(v!=='')d[k]=v;}
-    if(d.course_info_week)d.s_period=d.course_info_week;return d;};
+  const read=()=>{medSync();juminSync();courseSync();const d={};for(const k in F){const v=($(F[k]).value||'').trim();if(v!=='')d[k]=v;}
+    if(!d.s_period&&cateN()===1&&d.course_info_week)d.s_period=d.course_info_week;return d;};
   const msg=(html,bad)=>{$('snMsg').innerHTML=html?'<div class="note" style="margin:0;'+(bad?'border-color:var(--return);color:var(--return)':'')+'">'+html+'</div>':'';};
   // 임시보관본 복원
   try{const dr=JSON.parse(localStorage.getItem(STU_DRAFT_KEY)||'null');
-    if(dr&&dr.data){for(const k in F)if(dr.data[k]!=null)$(F[k]).value=dr.data[k];
+    if(dr&&dr.data){for(const k in F)if(dr.data[k]!=null)$(F[k]).value=dr.data[k];grpWant=dr.data.group_id||'';
       msg(T('지난번 저장하지 못한 입력값을 불러왔습니다.','Restored your unsaved input from last time.')+' <button class="btn xs" id="snClr">'+T('비우기','Clear')+'</button>');
       const c=$('snClr');if(c)c.onclick=()=>{localStorage.removeItem(STU_DRAFT_KEY);for(const k in F)if(k!=='pay_channel'&&k!=='s_nation')$(F[k]).value='';refresh();msg('');};}
     refresh();}catch(e){}
@@ -7666,7 +7707,7 @@ function openStudentNew(){
     if(busy)return;
     const d=read();
     const miss=[];if(!d.e_name)miss.push(T('영문 이름','English name'));if(!d.s_gender)miss.push(T('성별','Gender'));
-    if(!d.s_campus)miss.push(T('캠퍼스','Campus'));if(!d.s_sdate)miss.push(T('시작일','Start date'));if(!d.s_edate)miss.push(T('종료일','End date'));
+    if(!d.s_campus)miss.push(T('캠퍼스','Campus'));if(courseMissing())miss.push('COURSE CHOICE ('+T('코스·주 수','course · weeks')+')');if(!d.s_sdate)miss.push(T('시작일','Start date'));if(!d.s_edate)miss.push(T('종료일','End date'));
     if(miss.length){msg(T('필수 칸을 채워 주세요: ','Please fill in: ')+esc(miss.join(', ')),true);return;}
     if(d.s_edate<d.s_sdate){msg(T('종료일이 시작일보다 빠릅니다.','End date is before start date.'),true);return;}
     busy=true;const b=$('snSave'),orig=b.innerHTML;b.disabled=true;b.innerHTML='<span class="spin"></span> '+T('저장 중…','Saving…');
