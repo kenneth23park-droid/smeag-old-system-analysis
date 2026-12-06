@@ -939,3 +939,12 @@
   Medical History 없음/있음 → s_health, COURSE MODULE → course_module, PICKUP DATE=출발일 표시. BANK/Group/INVOICE FORMAT/PAY CHECK 는 당시 저장 칸이 없어 잠금 표시
   (세션 -36 이 student_create·edit.js 에 group_id·invoice_form·bank_* 등을 열어 실저장 연결을 이어받음). DORMITORY·DETAIL COST·COMMISSION·INVOICE 는 등록 후 수정 화면에서.
   배포+alias, 라이브 Playwright 검증(라디오·생일→나이·PERIOD CALC·건강·모듈 값 반영, 오류 0). 실제 등록은 안 함.
+
+## 2026-12-06 신규 학생 등록 폼 — 레거시 lesson_form 과 동일하게(잠금 칸 실연결)
+- 요청: 「똑같이 바꿔줘」 — 레거시 inv_student_modify.php 폼과 같은 칸·같은 저장 형식.
+- DB `migration/schema/student_create.sql` (Supabase 사본에 적용, 구전산 MySQL 불변): 허용 칸에 group_id·invoice_form·course_info_detail·bank_name·bank_account·s_regdate 추가. s_regdate 는 올바른 날짜면 그 값, 아니면 오늘(마닐라).
+- API `deploy/api/edit.js`: STUDENT_COLS 동일 확장 + s_regdate 형식검사. `GET /api/edit?op=stuform[&uhak=ID]`(Lv8) → 그룹 목록(legacy.student_group_info) + 그 유학원의 최근 입금계좌 + 최근 학생 5천 명이 쓰는 계좌 목록.
+- 화면 `openStudentNew()`: BANK NAME/ACCOUNT(유학원 입력 시 자동, [계좌변경]으로 목록 선택), Group/University 실선택, Apply Date 수정 가능(주의 문구), DORMITORY/DORMITORY FEE 행(배정 전), CAMPUS CHOICE 2칸(s_campus + 노란 r_campus), INVOICE FORMAT 라디오(GAC1/GAC2 는 GAC 코스 선택 시에만), MULTI COURSE CHOICE ONE~SEVEN + COURSE CHOICE 7행(코스·주).
+  저장 형식은 레거시 그대로: 1코스 course_info_detail "14"/course_info_week "4", 2코스 이상 "14,46,"/"4,4,"(끝 쉼표), course_cate=코스 수, course_info=첫 코스, s_period=PERIOD 주 수.
+- 종료일 규칙은 유지(시작+주×7−1, 토요일): 2025년 이후 실데이터 최빈값(−1: 671건, −3: 336, 0: 112, −2: 103).
+- 검증: 로컬 Chrome(오류 0, 임시보관 페이로드로 저장 형식 확인·복원 확인). 라이브 배포+alias, stuform 비로그인 401 확인, 쿼리는 DB 읽기 전용으로 확인(그룹 12, 계좌 3종). 실제 학생 등록은 하지 않음.

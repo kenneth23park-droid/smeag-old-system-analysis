@@ -45,7 +45,9 @@ declare
     'uhak_id','uhak_consult','uhak_phone',
     's_campus','r_campus','course_cate','course_info','course_info_week','course_module',
     's_sdate','s_edate','s_period','s_departure','s_flight',
-    'r_limit','room_info','s_health','pre_pay','pay_channel','s_info','comment','now_status'];
+    'r_limit','room_info','s_health','pre_pay','pay_channel','s_info','comment','now_status',
+    -- 2026-12-06 레거시 폼 동일화: 그룹·인보이스양식·다중코스·계좌·신청일
+    'group_id','invoice_form','course_info_detail','bank_name','bank_account','s_regdate'];
   v_k text; v_v text;
   v_row jsonb := '{}'::jsonb;
   v_idx bigint;
@@ -109,7 +111,8 @@ begin
       's_idx', v_idx,
       'now_status', coalesce(nullif(v_row->>'now_status',''),'normal'),
       's_state', 'Y',
-      's_regdate', to_char(now() at time zone 'Asia/Manila','YYYY-MM-DD'),
+      's_regdate', case when app._ymd_ok(v_row->>'s_regdate') and coalesce(v_row->>'s_regdate','')<>''
+                        then v_row->>'s_regdate' else to_char(now() at time zone 'Asia/Manila','YYYY-MM-DD') end,
       's_date', to_char(now() at time zone 'Asia/Manila','YYYY-MM-DD'),
       'maker_id', p_by, 'maker_name', p_by);
     if coalesce(v_row->>'s_period','') = '' then

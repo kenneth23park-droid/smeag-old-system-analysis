@@ -109,7 +109,9 @@ const RESULTS = new Set(["", "center", "account", "collection", "refund", "holdi
 const STUDENT_COLS = new Set(["k_name", "e_name", "s_gender", "s_age", "s_jumin", "s_nation", "s_tel", "s_addr",
   "uhak_id", "uhak_consult", "uhak_phone", "s_campus", "r_campus", "course_cate", "course_info",
   "course_info_week", "course_module", "s_sdate", "s_edate", "s_period", "s_departure", "s_flight",
-  "r_limit", "room_info", "s_health", "pre_pay", "pay_channel", "s_info", "comment", "now_status"]);
+  "r_limit", "room_info", "s_health", "pre_pay", "pay_channel", "s_info", "comment", "now_status",
+  // 2026-12-06 레거시 폼 동일화
+  "group_id", "invoice_form", "course_info_detail", "bank_name", "bank_account", "s_regdate"]);
 const MEMBER_COLS = new Set(["mb_level", "mb_name", "mb_nick", "mb_email", "mb_homepage",
   "mb_tel", "mb_hp", "mb_zip1", "mb_zip2", "mb_addr1", "mb_addr2", "mb_birth", "mb_sex",
   // 유학원 관리 수정(uhak_agency_form) 전용 칸 — SNS(Line/Skype) · City
@@ -384,6 +386,31 @@ export default async function handler(req, res) {
         if (!r) { res.statusCode = 404; return res.end(JSON.stringify({ ok: false, error: "not_found" })); }
         return res.end(JSON.stringify(r));
       }
+      // 신규 등록 폼 보조: GET /api/edit?op=stuform[&uhak=ID] → 그룹 목록 + 그 유학원의 최근 입금계좌
+      if (gop === "stuform") {
+        if (level < WRITE_MIN_LEVEL) {
+          res.statusCode = 403;
+          return res.end(JSON.stringify({ ok: false, error: "forbidden" }));
+        }
+        const c = await getClient();
+        const out = { ok: true, groups: [], bank: null, banks: [] };
+        const g = await c.query(`select g_id, group_name, group_country from legacy.student_group_info
+                                  where coalesce(group_status,'') <> 'deleted' order by group_name, g_id`);
+        out.groups = g.rows;
+        const bk = await c.query(`select bank_name, bank_account, count(*) n from legacy.student_info
+                                   where coalesce(bank_name,'') <> '' and s_idx < 900000000
+                                     and s_idx > (select max(s_idx) - 5000 from legacy.student_info where s_idx < 900000000)
+                                   group by 1,2 having count(*) >= 2 order by 3 desc limit 12`);   // 최근 학생 5천 명 기준(옛 계좌 제외)
+        out.banks = bk.rows.map((r) => ({ name: r.bank_name, account: r.bank_account }));
+        const uhak = S(url.searchParams.get("uhak"), 60).trim();
+        if (uhak) {
+          const r = await c.query(`select bank_name, bank_account from legacy.student_info
+                                    where uhak_id = $1 and coalesce(bank_name,'') <> ''
+                                    order by s_idx desc limit 1`, [uhak]);
+          if (r.rows[0]) out.bank = { name: r.rows[0].bank_name, account: r.rows[0].bank_account };
+        }
+        return res.end(JSON.stringify(out));
+      }
       // Wise 실시간 환율: GET /api/edit?op=fxrate&target=KRW&units=$,peso
       if (gop === "fxrate") {
         const target = String(url.searchParams.get("target") || "").toUpperCase();
@@ -549,6 +576,10 @@ export default async function handler(req, res) {
           res.statusCode = 400;
           return res.end(JSON.stringify({ ok: false, error: "bad_date", field: k, message: `${k} 형식은 YYYY-MM-DD 입니다.` }));
         }
+      }
+      if (data.s_regdate && !isYmd(data.s_regdate)) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_date", field: "s_regdate", message: "신청일 형식은 YYYY-MM-DD 입니다." }));
       }
       if (data.s_departure && !isYmd(data.s_departure)) {
         res.statusCode = 400;

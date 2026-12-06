@@ -7688,7 +7688,7 @@ function openStudentNew(){
   try{const dr=JSON.parse(localStorage.getItem(STU_DRAFT_KEY)||'null');
     if(dr&&dr.data){for(const k in F)if(dr.data[k]!=null)$(F[k]).value=dr.data[k];grpWant=dr.data.group_id||'';
       msg(T('지난번 저장하지 못한 입력값을 불러왔습니다.','Restored your unsaved input from last time.')+' <button class="btn xs" id="snClr">'+T('비우기','Clear')+'</button>');
-      const c=$('snClr');if(c)c.onclick=()=>{localStorage.removeItem(STU_DRAFT_KEY);for(const k in F)if(k!=='pay_channel'&&k!=='s_nation')$(F[k]).value='';refresh();msg('');};}
+      const c=$('snClr');if(c)c.onclick=()=>{localStorage.removeItem(STU_DRAFT_KEY);for(const k in F)if(k!=='pay_channel'&&k!=='s_nation')$(F[k]).value='';grpWant='';bankFor='';refresh();msg('');};}
     refresh();}catch(e){}
   // 시작일 + 주 수 → 종료일 자동(종료일을 직접 고치면 자동 중단)
   let endAuto=!$('snEdate').value;
