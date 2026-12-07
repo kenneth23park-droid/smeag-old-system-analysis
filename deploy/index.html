@@ -8906,7 +8906,7 @@ function openStudentEdit(row,act){
       ${rw('AGENCY COMMENT',`<textarea class="smi-ta" rows=2></textarea>`,null)}
       ${sec('COURSE / DORMITORY')}
       ${rw('ROOM',sel(['1room','2room','3room','4room'],'2room','smiRoomType'),'PRE PAY<br><i>(선불금)</i>',sel(['::PRE PAY(입교전 납부내역)::'],''))}
-      ${rw('DORMITORY',`<span class="mono">${g(13)}</span>`,'DORMITORY FEE',`${dormFee} $ / weeks`)}
+      ${rw('DORMITORY',`<span class="mono">${g(13)}</span>`,'DORMITORY FEE',`<span id="smiDormWk">${dormFee} $ / weeks</span>`)}
       ${rw('CAMPUS CHOICE',sel(['CAPITAL','ENCANTO','CLASSIC'],g(14))+` <span class="smi-hl">${g(14)}</span>`,'INVOICE FORMAT',`${radio('smiInv','GENERAL',true)} ${radio('smiInv','GAC1',false)} ${radio('smiInv','GAC2',false)}`)}
       ${rw('MULTI COURSE CHOICE',`<div class="smi-rg">${mc}</div>`,null)}
       ${Array.from({length:7},(_,i)=>`<tr class="smi-crow"${i?' style="display:none"':''}><th>COURSE CHOICE${i?' '+(i+1):''}</th>
@@ -8918,8 +8918,8 @@ function openStudentEdit(row,act){
       <tr><td colspan="4" class="smi-dcw"><table class="smi-dct">
         <colgroup><col style="width:14%"><col style="width:12%"><col style="width:14%"><col style="width:22%"><col style="width:26%"><col style="width:12%"></colgroup>
         <tr class="smi-dc"><th>ROOM NUMBER</th><th>PERSONNEL</th><th>ROOM NAME</th><th>DORMITORY FEE</th><th>PERIOD</th><th>CHECK</th></tr>
-        <tr class="smi-dc"><td class="mono">${esc(num)}</td><td>1 bed, ${sexF?'F':'M'}</td><td>${g(14)}</td><td class="mono">${dormFee}$ × ${wk}wk = ${(dormFee*wk).toLocaleString()}$</td><td class="mono"><span class="nw">${g(8)}</span> ~ <span class="nw">${g(9)}</span></td><td><span class="pill good">OK</span></td></tr>
-        <tr class="smi-dc"><td colspan="3" style="text-align:right;font-weight:800">TOTAL</td><td class="mono"><b>${dormTot.toLocaleString()} $</b></td><td colspan="2"><button class="btn xs" id="smiDormDel">DORMITORY DELETE</button></td></tr>
+        <tr class="smi-dc"><td class="mono">${esc(num)}</td><td>1 bed, ${sexF?'F':'M'}</td><td>${g(14)}</td><td class="mono" id="smiDcFee">${dormFee}$ × ${wk}wk = ${(dormFee*wk).toLocaleString()}$</td><td class="mono"><span class="nw">${g(8)}</span> ~ <span class="nw">${g(9)}</span></td><td><span class="pill good">OK</span></td></tr>
+        <tr class="smi-dc"><td colspan="3" style="text-align:right;font-weight:800">TOTAL</td><td class="mono"><b id="smiDcTot">${dormTot.toLocaleString()} $</b></td><td colspan="2"><button class="btn xs" id="smiDormDel">DORMITORY DELETE</button></td></tr>
       </table></td></tr>
       ${sec('DETAIL COST')}
       ${rw('REGIST FEE',`<b id="smiRegV">${regist.toLocaleString()} ${cu}</b> &nbsp;Admission Fee`,'TUITION FEE',`<b id="smiTuiV">${tuition.toLocaleString()} ${cu}</b> &nbsp;<span id="smiTuiTxt">${wk} weeks-${g(12)}</span>`)}
@@ -9069,6 +9069,11 @@ function openStudentEdit(row,act){
       const net=curGrand-curCom, F=n=>Math.round(n).toLocaleString();
       ov.querySelectorAll('.smi-cu').forEach(e=>{e.textContent=cu;});
       set('#smiRegV',F(regist)+' '+cu); set('#smiTuiV',F(tuition)+' '+cu); set('#smiDormV',F(dormTot)+' '+cu);
+      // DORMITORY CONDITION · DORMITORY FEE(주당) — 등록 기숙사비(DETAIL COST 와 같은 값)·학생 통화(일본=¥, 한국=₩)
+      { const dwk=wk>0?dormTot/wk:0, exact=wk>0&&Math.abs(dwk-Math.round(dwk))<0.005;
+        set('#smiDcFee',exact?`${F(dwk)} ${cu} × ${wk}wk = ${F(dormTot)} ${cu}`:`${F(dormTot)} ${cu} (${wk}wk)`);
+        set('#smiDcTot',F(dormTot)+' '+cu);
+        set('#smiDormWk',wk>0?`${(Math.round(dwk*100)/100).toLocaleString()} ${cu} / weeks`:'—'); }
       set('#smiComPct',_cm.pct); set('#smiComBaseLbl',commBase>tuition?T('학비+기숙사비','tuition+dormitory'):T('학비','tuition')); set('#smiComBase',F(commBase)); set('#smiComRate',F(_cm.ratePart));
       set('#smiComAg',_cm.agency?`[${_cm.agency} ${T('계약율','contract')}]`:'');
       set('#smiComReg',F(_cm.registCom));
