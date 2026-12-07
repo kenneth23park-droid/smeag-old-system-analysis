@@ -8912,7 +8912,7 @@ function openStudentEdit(row,act){
       ${Array.from({length:7},(_,i)=>`<tr class="smi-crow"${i?' style="display:none"':''}><th>COURSE CHOICE${i?' '+(i+1):''}</th>
         <td><div class="smi-fl"><select class="smi-i" id="smiC${i}">${stuCourseOpts()}</select>
         <select class="smi-i" id="smiCw${i}" style="width:76px;flex:none">${mcWkOpts}</select><span style="white-space:nowrap">${T('주','wk')}</span></div></td>
-        <th>COURSE TUITION FEE</th><td>${i?'<span style="color:var(--dim)">—</span>':`${c1fee} $ / weeks`}</td></tr>`).join('')}
+        <th>COURSE TUITION FEE</th><td id="smiCf${i}"><span style="color:var(--dim)">—</span></td></tr>`).join('')}
       ${rw('COURSE MODULE<br><i>(Only for IELTS)</i>',`${radio('smiMod','GENERAL',false)} ${radio('smiMod','ACADEMIC',false)}`,null)}
       ${sec('DORMITORY CONDITION — Nationality can not change')}
       <tr><td colspan="4" class="smi-dcw"><table class="smi-dct">
@@ -8988,6 +8988,25 @@ function openStudentEdit(row,act){
   const mcN=()=>{const r=ov.querySelector('input[name=smiMc]:checked');return Math.min(7,Math.max(1,+(r&&r.value)||1));};
   const mcShow=()=>{const n=mcN();ov.querySelectorAll('.smi-crow').forEach((tr,i)=>{tr.style.display=i<n?'':'none';});};
   ov.querySelectorAll('input[name=smiMc]').forEach(r=>r.addEventListener('change',mcShow));
+  // COURSE TUITION FEE = 등록 연도 학비표(feebase price_list) 국적 주당 단가 × 주 — 표시 전용(실제 청구액은 DETAIL COST)
+  let mcPL=null;
+  const mcFee=()=>{const n=mcN(),dim=t=>'<span style="color:var(--dim)">'+t+'</span>';
+    const u={yen:'¥',won:'₩'}[String(mcPL&&mcPL.unit||'').toLowerCase()]||'$';
+    const money=v=>u==='$'?Math.round(v).toLocaleString()+' $':u+' '+Math.round(v).toLocaleString();
+    for(let i=0;i<7;i++){const cell=ov.querySelector('#smiCf'+i);if(!cell)continue;
+      if(i>=n){cell.innerHTML=dim('—');continue;}
+      if(!mcPL){cell.innerHTML=dim(T('학비표 불러오는 중…','Loading price list…'));continue;}
+      if(!mcPL.available){cell.innerHTML='<span style="color:var(--return)">'+T((mcPL.year||'')+'년 학비표 없음',`No ${mcPL.year||''} price list`)+'</span>';continue;}
+      const key=ov.querySelector('#smiC'+i).value,w=+ov.querySelector('#smiCw'+i).value||0;
+      if(!key){cell.innerHTML=dim('—');continue;}
+      const c=(mcPL.course||[]).find(x=>String(x.key)===String(key)),wkp=c&&+c.weekly;
+      if(!wkp){cell.innerHTML='<span style="color:var(--return)">'+T(mcPL.year+'년 학비표에 이 코스 단가 없음',`No ${mcPL.year} price for this course`)+'</span>';continue;}
+      cell.innerHTML=w?'<b>'+money(wkp*w)+'</b> '+dim(money(wkp)+' × '+w+T('주','wk')+' · '+mcPL.year+T('년 학비표',' price list'))
+                      :money(wkp)+' / week '+dim('· '+mcPL.year+T('년 학비표',' price list'));}};
+  ov.querySelectorAll('input[name=smiMc]').forEach(r=>r.addEventListener('change',mcFee));
+  for(let i=0;i<7;i++){['#smiC','#smiCw'].forEach(p=>{const s=ov.querySelector(p+i);if(s)s.addEventListener('change',mcFee);});}
+  ov._mcPrice=pl=>{mcPL=pl||{available:false};mcFee();};
+  if(location.protocol==='file:'||!/^\d+$/.test(String(row[18]||'').trim()))setTimeout(()=>{if(!mcPL)ov._mcPrice(null);},0);
   const mcSetSel=(s,v)=>{if(!s||v==null||v==='')return;v=String(v).trim();
     if(![...s.options].some(o=>o.value===v)){const o=document.createElement('option');o.value=v;o.textContent='#'+v;s.appendChild(o);}  // 비활성 코스도 원값 보존
     s.value=v;};
@@ -9093,9 +9112,11 @@ function openStudentEdit(row,act){
         const r=await fetch('/api/edit?op=feebase&sidx='+encodeURIComponent(row[18]),{credentials:'same-origin'});
         const j=await r.json().catch(()=>null);
         if(j&&j.student&&ov._mcLoad)try{ov._mcLoad(j.student);}catch(_){}   // 학생 실제 코스(복수) 반영
+        if(ov._mcPrice)try{ov._mcPrice(j&&j.price_list);}catch(_){}         // 코스별 학비(등록 연도 학비표)
         ok=!!(j&&j.ok!==false&&applyFeeBase(j));
       }catch(_){}
       if(!ok)set('#smiFeeSrc',T('등록 비용을 불러오지 못함 — 화면값은 추정치($)','Could not load registered fees — estimate ($)'));
+      if(ov._mcPrice&&ov.querySelector('#smiCf0')&&/불러오는|Loading/.test(ov.querySelector('#smiCf0').textContent))ov._mcPrice(null);  // 조회 실패 → 대기 표시 해제
       if(ov.isConnected)recalc();
     })();
     ov._applyFeeBase=j=>{const ok=applyFeeBase(j);recalc();return ok;};   // 테스트·재조회용
