@@ -569,3 +569,50 @@ do $$ begin
   end if;
 end $$;
 grant execute on function app.invoice_publish(text,text,text,numeric,jsonb) to anon, authenticated, service_role;
+
+-- ────────────────────────────────────────────────────────────────
+-- 회차 누적 발행 (학생 상세 INVOICE PUBLISH — 레거시 1th/2th/3th … INVOICE 재현)
+--   · invoice_publish 는 "대상당 1건" 이라 재발행이 영구 차단된다 → 학생 인보이스는 이 함수로.
+--   · 같은 멱등키 재요청 = 최초 결과 재생(더블클릭·재시도에 회차가 늘지 않음)
+--   · 대상별 advisory lock 으로 seq 경쟁 직렬화 + UNIQUE(target_key,seq) 최종 방어
+--   · detail 에 발행 시점 TOTAL·COM·NET 스냅샷을 남긴다(이력 표시·재출력용)
+-- ────────────────────────────────────────────────────────────────
+create or replace function app.invoice_publish_next(
+  p_target text, p_idem text, p_by text default null,
+  p_amount numeric default null, p_detail jsonb default '{}'::jsonb)
+returns jsonb
+language plpgsql security definer set search_path = app, public, extensions
+as $$
+declare v_rec app.invoice_issue%rowtype; v_seq int;
+begin
+  if coalesce(p_target,'') = '' or coalesce(p_idem,'') = '' then
+    return jsonb_build_object('ok',false,'error','bad_args','message','대상/멱등키가 필요합니다.');
+  end if;
+  select * into v_rec from app.invoice_issue where idem_key = p_idem;
+  if found then
+    return jsonb_build_object('ok',true,'replay',true,'duplicate',false,'invoice_no',v_rec.invoice_no,
+      'seq',v_rec.seq,'issued_at',v_rec.issued_at,'issued_by',v_rec.issued_by,'message','이미 처리된 요청입니다.');
+  end if;
+  perform pg_advisory_xact_lock(hashtext('invoice:'||p_target));
+  select coalesce(max(seq),0)+1 into v_seq from app.invoice_issue where target_key = p_target;
+  begin
+    insert into app.invoice_issue(target_key,seq,idem_key,invoice_no,amount,issued_by,detail)
+    values (p_target,v_seq,p_idem,'(pending)',p_amount,p_by,coalesce(p_detail,'{}'::jsonb))
+    returning * into v_rec;
+    update app.invoice_issue
+       set invoice_no = 'INV-'||to_char(issued_at,'YYYYMMDD')||'-'||lpad(id::text,6,'0')
+     where id = v_rec.id returning * into v_rec;
+  exception when unique_violation then
+    select * into v_rec from app.invoice_issue where idem_key = p_idem;
+    if found then
+      return jsonb_build_object('ok',true,'replay',true,'duplicate',false,'invoice_no',v_rec.invoice_no,
+        'seq',v_rec.seq,'issued_at',v_rec.issued_at,'issued_by',v_rec.issued_by,'message','이미 처리된 요청입니다.');
+    end if;
+    return jsonb_build_object('ok',false,'error','conflict','message','동시 발행 충돌 — 다시 시도하세요.');
+  end;
+  return jsonb_build_object('ok',true,'duplicate',false,'invoice_no',v_rec.invoice_no,'seq',v_rec.seq,
+    'issued_at',v_rec.issued_at,'issued_by',v_rec.issued_by,'message','인보이스가 발행되었습니다.');
+end $$;
+create index if not exists ix_invoice_target on app.invoice_issue (target_key, seq);
+revoke all on function app.invoice_publish_next(text,text,text,numeric,jsonb) from public, anon;
+grant execute on function app.invoice_publish_next(text,text,text,numeric,jsonb) to authenticated, service_role;

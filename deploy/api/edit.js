@@ -13,6 +13,8 @@
 //
 // 라우팅(단일 함수):
 //   GET  /api/edit?op=splits&sidx=123                → 분할납부 내역
+//   GET  /api/edit?op=invoices&sidx=123              → 인보이스 발행 이력(레거시+신전산 누적)
+//   POST /api/edit {op:'invoice', sidx, detail:{total,com,net}, idem} → 회차 누적 발행
 //   POST /api/edit {op:'chgref', idx, patch:{...}, idem, force?}
 //   POST /api/edit {op:'centerpay', sidx, patch:{...}, splits:[...], idem}
 //   POST /api/edit {op:'student', data:{e_name,s_gender,s_sdate,s_edate,...}, idem, force?}
@@ -200,6 +202,47 @@ const NUMV = (v) => {
   const n = Number(s);
   return Number.isFinite(n) ? n : 0;
 };
+// 인보이스 이력 = 레거시 발행분(student_info_invoice) + 신전산 발행분(app.invoice_issue target 'sidx:N')
+//   레거시 행은 to_jsonb 로 읽어 칸 이름 차이에 견디게 한다(합계·커미션 칸이 없으면 fee_* 로 합계 산정).
+const pickNum = (j, keys) => {
+  for (const k of keys) if (j[k] != null && String(j[k]).trim() !== "" && NUMV(j[k])) return NUMV(j[k]);
+  return null;
+};
+const unixYmd = (v) => {
+  const s = String(v == null ? "" : v).trim();
+  if (/^\d{9,11}$/.test(s)) return new Date((Number(s) + 8 * 3600) * 1000).toISOString().slice(0, 10); // Asia/Manila
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : "";
+};
+async function invoiceHistory(c, sidx) {
+  const items = [];
+  const lg = await c.query(
+    `select no, to_jsonb(i) j from legacy.student_info_invoice i where student_info = $1 order by no`, [sidx]);
+  for (const { no, j } of lg.rows) {
+    let total = pickNum(j, ["fee_total", "total_fee", "fee_sum", "total", "invoice_total"]);
+    if (total == null) {
+      total = NUMV(j.fee_regist1) + NUMV(j.fee_class1) + NUMV(j.fee_dorm1) + NUMV(j.fee_etc1)
+            - Math.abs(NUMV(j.fee_special1)) - Math.abs(NUMV(j.fee_prepay1));
+    }
+    const com = pickNum(j, ["fee_com", "fee_commission", "com_total", "commission", "com_fee", "com"]);
+    items.push({ src: "legacy", key: `legacy:${no}`, invoice_no: String(no), date: unixYmd(j.date || j.regdate || j.reg_date),
+      total, com, net: com == null ? null : total - com, by: String(j.writer || j.mb_id || j.reg_id || "") });
+  }
+  try {
+    const nw = await c.query(
+      `select seq, invoice_no, amount, issued_by, detail, issued_at from app.invoice_issue
+        where target_key = $1 order by seq`, [`sidx:${sidx}`]);
+    for (const r of nw.rows) {
+      const d = r.detail || {};
+      const total = d.total != null ? Number(d.total) : (r.amount != null ? Number(r.amount) : null);
+      const com = d.com != null ? Number(d.com) : null;
+      items.push({ src: "new", key: `new:${r.seq}`, invoice_no: r.invoice_no, seq: r.seq,
+        date: new Date(new Date(r.issued_at).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10),
+        issued_at: r.issued_at, total, com, net: d.net != null ? Number(d.net) : (total != null && com != null ? total - com : null),
+        by: r.issued_by || "" });
+    }
+  } catch (_) { /* app.invoice_issue 미적용 환경 → 레거시 이력만 */ }
+  return items;
+}
 const VISA_RE = /\b(ssp|visa|i-?card|acr|crtv|immigration|extension)\b|비자|이민국/i;
 const SKIP_RE = /course|tuition|dorm|room ?change|changing fee|change fee|수업료|기숙사/i;
 const PREPAY_LBL = { 1: "SSP", 2: "SSP+VISA", 3: "SSP+VISA+Icard", 4: "VISA", 5: "VISA+Icard", 6: "Icard", 7: "ETC COMMENT" };
@@ -476,6 +519,22 @@ export default async function handler(req, res) {
           return res.end(JSON.stringify({ ok: false, error: "fx_unavailable", message: `Wise 환율 조회 실패: ${e.message}` }));
         }
       }
+      // 인보이스 발행 이력: GET /api/edit?op=invoices&sidx=123
+      //   레거시 legacy.student_info_invoice(구전산 발행분) + app.invoice_issue(신전산 발행분)를
+      //   발행순으로 합쳐 1th·2th·3th … 로 누적 표시한다(직원 전용).
+      if (gop === "invoices") {
+        if (level < WRITE_MIN_LEVEL) {
+          res.statusCode = 403;
+          return res.end(JSON.stringify({ ok: false, error: "forbidden",
+            message: `조회 권한이 없습니다(Lv${level} < Lv${WRITE_MIN_LEVEL}).` }));
+        }
+        const sidx = Number(url.searchParams.get("sidx"));
+        if (!Number.isInteger(sidx) || sidx <= 0) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ ok: false, error: "bad_sidx" }));
+        }
+        return res.end(JSON.stringify({ ok: true, sidx, items: await invoiceHistory(await getClient(), sidx) }));
+      }
       if (gop !== "splits") {
         res.statusCode = 400;
         return res.end(JSON.stringify({ ok: false, error: "bad_op" }));
@@ -544,6 +603,24 @@ export default async function handler(req, res) {
         "select app.student_change_set($1,$2::bigint,$3::jsonb,$4,$5) as r",
         [idem, idx, JSON.stringify(patch), actor, body.force === true]);
       if (r && r.ok === false && r.error !== "need_confirm") res.statusCode = 400;
+      return res.end(JSON.stringify(r));
+    }
+
+    // ── 학생 인보이스 회차 발행(NEW INVOICE PUBLISH) — 발행할 때마다 1회차씩 누적 ──
+    //   같은 idem 재요청은 최초 결과 재생(회차 증가 없음). 금액 스냅샷은 detail 에 보관.
+    if (body.op === "invoice") {
+      const sidx = Number(body.sidx);
+      if (!Number.isInteger(sidx) || sidx <= 0) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_sidx" }));
+      }
+      const d = body.detail && typeof body.detail === "object" ? body.detail : {};
+      const fin = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : null);
+      const detail = { total: fin(d.total), com: fin(d.com), net: fin(d.net),
+        unit: S(d.unit || "$", 8), name: S(d.name, 120), src: "student_modify" };
+      const r = await rpc("select app.invoice_publish_next($1,$2,$3,$4::numeric,$5::jsonb) as r",
+        [`sidx:${sidx}`, idem, actor, detail.total, JSON.stringify(detail)]);
+      if (r && r.ok === false) res.statusCode = r.error === "conflict" ? 409 : 400;
       return res.end(JSON.stringify(r));
     }
 

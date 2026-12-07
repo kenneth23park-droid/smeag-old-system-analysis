@@ -994,3 +994,8 @@
 - **인포그래픽 + Hope 나레이션 (2026-12-06)**: `deploy/chgref-invoice-course-infographic.html` — 유형별 🧾 인보이스(이전→지금 비교) · 확정 시 코스 자동 변경(student_info 전·후 표, 16(4주)→16,17(2+3주), 종료일 01-09→01-16) · 안전장치 3종 · 라이브 실클릭 검증 결과.
   음성: ElevenLabs Hope - Natural, Clear and Calm(`OYTbf65OHHFELVut7v2H`) · eleven_multilingual_v2, 한국어 1:58 / 영어 1:37 → `deploy/audio/chgref_invcourse_hope_{ko,en}.mp3` (크레딧 약 2,456, 각 1테이크).
   재생 시 섹션 강조·자막·자동 스크롤, 한/EN 전환 시 같은 위치 이어 재생(기존 인포그래픽과 동일 플레이어). 변경환불홀딩 화면 헤더에 「🧾 인보이스·코스 안내」 링크. 로컬 Playwright: 재생·50% 지점 섹션2 강조·언어전환 이어재생·오류 0.
+- **학생 상세 인보이스 발행 이력 누적 (2026-12-07)**: STUDENT MANAGEMENT INFORMATION 의 INVOICE 표가 `1th` 1행 하드코딩이었고, 발행 원장 `app.invoice_publish` 는 대상당 1건이라 2회차 발행이 영구 "이미 발행" 차단됐다 → 레거시처럼 발행할 때마다 1th·2th·3th… 로 쌓이게 변경.
+  DB: `app.invoice_publish_next` 추가(write_layer.sql, 멱등 DDL) — 같은 idem 은 최초 결과 재생, 대상별 advisory lock + UNIQUE(target_key,seq), detail 에 발행시점 TOTAL·COM·NET 스냅샷. 기존 `invoice_publish`(재무 목록 등 1회 발행)는 그대로.
+  API: `GET /api/edit?op=invoices&sidx=N`(레거시 student_info_invoice + app.invoice_issue 'sidx:N' 합본) · `POST {op:'invoice',sidx,detail,idem}`.
+  화면: 이력 행 자동 로드 + NEXT(미발행 미리보기) 행, 회차별 AGENCY/STUDENT 재출력은 그 회차 발행 금액으로. 기존 발행분이 있으면 "N+1th 추가 발행?" 확인, 발행 후 체크박스 해제(같은 SUBMIT 재클릭 추가발행 방지). file:// 미리보기만 브라우저 임시 기록(LOCAL 표시).
+  검증: Edge 헤드리스(CDP) 로컬 — 2회 발행→1th/2th 누적, 회차별 금액 스냅샷, 재오픈 유지, JS 오류 0. **미검증: write_layer.sql 라이브 적용 + 레거시 이력 실데이터(합계·커미션 칸명) 확인 필요.**

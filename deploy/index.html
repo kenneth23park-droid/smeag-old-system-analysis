@@ -7647,6 +7647,47 @@ async function publishInvoice(btn,opts){
   finally{_invFlight.delete(target);if(btn){btn.disabled=false;btn.innerHTML=orig;}}
   return out;}
 
+// ─── 학생 인보이스 회차 발행(누적) — 학생 상세 NEW INVOICE PUBLISH ───
+//   publishInvoice(대상당 1건)와 달리 발행할 때마다 1th·2th·3th… 로 쌓인다(레거시 student_modify 동작).
+//   중복 방지: ①진행 중 잠금(_invFlight) ②클릭당 멱등키(서버가 같은 키는 최초 결과 재생)
+//   ③대상별 advisory lock + UNIQUE(target_key,seq). 재발행 여부는 호출측에서 확인창으로 묻는다.
+//   서버 없는 로컬 파일(file://) 미리보기에서만 이 브라우저 임시 기록(_invHistLocal)으로 대체.
+const _invHistLocal=new Map();   // 'sidx:N' | 'stu:이름|출발일' → [{src:'local',…}]
+async function publishInvoiceNext(btn,o){
+  const key=o.sidx?('sidx:'+o.sidx):('stu:'+(o.name||'')+'|'+(o.dep||''));
+  if(!navigator.onLine){
+    msgBox(T('오프라인','Offline'),`<div style="font-size:13.5px">${T('인터넷 연결이 없어 인보이스를 <b>발행할 수 없습니다</b>. 연결 후 다시 시도하세요.','Invoices <b>cannot be issued</b> while offline. Please retry when back online.')}</div>`,'warn');return null;}
+  if(_invFlight.has(key)){
+    msgBox(T('발행 진행 중','Publishing…'),`<div style="font-size:13.5px">${T('이미 발행 요청이 <b>진행 중</b>입니다. 잠시만 기다려 주세요.','A publish request is <b>already in progress</b>. Please wait.')}</div>`,'warn');return null;}
+  _invFlight.add(key);
+  const orig=btn?btn.innerHTML:'';
+  if(btn){btn.disabled=true;btn.innerHTML='<span class="spin"></span> '+T('발행 중…','Publishing…');}
+  const idem=editIdem('inv:'+key);
+  const snap={total:o.total,com:o.com,net:o.net};
+  let out=null;
+  try{
+    let res=null;
+    if(o.sidx&&location.protocol!=='file:'){
+      res=await editPost({op:'invoice',sidx:+o.sidx,idem:idem,detail:{total:o.total,com:o.com,net:o.net,unit:'$',name:o.name||''}});
+      if(!res||res.ok===false){
+        msgBox(T('발행 실패','Publish failed'),`<div style="font-size:13.5px">${esc((res&&(res.message||res.error))||'error')}</div>`,'bad');return null;}
+    }else{                                            // 로컬 미리보기 전용(서버 원장 없음)
+      await new Promise(r=>setTimeout(r,400));
+      const arr=_invHistLocal.get(key)||[];
+      res={ok:true,invoice_no:'LOCAL-'+_ymd(new Date()).replace(/-/g,'')+'-'+String(arr.length+1).padStart(3,'0'),
+           seq:arr.length+1,issued_at:new Date().toISOString(),issued_by:(typeof sessionUser==='function'&&sessionUser())||'admin'};
+      arr.push(Object.assign({src:'local',key:'local:'+res.seq,invoice_no:res.invoice_no,date:_ymd(new Date()),by:res.issued_by},snap));
+      _invHistLocal.set(key,arr);
+    }
+    out=Object.assign({src:res.replay?'replay':(o.sidx&&location.protocol!=='file:'?'new':'local'),
+      key:'new:'+res.seq,invoice_no:res.invoice_no,seq:res.seq,
+      date:String(res.issued_at||new Date().toISOString()).slice(0,10),by:res.issued_by||''},snap);
+    if(!res.replay)toast(T('인보이스 발행 완료','Invoice published'),`${res.invoice_no} · ${T('이력에 추가됨','added to history')}`,true);
+    if(window.adminAuthLog)try{window.adminAuthLog('invoice_publish',{target:key,invoice_no:res.invoice_no,seq:res.seq,idem:idem},'create');}catch(_){}
+  }catch(e){msgBox(T('발행 실패','Publish failed'),`<div style="font-size:13.5px">${esc(e.message||'error')}</div>`,'bad');}
+  finally{_invFlight.delete(key);if(btn){btn.disabled=false;btn.innerHTML=orig;}}
+  return out;}
+
 /* ===== 학생 신규 등록 (수강등록관리 「🧾 신규 등록 신청」) — 2026-12-05 =========================
    레거시 student_modify.php(lesson_form)의 학생·과정·기숙사 칸. 요금/인보이스 칸은 인보이스 발행 경로에서.
    저장: POST /api/edit {op:'student', data, idem, force?} → app.student_create
@@ -8676,8 +8717,10 @@ function openStudentEdit(row,act){
   // ※ 정책: PRE PAY(선불금)는 커미션에 반영하지 않는다 → 커미션 기준학비는 prePay 차감 전 tuition (grand 사용 금지)
   const commBase=tuition;
   const _cm=calcComm(row[1],row[12],row[14],commBase); const comAmt=_cm.total; const netAmt=grand-comAmt;
-  // 인보이스 발행 이력(발행 시 write-layer 기록 — 현재는 구조/현재값 표시)
-  const invRows=`<tr><td class="mono">1th</td><td>${link('AGENCY','smiInvAg')} ${link('STUDENT','smiInvSt')}</td><td class="mono">${g(6)||'—'}</td><td class="mono" id="smiInvLine">TOTAL ${grand.toLocaleString()} · COM ${comAmt.toLocaleString()} · NET ${netAmt.toLocaleString()}</td></tr>`;
+  // 인보이스 발행 이력 — 레거시(student_info_invoice)+신전산(app.invoice_issue) 발행분을 1th·2th… 로 누적 표시.
+  //   이력 행(.smi-invh)은 모달이 열린 뒤 /api/edit?op=invoices 로 채운다. 맨 아래 NEXT 행 = 다음 발행 미리보기(현재값).
+  const invRows=`<tr class="smi-dc smi-invh" id="smiInvLoad"><td colspan="4" style="color:var(--dim);font-size:12px">${T('발행 이력 불러오는 중…','Loading invoice history…')}</td></tr>
+    <tr class="smi-dc" id="smiInvNext" style="background:var(--surface-2)"><td class="mono" style="color:var(--dim)">NEXT</td><td>${link('AGENCY','smiInvAg')} ${link('STUDENT','smiInvSt')} <span style="color:var(--dim);font-size:11px">${T('(미발행 미리보기)','(preview, not issued)')}</span></td><td class="mono">—</td><td class="mono" id="smiInvLine">TOTAL ${grand.toLocaleString()} · COM ${comAmt.toLocaleString()} · NET ${netAmt.toLocaleString()}</td></tr>`;
   const ov=el('div','modal-ov');ov.id='smiModal';
   ov.innerHTML=`<div class="modal smi">
     <div class="modal-h"><b>STUDENT MANAGEMENT INFORMATION</b><span class="smi-badge">${actLbl}</span>
@@ -8749,11 +8792,11 @@ function openStudentEdit(row,act){
         <span style="color:var(--good);font-weight:800">= COMMISSION <span id="smiCom">${comAmt.toLocaleString()}</span> $</span></div>`,'ETC COMMISSION',`<input id="smiEtcCom" class="smi-i" value="0"> $ <span style="color:var(--dim);font-size:11px">program ${T('조정분','adjustment')}</span>`)}
       <tr class="smi-dc"><th>INVOICE</th><th>AGENCY / STUDENT</th><th>DATE</th><th>TOTAL · COM · NET</th></tr>
       ${invRows}
-      <tr class="smi-dc"><td style="font-weight:800;color:var(--good)">FINANCIAL</td><td colspan="3" class="mono" style="color:var(--good);font-weight:800" id="smiFin">TOTAL ${grand.toLocaleString()} · COM ${comAmt.toLocaleString()} · NET ${netAmt.toLocaleString()}</td></tr>
+      <tr class="smi-dc" id="smiFinRow"><td style="font-weight:800;color:var(--good)">FINANCIAL</td><td colspan="3" class="mono" style="color:var(--good);font-weight:800" id="smiFin">TOTAL ${grand.toLocaleString()} · COM ${comAmt.toLocaleString()} · NET ${netAmt.toLocaleString()}</td></tr>
       ${rw('INVOICE PUBLISH',`<label class="smi-r"><input type="checkbox" id="smiNewInv"> NEW INVOICE PUBLISH</label>
         <button class="btn xs" id="smiInvPdfAg" title="${esc(T('유학원용 인보이스(커미션·NET 포함) PDF','Agency invoice PDF (incl. commission·NET)'))}">📄 INVOICE PDF (AGENCY)</button>
         <button class="btn xs" id="smiInvPdfSt" title="${esc(T('학생·학부모용 인보이스(커미션 비노출) PDF','Student invoice PDF (commission hidden)'))}">📄 INVOICE PDF (STUDENT)</button>
-        <span style="color:var(--dim);font-size:11px">${T('발행 시 멱등키로 중복발행 차단 · write-layer 기록 · 발행 완료 후 인보이스 PDF 자동 출력','Idempotency key blocks duplicate publishing · write-layer logged · invoice PDF opens after publish')}</span>`,null)}
+        <span style="color:var(--dim);font-size:11px">${T('발행할 때마다 위 이력에 회차(1th·2th…)로 누적 · 멱등키로 더블클릭 중복 차단 · 발행 완료 후 인보이스 PDF 자동 출력','Each publish is appended to the history above (1th·2th…) · idempotency key blocks double-clicks · invoice PDF opens after publish')}</span>`,null)}
     </table></div>
     <div class="modal-foot"><button class="btn" id="smiCancel">LIST</button><button class="btn primary" id="smiSave">SUBMIT</button></div>
   </div>`;
@@ -8792,7 +8835,17 @@ function openStudentEdit(row,act){
   //   · 서식은 레거시 원본(admission_letter / receipt_fee / invoice_agency2 / invoice_student2) 그대로.
   //   · 금액은 화면 DETAIL COST 라이브 값(curGrand·curCom)을 써서 표시와 항상 일치.
   //   · 상세내역 문구는 레거시 원값(row[19] fee_class2 · row[20] fee_dorm2)을 우선 사용.
-  const smiDocData=(invNo)=>{
+  //   snap(선택) = 발행 이력 행의 발행 시점 금액 {total,com,net} → 지난 회차 재출력 시 그 값으로 표시
+  const smiDocData=(invNo,snap)=>{
+    const d=smiDocData0(invNo);
+    if(snap&&snap.total!=null){
+      const N=(n)=>Math.round(+n||0).toLocaleString(), dash=(n)=>n==null?'-':N(n);
+      d.nTotal=N(snap.total); d.nComm=dash(snap.com); d.nNet=dash(snap.net);
+      d.nAgencyNet=snap.com==null?'-':N(snap.total-regist-snap.com);
+    }
+    return d;
+  };
+  const smiDocData0=(invNo)=>{
     const q=(id)=>{const e=ov.querySelector('#'+id);return e?(e.value||''):'';};
     const N=(n)=>Math.round(+n||0).toLocaleString();
     const numV=(id)=>{const v=parseFloat(String(q(id)).replace(/[^0-9.\-]/g,''));return isFinite(v)?v:0;};
@@ -9084,6 +9137,48 @@ function openStudentEdit(row,act){
    on('smiInvSt',()=>docInvoice(smiDocData(),'student'));
    on('smiInvPdfAg',()=>docInvoice(smiDocData(),'agency'));
    on('smiInvPdfSt',()=>docInvoice(smiDocData(),'student'));}
+  // ── 인보이스 발행 이력(누적) ────────────────────────────────────────────────
+  //   원장: 레거시 student_info_invoice + app.invoice_issue(target 'sidx:N'). 발행 성공 시 즉시 한 줄 추가.
+  const invSidx=/^\d+$/.test(String(row[18]||'').trim())?String(row[18]).trim():'';
+  let invHist=[], invHistOk=false;
+  const invN=(n)=>n==null||!isFinite(+n)?'-':Math.round(+n).toLocaleString();
+  const renderInvHist=(msg)=>{
+    ov.querySelectorAll('.smi-invh').forEach(e=>e.remove());
+    const anchor=ov.querySelector('#smiInvNext'); if(!anchor)return;
+    let html;
+    if(msg)html=`<tr class="smi-dc smi-invh"><td colspan="4" style="color:var(--dim);font-size:12px">${msg}</td></tr>`;
+    else if(!invHist.length)html=`<tr class="smi-dc smi-invh"><td colspan="4" style="color:var(--dim);font-size:12px">${T('발행된 인보이스가 없습니다.','No invoices issued yet.')}</td></tr>`;
+    else html=invHist.map((h,i)=>{
+      const tag=h.src==='legacy'?`<span class="pill" title="${esc(T('구전산 발행분','Issued in the legacy system'))}" style="font-size:10px">LEGACY</span>`
+               :h.src==='local'?`<span class="pill warn" style="font-size:10px">${T('임시','LOCAL')}</span>`:'';
+      const who=h.by?` <span style="color:var(--dim);font-size:11px">· ${esc(h.by)}</span>`:'';
+      return `<tr class="smi-dc smi-invh"><td class="mono"><b>${i+1}th</b> ${tag}</td>
+        <td>${link('AGENCY')} ${link('STUDENT')} <span class="mono" style="color:var(--dim);font-size:11px">${esc(h.invoice_no||'')}</span></td>
+        <td class="mono">${esc(h.date||'—')}${who}</td>
+        <td class="mono">TOTAL ${invN(h.total)} · COM ${invN(h.com)} · NET ${invN(h.net)}</td></tr>`;
+    }).join('');
+    anchor.insertAdjacentHTML('beforebegin',html);
+    // 행별 AGENCY/STUDENT → 그 회차 번호·발행 시점 금액으로 재출력
+    ov.querySelectorAll('tr.smi-invh').forEach((tr,i)=>{const h=invHist[i];if(!h)return;
+      const a=tr.querySelectorAll('a.smi-link');
+      if(a[0])a[0].onclick=()=>docInvoice(smiDocData(h.invoice_no,h),'agency');
+      if(a[1])a[1].onclick=()=>docInvoice(smiDocData(h.invoice_no,h),'student');});
+  };
+  const loadInvHist=async()=>{
+    if(!invSidx){invHistOk=true;invHist=(_invHistLocal.get('stu:'+(row[2]||row[3]||'')+'|'+(row[7]||''))||[]).slice();renderInvHist();return;}
+    try{
+      const r=await fetch('/api/edit?op=invoices&sidx='+encodeURIComponent(invSidx),{credentials:'same-origin'});
+      const j=await r.json().catch(()=>null);
+      if(!r.ok||!j||!j.ok)throw new Error((j&&j.message)||('HTTP '+r.status));
+      invHist=(j.items||[]).concat(_invHistLocal.get('sidx:'+invSidx)||[]);invHistOk=true;renderInvHist();
+    }catch(e){
+      const loc=_invHistLocal.get('sidx:'+invSidx)||[];
+      invHist=loc.slice();invHistOk=false;
+      if(loc.length)renderInvHist();
+      else renderInvHist(T('발행 이력을 불러오지 못했습니다','Could not load invoice history')+' — '+esc(e.message||'error'));
+    }
+  };
+  loadInvHist();
   // AGENCY ID → 유학원 이름 표시(room → .기숙사예약)
   {const u=ov.querySelector('#smiUhak');if(u)stuAgencyWire(u,ov.querySelector('#smiUhakList'),ov.querySelector('#smiUhakNm'));}
   // 여권 생년월일 → 출발일 기준 만나이 라이브 표시 + row[17] 저장
@@ -9122,10 +9217,18 @@ function openStudentEdit(row,act){
   };
   ov.querySelector('#smiSave').onclick=async(ev)=>{
     const newInv=ov.querySelector('#smiNewInv');
-    if(newInv&&newInv.checked){                      // NEW INVOICE PUBLISH → 멱등 발행(중복 차단)
-      const pub=await publishInvoice(ev.currentTarget,{target:'student:'+((row[2]||row[3]||'')+'|'+(row[7]||'')),amount:curGrand});
-      if(pub&&pub.invoice_no&&!pub.duplicate)docInvoice(smiDocData(pub.invoice_no),'agency'); // 발행 확정분 인보이스 즉시 출력
-      return;}                                       // 발행 결과(성공/중복 안내) 확인 후 사용자가 닫도록 모달 유지
+    if(newInv&&newInv.checked){                      // NEW INVOICE PUBLISH → 회차 누적 발행(이력에 1줄 추가)
+      const btn=ev.currentTarget;
+      if(invSidx&&!invHistOk&&!confirm(T('발행 이력을 확인하지 못했습니다. 그래도 새 인보이스를 발행할까요?','Invoice history could not be loaded. Publish a new invoice anyway?')))return;
+      if(invHist.length&&!confirm(T(`이미 ${invHist.length}건의 인보이스가 발행되어 있습니다.\n${invHist.length+1}th 인보이스를 추가로 발행할까요?\n(TOTAL ${curGrand.toLocaleString()} · COM ${curCom.toLocaleString()} · NET ${(curGrand-curCom).toLocaleString()})`,
+          `${invHist.length} invoice(s) already issued.\nPublish the ${invHist.length+1}th invoice?\n(TOTAL ${curGrand.toLocaleString()} · COM ${curCom.toLocaleString()} · NET ${(curGrand-curCom).toLocaleString()})`)))return;
+      const pub=await publishInvoiceNext(btn,{sidx:invSidx,name:row[2]||row[3]||'',dep:row[7]||'',total:curGrand,com:curCom,net:curGrand-curCom});
+      if(pub&&pub.invoice_no){
+        invHist.push(pub);renderInvHist();
+        newInv.checked=false;                        // 같은 SUBMIT 재클릭으로 의도치 않은 추가 발행 방지
+        docInvoice(smiDocData(pub.invoice_no,pub),'agency');   // 발행 확정분 인보이스 즉시 출력
+      }
+      return;}                                       // 발행 결과 확인 후 사용자가 닫도록 모달 유지
     if(window.adminAuthLog)try{window.adminAuthLog('student_'+act+'_save',{name:row[2]||row[3],room:row[13]},'update');}catch(_){}
     toast(`${actLbl} 저장 완료`,`${row[2]||row[3]||'학생'} · ${row[13]||''} (멱등 처리)`,true);close();};
 }
