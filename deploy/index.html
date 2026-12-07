@@ -7868,14 +7868,17 @@ function openStudentNew(){
    +sec('COURSE / DORMITORY')
    +rw('ROOM',sel('snRLimit','<option value="">::per/room::</option>'+[1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+'room</option>').join('')),
        'PRE PAY<br><i>(선불금)</i>',sel('snPrePay','<option value="">::PRE PAY(입교전 납부내역)::</option><option value="1">SSP</option><option value="2">SSP+VISA</option><option value="3">SSP+VISA+Icard</option><option value="4">VISA</option><option value="5">VISA+Icard</option><option value="6">Icard</option><option value="7">ETC COMMENT</option>'))
-   +rw('DORMITORY','<span style="color:var(--dim)">'+T('배정 전 — 등록 후 배치도에서 배정','Not assigned — assign on the room board after registration')+'</span>','DORMITORY FEE','<span style="color:var(--dim)">—</span>')
+   +rw('DORMITORY','<span style="color:var(--dim)">'+T('배정 전 — 등록 후 배치도에서 배정','Not assigned — assign on the room board after registration')+'</span>','DORMITORY FEE','<span id="snDormFee" style="color:var(--dim)">—</span>')
    +rw('CAMPUS CHOICE'+rq,'<div class="smi-fl">'+sel('snCampus','<option value="">::CAMPUS::</option><option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option>')
        +sel('snRCampus','<option value="">::DORM CAMPUS::</option><option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option>','background:#fff59d;color:#222')+'</div>',
        'INVOICE FORMAT',rad('snInvR',[['general','GENERAL'],['gac1','GAC1'],['gac2','GAC2']])+'<input type="hidden" id="snInvForm" value="general">')
    +rw('MULTI COURSE CHOICE',rad('snCateR',[['1','ONE'],['2','TWO'],['3','THREE'],['4','FOUR'],['5','FIVE'],['6','SIX'],['7','SEVEN']])
        +'<input type="hidden" id="snCate" value="1"><input type="hidden" id="snCourse"><input type="hidden" id="snCDetail"><input type="hidden" id="snCWeek">',null)
    +Array.from({length:7},(_,i)=>'<tr class="sn-crow"'+(i?' style="display:none"':'')+'><th>COURSE CHOICE</th><td><div class="smi-fl">'+sel('snC'+i,stuCourseOpts())
-       +sel('snCw'+i,wkOpts,'width:76px;flex:none')+'<span style="white-space:nowrap">'+T('주','wk')+'</span></div></td><th>COURSE TUITION FEE</th><td><span style="color:var(--dim)">'+T('등록 후 산정','calculated after registration')+'</span></td></tr>').join('')
+       +sel('snCw'+i,wkOpts,'width:76px;flex:none')+'<span style="white-space:nowrap">'+T('주','wk')+'</span></div></td><th>COURSE TUITION FEE</th><td><span id="snCf'+i+'" style="color:var(--dim)">—</span></td></tr>').join('')
+   +rw('SHORT-TERM RATE<br><i>(단기 요금)</i>','<label class="smi-r"><input type="checkbox" id="snShort" checked> '+T('1~3주 단기 요금 적용','Apply 1–3 week short-term rate')+'</label>'
+       +'<div style="font-size:11.5px;color:var(--dim);margin-top:3px">'+T('4주 금액의 1주 45% · 2주 65% · 3주 85%','of the 4-week price: 1wk 45% · 2wk 65% · 3wk 85%')+'</div>',
+       'ESTIMATED COST<br><i>(예상 비용 · 저장 안 됨)</i>','<div id="snEst" style="font-size:12px;line-height:1.55;color:var(--dim)">—</div>')
    +rw('COURSE MODULE<br><i>(Only for IELTS)</i>',rad('snModR',[['GENERAL','GENERAL'],['ACADEMIC','ACADEMIC']])+'<input type="hidden" id="snModule">',null)
    +sec('PAY INFORMATION')
    +rw('PAY CHECK<br><i>(납부확인)</i>',lock('::PAY CHECK(납부체크)::'),'PAY CHANNEL<br><i>(납부방법)</i>',sel('snPayCh','<option value="account">ACCOUNT(계좌수금)</option><option value="center">CENTER(센터수금)</option>'))
@@ -7970,6 +7973,57 @@ function openStudentNew(){
     if(!$('snSdate').value){msg(T('출발일 또는 시작일을 먼저 넣어 주세요.','Enter a departure or start date first.'),true);return;}
     if(!$('snWeeks').value){msg(T('주 수를 선택해 주세요.','Select the number of weeks.'),true);return;}
     endAuto=true;autoEnd();msg('');};
+  // ── 예상 비용(표시 전용, 저장 안 됨) — 등록 연도(Apply Date) 학비표(app.tuition_price) 주당 단가 × 주수.
+  //    단기 요금(선택): 기간 1·2·3주 = 4주 금액의 45%·65%·85% (2026·2027 공식 가격표 규칙).
+  //    여러 코스면 같은 비율을 주 수에 나눠 적용. 통화: KOR ₩ · JAP ¥ · 그 외 $ (국적 칸 없으면 ETC 칸).
+  const SHORT_PCT={1:45,2:65,3:85};
+  const NATC={kor:'p_kor',jap:'p_jap',chi:'p_chi',twa:'p_twa',vtn:'p_vtn',rus:'p_rus',sa:'p_sa',mgl:'p_mgl'};
+  const REGF={kor:100000,jap:15000};                     // 입학금(Reg Fee) — 가격표: ₩100,000 · ¥15,000 · $100
+  const priceCache={};
+  const getPrices=y=>priceCache[y]||(priceCache[y]=fetch('/api/edit?op=prices&year='+y,{credentials:'same-origin'})
+    .then(r=>r.json()).then(j=>j&&j.ok?(+j.year===y?(j.rows||[]):[]):null).catch(()=>null)
+    .then(v=>{if(v===null)delete priceCache[y];return v;}));
+  const weeklyOf=(row,nat)=>{if(!row)return null;let v=Number(row[NATC[nat]||'p_etc'])||0;
+    if(!v&&nat!=='kor'&&nat!=='jap')v=Number(row.p_etc)||0;return v>0?v:null;};
+  const cuOf=n=>n==='kor'?'₩':n==='jap'?'¥':'$';
+  const money=(v,cu)=>cu==='$'?Math.round(v).toLocaleString()+' $':cu+' '+Math.round(v).toLocaleString();
+  const dimS=t=>'<span style="color:var(--dim)">'+t+'</span>', warnS=t=>'<span style="color:var(--return)">'+t+'</span>';
+  let estSeq=0;
+  const estimate=async()=>{
+    const seq=++estSeq,box=$('snEst');if(!box)return;
+    const y=+(($('snRegDate').value||todayS).slice(0,4)),nat=($('snNation').value||'').toLowerCase(),cu=cuOf(nat),n=cateN();
+    const W=+$('snWeeks').value||(n===1?+$('snCw0').value||0:0);
+    const clearCells=t=>{for(let i=0;i<7;i++)$('snCf'+i).innerHTML=dimS(t);$('snDormFee').innerHTML=dimS(t);};
+    const rows=await getPrices(y);
+    if(seq!==estSeq||!document.body.contains(box))return;
+    if(rows===null){clearCells('—');box.innerHTML=warnS(T('학비표를 불러오지 못했습니다.','Could not load the price list.'));return;}
+    if(!rows.length){clearCells('—');box.innerHTML=warnS(T(y+'년 학비표가 없습니다 — 「2.1.학비표 (연도별)」에서 입력하세요.','No '+y+' price list — enter it in «2.1 Tuition Prices».'));return;}
+    const short=$('snShort').checked&&W>=1&&W<=3, pct=short?SHORT_PCT[W]:0, k=short?4*pct/100/W:1;
+    let tui=0,tuiOk=true;
+    for(let i=0;i<7;i++){const cell=$('snCf'+i);if(i>=n){cell.innerHTML=dimS('—');continue;}
+      const key=$('snC'+i).value,w=n===1?(+$('snCw0').value||W):(+$('snCw'+i).value||0);
+      if(!key||!w){cell.innerHTML=dimS('—');tuiOk=false;continue;}
+      const wk=weeklyOf(rows.find(r=>r.kind==='course'&&String(r.item_key)===String(key)),nat);
+      if(!wk){cell.innerHTML=warnS(T(y+'년 학비표에 이 코스 단가 없음','No '+y+' price for this course'));tuiOk=false;continue;}
+      const v=Math.round(wk*w*k);tui+=v;
+      cell.innerHTML='<b>'+money(v,cu)+'</b> '+dimS(short&&n===1?w+T('주 = 4주 ','wk = 4wk ')+money(wk*4,cu)+' × '+pct+'%'
+        :money(wk,cu)+' × '+w+T('주','wk')+(short?' · '+T('단기','short-term'):''));}
+    const occ=$('snRLimit').value;let dorm=0,dormOk=false;
+    if(!occ)$('snDormFee').innerHTML=dimS(T('방 정원 선택 시 계산','pick ROOM to calculate'));
+    else if(!W)$('snDormFee').innerHTML=dimS(T('PERIOD 주 수 선택 시 계산','pick PERIOD weeks to calculate'));
+    else{const dwk=weeklyOf(rows.find(r=>r.kind==='dorm'&&String(r.item_key)===String(occ)),nat);
+      if(!dwk)$('snDormFee').innerHTML=warnS(T(y+'년 학비표에 '+occ+'인실 단가 없음','No '+y+' price for '+occ+'-person room'));
+      else{dorm=Math.round(dwk*W*k);dormOk=true;
+        $('snDormFee').innerHTML='<b>'+money(dorm,cu)+'</b> '+dimS(short?W+T('주 = 4주 ','wk = 4wk ')+money(dwk*4,cu)+' × '+pct+'%':money(dwk,cu)+' × '+W+T('주','wk'));}}
+    const reg=REGF[nat]||100;
+    box.innerHTML='<b>'+y+T('년 학비표',' price list')+'</b> · '+(nat||'—').toUpperCase()+' '+cu
+      +(short?' · <b style="color:var(--accent-ink)">'+T('단기 '+W+'주 '+pct+'% 적용','short-term '+W+'wk '+pct+'%')+'</b>':'')
+      +'<br>REGIST '+money(reg,cu)+' · TUITION '+(tuiOk?money(tui,cu):'—')+' · DORM '+(dormOk?money(dorm,cu):'—')
+      +'<br><b style="color:var(--fg,inherit)">TOTAL '+(tuiOk&&dormOk?money(reg+tui+dorm,cu):'—')+'</b>'
+      +'<br>'+dimS(T('표시 전용 — 실제 금액은 등록 후 수정 화면 DETAIL COST 에서 입력','Display only — enter actual amounts in DETAIL COST after registration'));
+  };
+  ov.addEventListener('change',e=>{if(e.target.closest('.smi-t'))estimate();});
+  estimate();
   const close=()=>ov.remove();
   ov.querySelectorAll('[data-x]').forEach(x=>x.onclick=close);
   let busy=false;

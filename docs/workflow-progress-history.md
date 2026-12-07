@@ -980,6 +980,12 @@
 - **미적용·미실행**: 이 PC(Windows)에 .env·node·psql 없음. Mac 에서 `node exploration/live-data/apply_sql.mjs migration/schema/tuition_price_2026_2027_pdf.sql` 후 check 쿼리 실행 필요.
 - 참고: PDF 의 1~3주 금액은 1W×주수보다 비쌈(단기 할증) — 변경 신청서 자동계산은 단가×주수라 단기 할증을 반영하지 않음(기존 방식 그대로).
 
+## 2026-12-07 신규 학생 등록 — 예상 비용 + 1~3주 단기 요금 선택 (표시 전용)
+- `deploy/index.html` openStudentNew: COURSE TUITION FEE(코스별)·DORMITORY FEE·「SHORT-TERM RATE」 체크(기본 켜짐)·「ESTIMATED COST」 칸.
+  단가 = 신청일(Apply Date) 연도 app.tuition_price(GET op=prices) × 국적 칸(KOR ₩·JAP ¥·그 외 $). 단기: 기간 1·2·3주 = 4주 금액 × 45·65·85%(2026·2027 PDF 규칙과 일치). 입학금 ₩100,000/¥15,000/$100 고정.
+  저장 안 함(student_create 화이트리스트 그대로) — 실제 금액은 등록 후 DETAIL COST.
+- 검증: 로컬 headless Chrome + API 스텁(2027 KOR ESL ₩230,000·1인실 ₩297,500/주) — 2주 ₩598,000·₩773,500(=PDF), 6주 ₩1,380,000·₩1,785,000, 오류 0. 2027 학비표 DB 미반영이라 라이브에서 27년 신청은 "학비표 없음" 표시.
+
 ## 2026-12-06 모바일(/m/) 방배정 · 방이동 (실데이터)
 - 기숙사현황 방 시트(ROOM REPLACEMENT): 침대마다 오늘 기준 버튼 — 재실 학생 [↔ 방이동], 빈 침대 [＋ 방배정]. 기존 "방 변경 (placeholder)" 버튼·메모칸 제거.
 - 학생 상세 시트: [↔ 방이동 · 방배정] 버튼(s_idx 있는 학생).
