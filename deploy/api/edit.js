@@ -511,7 +511,7 @@ export default async function handler(req, res) {
       // Wise 실시간 환율: GET /api/edit?op=fxrate&target=KRW&units=$,peso
       if (gop === "fxrate") {
         const target = String(url.searchParams.get("target") || "").toUpperCase();
-        if (!["KRW", "JPY", "USD"].includes(target)) {
+        if (!["KRW", "JPY", "USD", "PHP"].includes(target)) {   // PHP = 학생 상세 LIVE FX(→ 페소)
           res.statusCode = 400;
           return res.end(JSON.stringify({ ok: false, error: "bad_target" }));
         }

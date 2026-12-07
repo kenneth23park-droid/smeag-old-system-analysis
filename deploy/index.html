@@ -8959,7 +8959,13 @@ function openStudentEdit(row,act){
           <div class="smi-cpchk" id="smiCpSum"></div>
         </div>`)}
       ${rw('STUDENT CONDITION',sel(['NOMAL(정상)','EXTEND(연장)','REFUND(환불)','HOLDING(홀딩)','OUT(퇴교)'], (row[11]||'').toLowerCase()==='normal'?'NOMAL(정상)':'NOMAL(정상)'),'AMOUNT<br><i>(REFUND & CANCEL)</i>',`${ipt('0')} won($) <button class="btn xs" id="smiCrfRefund" title="${esc(T('기존 등록 교육비·로컬·비자비용 기준 환불 계산','Refund calculated from registered tuition, local & visa costs'))}">↩ ${T('환불 신청서','Refund form')}</button> <button class="btn xs" id="smiCrfChange" title="${esc(T('기존 등록 비용 기준 코스변경 차액 계산','Course change difference from registered costs'))}">↔ ${T('코스변경 신청서','Course change form')}</button>`)}
-      ${rw('STAFF COMMENT<br><i>[ONLY ENGLISH!]</i>',`<textarea class="smi-ta" rows=2></textarea>`,null)}
+      ${rw('STAFF COMMENT<br><i>[ONLY ENGLISH!]</i>',`<textarea class="smi-ta" rows=2></textarea>`,
+        'LIVE FX<br><i>(Wise '+T('실시간 환율','live rate')+')</i>',`<div id="smiFx" style="font-size:12px;line-height:1.7">
+          <div id="smiFxRates" style="color:var(--dim)">${T('불러오는 중…','Loading…')}</div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px">
+            <button class="btn xs" id="smiFxRe" title="${esc(T('Wise 환율 다시 조회','Reload Wise rates'))}">🔄 ${T('새로고침','Refresh')}</button>
+            <button class="btn xs" id="smiFxUse" disabled title="${esc(T('USD→PHP 환율·오늘 날짜를 CENTER PAY INFO 의 EXCHANGE RATE 칸에 넣기','Put the USD→PHP rate and today into CENTER PAY INFO EXCHANGE RATE'))}">⬆ ${T('EXCHANGE RATE 에 넣기','Use as EXCHANGE RATE')}</button>
+            <span id="smiFxTime" style="color:var(--faint);font-size:11px"></span></div></div>`)}
       ${sec('COMMISSION INFO')}
       ${rw('COMMISSION<br><i>'+T('정율%(유학원 계약율 우선) + 코스 정액 + 빌딩 정액 + 입학금 커미션','Rate %% (agency contract first) + Course fixed + Building fixed + Registration commission')+'</i>',`<div style="font-size:12px;line-height:1.6">
         <b>${(row[1]||'ETC').toUpperCase()}</b> <span id="smiComAg" style="color:var(--accent-ink);font-weight:700"></span> <span id="smiComPct">${_cm.pct}</span>% × <span id="smiComBaseLbl">${T('학비','tuition')}</span> <span id="smiComBase">${commBase.toLocaleString()}</span> = <b id="smiComRate">${_cm.ratePart.toLocaleString()}</b>
@@ -9182,6 +9188,38 @@ function openStudentEdit(row,act){
       et:curEt?Object.assign({},curEt):null                    // 외부호텔 HOTEL STAY(체크 시) — ETC FEE 2 줄
     };
   };
+  // ── LIVE FX (Wise 실시간 환율 → 페소) — STAFF COMMENT 옆 ─────────────────────
+  //  GET /api/edit?op=fxrate&target=PHP&units=$,won,yen  (서버 10분 캐시)
+  //  [EXCHANGE RATE 에 넣기] = USD→PHP 를 CENTER PAY INFO 환율칸(+오늘 날짜)에 채움. 칸이 잠겨 있으면(ACCOUNT) 넣지 않음
+  (function(){
+    const q=id=>ov.querySelector('#'+id), box=q('smiFxRates'), tm=q('smiFxTime'), use=q('smiFxUse'), re=q('smiFxRe');
+    if(!box)return;
+    let usdPhp=null;
+    const f=(v,d)=>Number(v).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
+    const load=async()=>{
+      box.style.color='var(--dim)';box.textContent=T('불러오는 중…','Loading…');use.disabled=true;
+      if(location.protocol==='file:'){box.textContent=T('로컬 미리보기 — 실시간 환율은 배포 화면에서만','Local preview — live rates only on the deployed site');return;}
+      try{const r=await fetch('/api/edit?op=fxrate&target=PHP&units='+encodeURIComponent('$,won,yen'),{credentials:'same-origin'});
+        const j=await r.json().catch(()=>null);
+        if(!r.ok||!j||!j.ok)throw new Error((j&&(j.message||j.error))||('HTTP '+r.status));
+        const R=j.rates||{};usdPhp=+R['$']||null;
+        box.style.color='';
+        box.innerHTML=[['$','1 USD',1,4],['won','1,000 KRW',1000,2],['yen','1,000 JPY',1000,2]]
+          .filter(([k])=>+R[k]>0).map(([k,l,m,d])=>`<b>${l}</b> = ₱ <b class="mono">${f(R[k]*m,d)}</b>`).join('<br>')||T('환율 없음','No rates');
+        tm.textContent='Wise · '+String(j.time||'').slice(0,16).replace('T',' ')+' UTC';
+        use.disabled=!usdPhp;
+      }catch(e){box.style.color='var(--return)';box.textContent=T('Wise 환율을 받지 못했습니다','Could not get Wise rates')+' ('+String(e.message||e)+')';tm.textContent='';}
+    };
+    re.onclick=e=>{e.preventDefault();load();};
+    use.onclick=e=>{e.preventDefault();const rate=q('smiExRate'),exd=q('smiExDate');
+      if(!usdPhp||!rate)return;
+      if(rate.disabled){toast(T('잠김','Locked'),T('납부방법이 ACCOUNT 라 EXCHANGE RATE 칸이 잠겨 있습니다.','Channel is ACCOUNT — EXCHANGE RATE is locked.'),false);return;}
+      rate.value=(Math.round(usdPhp*100)/100).toFixed(2);
+      if(exd&&!exd.disabled)exd.value=new Date(Date.now()+8*3600e3).toISOString().slice(0,10);   // 마닐라 오늘
+      [rate,exd].forEach(x=>{if(x){x.dispatchEvent(new Event('input',{bubbles:true}));x.dispatchEvent(new Event('change',{bubbles:true}));}});
+      toast(T('환율 입력됨','Rate filled'),'EXCHANGE RATE = '+rate.value+' ($ → ₱, Wise)',true);};
+    load();
+  })();
   // ── CENTER PAY INFO (센터수납 현장결제) — 행정팀 요청 A3 ──────────────────────
   //  · 납부방법=CENTER 일 때만 활성(계좌수금이면 잠금 → 오입력 차단)
   //  · 그로스(USD) × 환율 = 페소 자동 환산 + 불일치 검산 경고
