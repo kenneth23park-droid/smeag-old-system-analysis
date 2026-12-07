@@ -238,6 +238,7 @@ async function invoiceHistory(c, sidx) {
       items.push({ src: "new", key: `new:${r.seq}`, invoice_no: r.invoice_no, seq: r.seq,
         date: new Date(new Date(r.issued_at).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10),
         issued_at: r.issued_at, total, com, net: d.net != null ? Number(d.net) : (total != null && com != null ? total - com : null),
+        unit: d.unit || null, et: d.et || null, rc: d.rc != null ? Number(d.rc) : null, rcTxt: d.rcTxt || "",
         by: r.issued_by || "" });
     }
   } catch (_) { /* app.invoice_issue 미적용 환경 → 레거시 이력만 */ }
@@ -617,7 +618,15 @@ export default async function handler(req, res) {
       const d = body.detail && typeof body.detail === "object" ? body.detail : {};
       const fin = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : null);
       const detail = { total: fin(d.total), com: fin(d.com), net: fin(d.net),
-        unit: S(d.unit || "$", 8), name: S(d.name, 120), src: "student_modify" };
+        unit: S(d.unit || "$", 8), name: S(d.name, 120), src: "student_modify",
+        // 입학금 커미션(커미션 com 에 포함된 금액) — 있으면 유학원 합계 = 총액 − 커미션
+        rc: fin(d.rc), rcTxt: S(d.rcTxt, 80) };
+      // 외부호텔 HOTEL STAY(ETC FEE 2) 스냅샷 — 지난 회차 재출력 시 발행 당시 내역 재현
+      if (d.et && typeof d.et === "object" && ["w", "wo"].includes(d.et.mode)) {
+        const e = d.et;
+        detail.et = { mode: e.mode, cu: S(e.cu || detail.unit, 8), hotel: S(e.hotel, 30),
+          perWk: fin(e.perWk), wk: fin(e.wk), amt: fin(e.amt), com: fin(e.com), pct: fin(e.pct) };
+      }
       const r = await rpc("select app.invoice_publish_next($1,$2,$3,$4::numeric,$5::jsonb) as r",
         [`sidx:${sidx}`, idem, actor, detail.total, JSON.stringify(detail)]);
       if (r && r.ok === false) res.statusCode = r.error === "conflict" ? 409 : 400;
