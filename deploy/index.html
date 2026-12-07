@@ -691,6 +691,7 @@
   .smi-t .smi-dct th{width:auto;white-space:normal;word-break:keep-all;padding:7px 6px}
   .smi-t .smi-dct td{padding:5px 6px;overflow-wrap:anywhere}
   .smi-dct .nw{white-space:nowrap}
+  .smi-ip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
   .smi-i{width:100%;box-sizing:border-box;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:6px;padding:5px 8px;font:inherit;font-size:12.5px}
   .smi-i.smi-pick{border-color:var(--female);color:var(--female);font-weight:700}
   .smi-fl{display:flex;gap:6px;align-items:center}
@@ -8840,6 +8841,7 @@ function openStudentEdit(row,act){
   const actLbl={edit:'수정',extend:'연장',counsel:'상담',brief:'약식'}[act]||'수정';
   const ipt=(v,ty)=>`<input class="smi-i" ${ty?('type='+ty):''} value="${v||''}">`;
   const rw=(l1,v1,l2,v2)=>`<tr><th>${l1}</th><td>${v1}</td>${l2!=null?`<th>${l2}</th><td>${v2}</td>`:'<td colspan="2"></td>'}</tr>`;
+  const rwW=(l1,v1)=>`<tr><th>${l1}</th><td colspan="3">${v1}</td></tr>`;   // 오른쪽 빈칸까지 한 칸으로
   const sec=t=>`<tr class="smi-sec"><td colspan="4">${t}</td></tr>`;
   const dormFee=295, tuiWk=285, total=100+(tuiWk+dormFee)*wk;
   const nat=(row[1]||'').toLowerCase();
@@ -8968,10 +8970,10 @@ function openStudentEdit(row,act){
       <tr class="smi-dc"><th>INVOICE</th><th>AGENCY / STUDENT</th><th>DATE</th><th>TOTAL · COM · NET</th></tr>
       ${invRows}
       <tr class="smi-dc" id="smiFinRow"><td style="font-weight:800;color:var(--good)">FINANCIAL</td><td colspan="3" class="mono" style="color:var(--good);font-weight:800" id="smiFin">TOTAL ${grand.toLocaleString()} · COM ${comAmt.toLocaleString()} · NET ${netAmt.toLocaleString()}</td></tr>
-      ${rw('INVOICE PUBLISH',`<label class="smi-r"><input type="checkbox" id="smiNewInv"> NEW INVOICE PUBLISH</label>
+      ${rwW('INVOICE PUBLISH',`<div class="smi-ip"><label class="smi-r"><input type="checkbox" id="smiNewInv"> NEW INVOICE PUBLISH</label>
         <button class="btn xs" id="smiInvPdfAg" title="${esc(T('유학원용 인보이스(커미션·NET 포함) PDF','Agency invoice PDF (incl. commission·NET)'))}">📄 INVOICE PDF (AGENCY)</button>
         <button class="btn xs" id="smiInvPdfSt" title="${esc(T('학생·학부모용 인보이스(커미션 비노출) PDF','Student invoice PDF (commission hidden)'))}">📄 INVOICE PDF (STUDENT)</button>
-        <span style="color:var(--dim);font-size:11px">${T('발행할 때마다 위 이력에 회차(1th·2th…)로 누적 · 멱등키로 더블클릭 중복 차단 · 발행 완료 후 인보이스 PDF 자동 출력','Each publish is appended to the history above (1th·2th…) · idempotency key blocks double-clicks · invoice PDF opens after publish')}</span>`,null)}
+        <span style="color:var(--dim);font-size:11px">${T('발행할 때마다 위 이력에 회차(1th·2th…)로 누적 · 멱등키로 더블클릭 중복 차단 · 발행 완료 후 인보이스 PDF 자동 출력','Each publish is appended to the history above (1th·2th…) · idempotency key blocks double-clicks · invoice PDF opens after publish')}</span></div>`)}
     </table></div>
     <div class="modal-foot"><button class="btn" id="smiCancel">LIST</button><button class="btn primary" id="smiSave">SUBMIT</button></div>
   </div>`;
