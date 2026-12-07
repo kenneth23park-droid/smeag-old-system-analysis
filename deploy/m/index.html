@@ -582,7 +582,13 @@ function mvOpenStudentNew(){
   const agName=id=>{const k=String(id||'').trim().toLowerCase();if(!k)return '';
     const a=((window.REAL&&REAL.agencies)||[]).find(x=>String(x.id||'').toLowerCase()===k);if(a)return a.name||'';
     const d=(DICT.uhak||[]).find(o=>o.v&&o.v.toLowerCase()===k);return d?d.t:'';};
-  $('snUhak').oninput=()=>{const n=agName($('snUhak').value);$('snUhakNm').textContent=n;$('snUhakNm').style.color=n?'var(--accent)':'';if(n)bankAuto();};
+  // 대소문자만 다른 입력(ROOM/Room) → 실제 계정 ID(room)로 바꿔 저장 → .기숙사예약(기숙사 예약)으로 잡힘
+  const agId=id=>{const v=String(id||'').trim(),k=v.toLowerCase();if(!k)return v;const L=(window.REAL&&REAL.agencies)||[];
+    const a=L.find(x=>String(x.id||'')===v)||L.find(x=>String(x.id||'').toLowerCase()===k);if(a)return String(a.id);
+    const d=(DICT.uhak||[]).find(o=>o.v===v)||(DICT.uhak||[]).find(o=>o.v&&o.v.toLowerCase()===k);return d?d.v:v;};
+  $('snUhak').oninput=()=>{const u=$('snUhak'),id=agId(u.value);
+    if(id&&id!==u.value.trim()&&id.toLowerCase()===u.value.trim().toLowerCase()){const p=u.selectionStart;u.value=id;try{u.setSelectionRange(p,p);}catch(_){}}
+    const n=agName(u.value);$('snUhakNm').textContent=n;$('snUhakNm').style.color=n?'var(--accent)':'';if(n)bankAuto();};
   if(!(window.REAL&&REAL.agencies&&REAL.agencies.length))mvLiveSync({k:'agencies'}).then(()=>{
     if(!$('snUhak')||!(window.REAL&&REAL.agencies&&REAL.agencies.length))return;
     $('snUhakList').innerHTML=REAL.agencies.map(a=>opt(a.id,a.name||'')).join('');$('snUhak').oninput();});

@@ -999,3 +999,6 @@
   API: `GET /api/edit?op=invoices&sidx=N`(레거시 student_info_invoice + app.invoice_issue 'sidx:N' 합본) · `POST {op:'invoice',sidx,detail,idem}`.
   화면: 이력 행 자동 로드 + NEXT(미발행 미리보기) 행, 회차별 AGENCY/STUDENT 재출력은 그 회차 발행 금액으로. 기존 발행분이 있으면 "N+1th 추가 발행?" 확인, 발행 후 체크박스 해제(같은 SUBMIT 재클릭 추가발행 방지). file:// 미리보기만 브라우저 임시 기록(LOCAL 표시).
   검증: Edge 헤드리스(CDP) 로컬 — 2회 발행→1th/2th 누적, 회차별 금액 스냅샷, 재오픈 유지, JS 오류 0. **미검증: write_layer.sql 라이브 적용 + 레거시 이력 실데이터(합계·커미션 칸명) 확인 필요.**
+- **AGENCY ID 대소문자 정규화 — ROOM → room(.기숙사예약) (2026-12-07)**: 이름 표시는 대소문자 무시였지만 저장은 입력값 그대로라 `ROOM`/`Room` 이 `room`(.기숙사예약)과 다른 유학원으로 저장됐다(기존 ROOM 677·Room 391명).
+  화면(PC 신규·수정 / 모바일 신규): 유학원 목록 ID 와 대소문자만 다르면 입력 즉시 실제 ID 로 치환(stuAgencyId / agId). API `op:'student'`: `cms.g4_member.mb_id` 대소문자 무시 매칭으로 uhak_id 정규화. 입금계좌 자동입력(`op=stuform&uhak=`)도 대소문자 무시.
+  미처리: 기존 ROOM/Room 학생 1,068명 일괄 정규화(결정 필요). 수정 폼 SUBMIT 은 AGENCY ID 미저장(기존 그대로).

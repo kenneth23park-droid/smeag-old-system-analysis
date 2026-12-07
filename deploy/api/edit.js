@@ -486,7 +486,7 @@ export default async function handler(req, res) {
         const uhak = S(url.searchParams.get("uhak"), 60).trim();
         if (uhak) {
           const r = await c.query(`select bank_name, bank_account from legacy.student_info
-                                    where uhak_id = $1 and coalesce(bank_name,'') <> ''
+                                    where lower(coalesce(uhak_id,'')) = lower($1) and coalesce(bank_name,'') <> ''
                                     order by s_idx desc limit 1`, [uhak]);
           if (r.rows[0]) out.bank = { name: r.rows[0].bank_name, account: r.rows[0].bank_account };
         }
@@ -712,6 +712,14 @@ export default async function handler(req, res) {
       if (data.s_departure && !isYmd(data.s_departure)) {
         res.statusCode = 400;
         return res.end(JSON.stringify({ ok: false, error: "bad_date", field: "s_departure", message: "출발일 형식은 YYYY-MM-DD 입니다." }));
+      }
+      // AGENCY ID 대소문자 정규화: ROOM/Room → 실제 계정 ID "room"(.기숙사예약) 으로 저장해야 기숙사 예약으로 잡힌다
+      if (S(data.uhak_id, 60).trim()) {
+        const v = S(data.uhak_id, 60).trim();
+        const m = await (await getClient()).query(
+          `select mb_id from cms.g4_member where lower(mb_id) = lower($1)
+            order by (mb_id = $1) desc, mb_no limit 1`, [v]);
+        data.uhak_id = m.rows[0] ? m.rows[0].mb_id : v;
       }
       const r = await rpc("select app.student_create($1,$2::jsonb,$3,$4) as r",
         [idem, JSON.stringify(data), actor, body.force === true]);

@@ -596,6 +596,11 @@
   .smi-t tr.smi-sec td{background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent-ink);font-weight:800;letter-spacing:.6px;text-align:center;padding:7px;font-size:11.5px}
   .smi-t tr.smi-dc th{text-align:center;background:var(--surface-2)}
   .smi-t tr.smi-dc td{text-align:center}
+  .smi-t td.smi-dcw{padding:0}
+  .smi-dct{width:100%;border-collapse:collapse;table-layout:fixed;border-style:hidden}
+  .smi-t .smi-dct th{width:auto;white-space:normal;word-break:keep-all;padding:7px 6px}
+  .smi-t .smi-dct td{padding:5px 6px;overflow-wrap:anywhere}
+  .smi-dct .nw{white-space:nowrap}
   .smi-i{width:100%;box-sizing:border-box;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:6px;padding:5px 8px;font:inherit;font-size:12.5px}
   .smi-i.smi-pick{border-color:var(--female);color:var(--female);font-weight:700}
   .smi-fl{display:flex;gap:6px;align-items:center}
@@ -5476,9 +5481,12 @@ function openStudentEdit(row,act){
       ${rw('COURSE CHOICE',ipt('(supporter)familycamp-parents')+' '+sel(['3weeks'],'3weeks'),'COURSE TUITION FEE',`${c2fee} $ / weeks`)}
       ${rw('COURSE MODULE<br><i>(Only for IELTS)</i>',`${radio('smiMod','GENERAL',false)} ${radio('smiMod','ACADEMIC',false)}`,null)}
       ${sec('DORMITORY CONDITION — Nationality can not change')}
-      <tr class="smi-dc"><th>ROOM NUMBER</th><th>PERSONNEL</th><th>ROOM NAME</th><th>DORMITORY FEE</th><th>PERIOD</th><th>CHECK</th></tr>
-      <tr class="smi-dc"><td class="mono">${esc(num)}</td><td>1 bed, ${sexF?'F':'M'}</td><td>${g(14)}</td><td class="mono">${dormFee}$ × ${wk}wk = ${(dormFee*wk).toLocaleString()}$</td><td class="mono">${g(8)} ~ ${g(9)}</td><td><span class="pill good">OK</span></td></tr>
-      <tr class="smi-dc"><td colspan="3" style="text-align:right;font-weight:800">TOTAL</td><td class="mono"><b>${dormTot.toLocaleString()} $</b></td><td colspan="2"><button class="btn xs" id="smiDormDel">DORMITORY DELETE</button></td></tr>
+      <tr><td colspan="4" class="smi-dcw"><table class="smi-dct">
+        <colgroup><col style="width:14%"><col style="width:12%"><col style="width:14%"><col style="width:22%"><col style="width:26%"><col style="width:12%"></colgroup>
+        <tr class="smi-dc"><th>ROOM NUMBER</th><th>PERSONNEL</th><th>ROOM NAME</th><th>DORMITORY FEE</th><th>PERIOD</th><th>CHECK</th></tr>
+        <tr class="smi-dc"><td class="mono">${esc(num)}</td><td>1 bed, ${sexF?'F':'M'}</td><td>${g(14)}</td><td class="mono">${dormFee}$ × ${wk}wk = ${(dormFee*wk).toLocaleString()}$</td><td class="mono"><span class="nw">${g(8)}</span> ~ <span class="nw">${g(9)}</span></td><td><span class="pill good">OK</span></td></tr>
+        <tr class="smi-dc"><td colspan="3" style="text-align:right;font-weight:800">TOTAL</td><td class="mono"><b>${dormTot.toLocaleString()} $</b></td><td colspan="2"><button class="btn xs" id="smiDormDel">DORMITORY DELETE</button></td></tr>
+      </table></td></tr>
       ${sec('DETAIL COST')}
       ${rw('REGIST FEE',`<b>${regist} $</b> &nbsp;Admission Fee`,'TUITION FEE',`<b>${tuition.toLocaleString()} $</b> &nbsp;${wk} weeks-${g(12)}`)}
       ${rw('DORMITORY FEE',`<b>${dormTot.toLocaleString()} $</b> &nbsp;${wk} weeks`,'ETC FEE',`<input id="smiEtcFee" class="smi-i" value="${etcFee}"> $`)}
