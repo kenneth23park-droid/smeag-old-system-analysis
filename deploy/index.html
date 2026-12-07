@@ -8931,7 +8931,7 @@ function openStudentEdit(row,act){
         <div id="smiEtSum" style="color:var(--dim);font-size:11.5px"></div></div>`,null)}
       ${sec('PAY INFORMATION')}
       ${rw('PAY CHECK<br><i>(납부확인)</i>',`${sel(PAYSTAT.map(p=>p[1]),payStatLbl,'smiPayStat')} ${sel(PAYCHAN.map(p=>p[1]),payChanLbl,'smiPayChan')}`,'ETC DOC · View',`${ipt(g(6),'date')} &nbsp;${link('[LOA]','smiLoa')} ${link('[RECEIPT]','smiRcpt')}`)}
-      ${rw('<span id="smiCpLbl">CNETER PAY INFO</span><br><i>(센터납부대상정보)</i>',
+      ${rwW('<span id="smiCpLbl">CNETER PAY INFO</span><br><i>(센터납부대상정보)</i>',
         `<div class="smi-cp" id="smiCpBox">
           <div class="smi-cprow"><label>EXCHANGE RATE DATE</label><input class="smi-i" id="smiExDate" type="date" value="${g(25)}">
             <label>EXCHANGE RATE</label><input class="smi-i smi-cpnum" id="smiExRate" value="${g(26)}"> <span class="smi-cpu">$ → ₱</span></div>
@@ -8953,7 +8953,7 @@ function openStudentEdit(row,act){
             <button class="btn xs primary" id="smiCpSave">💾 ${T('저장','Save')}</button></div>
           <div id="smiCpRows"></div>
           <div class="smi-cpchk" id="smiCpSum"></div>
-        </div>`,null)}
+        </div>`)}
       ${rw('STUDENT CONDITION',sel(['NOMAL(정상)','EXTEND(연장)','REFUND(환불)','HOLDING(홀딩)','OUT(퇴교)'], (row[11]||'').toLowerCase()==='normal'?'NOMAL(정상)':'NOMAL(정상)'),'AMOUNT<br><i>(REFUND & CANCEL)</i>',`${ipt('0')} won($) <button class="btn xs" id="smiCrfRefund" title="${esc(T('기존 등록 교육비·로컬·비자비용 기준 환불 계산','Refund calculated from registered tuition, local & visa costs'))}">↩ ${T('환불 신청서','Refund form')}</button> <button class="btn xs" id="smiCrfChange" title="${esc(T('기존 등록 비용 기준 코스변경 차액 계산','Course change difference from registered costs'))}">↔ ${T('코스변경 신청서','Course change form')}</button>`)}
       ${rw('STAFF COMMENT<br><i>[ONLY ENGLISH!]</i>',`<textarea class="smi-ta" rows=2></textarea>`,null)}
       ${sec('COMMISSION INFO')}
