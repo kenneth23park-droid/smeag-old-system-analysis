@@ -7755,7 +7755,8 @@ async function publishInvoiceNext(btn,o){
     if(o.sidx&&location.protocol!=='file:'){
       res=await editPost({op:'invoice',sidx:+o.sidx,idem:idem,detail:{total:o.total,com:o.com,net:o.net,unit:o.unit||'$',name:o.name||'',et:o.et||null,rc:o.rc,rcTxt:o.rcTxt||''}});
       if(!res||res.ok===false){
-        msgBox(T('발행 실패','Publish failed'),`<div style="font-size:13.5px">${esc((res&&(res.message||res.error))||'error')}</div>`,'bad');return null;}
+        msgBox(T('발행 실패','Publish failed'),`<div style="font-size:13.5px">${esc((res&&(res.message||res.error))||'error')}</div>`
+          +(res&&res.detail?`<div style="font-size:11.5px;color:var(--dim);margin-top:6px;word-break:break-all">${T('원인','Cause')}: <span class="mono">${esc(String(res.detail))}</span></div>`:''),'bad');return null;}
     }else{                                            // 로컬 미리보기 전용(서버 원장 없음)
       await new Promise(r=>setTimeout(r,400));
       const arr=_invHistLocal.get(key)||[];
