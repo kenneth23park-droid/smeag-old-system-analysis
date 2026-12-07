@@ -4,11 +4,18 @@
 // 원본 MySQL 및 legacy/cms 스키마는 건드리지 않는다(스크립트 내용 자체가 app 전용).
 import fs from "node:fs";
 import path from "node:path";
-import pg from "/Users/kwangseobpark/smeag-old-system-analysis/deploy/node_modules/pg/lib/index.js";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
-const ROOT = "/Users/kwangseobpark/smeag-old-system-analysis";
+// 저장소 루트 = 이 파일 기준 두 단계 위 (Mac·Windows 공통). pg 는 deploy/node_modules 에서 찾는다.
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+let pg;
+try { pg = createRequire(path.join(ROOT, "deploy", "package.json"))("pg"); }
+catch (e) { console.error("✖ pg 모듈이 없습니다. 먼저 실행: cd deploy && npm install"); process.exit(1); }
+const envPath = path.join(ROOT, ".env");
+if (!fs.existsSync(envPath)) { console.error("✖ .env 가 없습니다: " + envPath + "  (PG_HOST·PG_PORT·PG_DB·PG_USER·PG_PASS 필요)"); process.exit(1); }
 const env = {};
-for (const line of fs.readFileSync(path.join(ROOT, ".env"), "utf8").split("\n")) {
+for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
   const m = line.match(/^([A-Z_]+)=(.*)$/);
   if (m) env[m[1]] = m[2].trim().replace(/^["']|["']$/g, "");
 }
