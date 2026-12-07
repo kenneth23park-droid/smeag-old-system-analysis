@@ -300,6 +300,7 @@ export async function feeBase(c, sidx) {
     `select s_idx, coalesce(e_name,'') e_name, coalesce(k_name,'') k_name, coalesce(uhak_id,'') uhak_id,
             upper(coalesce(s_campus,'')) campus, coalesce(course_info::text,'') course_info,
             coalesce(course_info_week::text,'') course_week, coalesce(s_period::text,'') s_period,
+            coalesce(course_info_detail::text,'') course_detail, coalesce(course_cate::text,'') course_cate,
             ${DT("s_sdate")} s_sdate, ${DT("s_edate")} s_edate, ${DT("s_departure")} s_departure,
             ${DT("s_regdate")} s_regdate, ${DT("s_date")} s_date,
             lower(coalesce(now_status,'')) now_status, coalesce(pre_pay::text,'') pre_pay,
@@ -410,6 +411,7 @@ export async function feeBase(c, sidx) {
     student: {
       s_idx: st.s_idx, e_name: st.e_name, k_name: st.k_name, uhak_id: st.uhak_id, campus: st.campus,
       course_info: st.course_info, course_week: st.course_week, s_period: st.s_period,
+      course_detail: st.course_detail, course_cate: st.course_cate,
       s_sdate: st.s_sdate, s_edate: st.s_edate, s_departure: st.s_departure, now_status: st.now_status,
       pre_pay: st.pre_pay, pre_pay_label: PREPAY_LBL[st.pre_pay] || "", exchange_rate: st.exchange_rate,
       s_nation: st.s_nation, pay_currency: payCurrency(st.s_nation), s_regdate: regDate,
