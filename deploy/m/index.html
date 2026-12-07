@@ -189,6 +189,30 @@ main.mv-main.has-search{top:calc(105px + env(safe-area-inset-top,0px))}
 .mm-ck{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.45;margin:8px 0 4px}.mm-ck input{width:20px;height:20px;flex:none;margin-top:1px}
 .mv-bed-act{margin-left:auto;min-height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--accent);background:var(--surface);color:var(--accent-ink);font-size:12px;font-weight:700;font-family:inherit}
 /* --- M_roomstat (.mvsc-r) --- */
+/* --- M_roomstat 도미토리 프리즈(❄) — 탭 IN → 탭 OUT --- */
+.mvsc-r .mv-frzbtn{min-height:34px;padding:0 12px;border:1px solid var(--install);border-radius:20px;background:var(--surface);color:var(--install);font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+.mvsc-r .mv-frzbtn.on{background:var(--install);color:#fff}
+.mvsc-r .mv-frzbar{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:var(--r);background:color-mix(in srgb,var(--install) 12%,var(--surface));border:1px solid var(--install);font-size:12.5px;color:var(--text)}
+.mvsc-r .mv-frzbar b{color:var(--install)}
+.mvsc-r .mv-frzbar button{min-height:40px;border:1px solid var(--install);border-radius:var(--r);background:var(--surface);color:var(--install);font-weight:700;font-family:inherit;font-size:13px}
+.mvsc-r .mv-room.frz-in{outline:3px solid var(--install);outline-offset:1px}
+.mvsc-r .mv-frz{font-size:10px;font-weight:700;color:#fff;background:var(--install);border-radius:5px;padding:1px 6px;flex:0 0 auto}
+.mvsc-r .mv-blk{font-size:10px;font-weight:700;color:#fff;background:var(--neutral);border-radius:5px;padding:1px 6px;flex:0 0 auto}
+.mvsc-r .mv-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:6px 0}
+.mvsc-r .mv-cal .h{font-size:10.5px;color:var(--faint);text-align:center}
+.mvsc-r .mv-cal button{min-height:38px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:13px;font-family:inherit;font-variant-numeric:tabular-nums}
+.mvsc-r .mv-cal button.rg{background:color-mix(in srgb,var(--install) 22%,var(--surface));border-color:var(--install)}
+.mvsc-r .mv-cal button.in,.mvsc-r .mv-cal button.out{background:var(--install);color:#fff;border-color:var(--install);font-weight:700}
+.mvsc-r .mv-calnav{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700;font-size:14px}
+.mvsc-r .mv-calnav button{min-width:44px;min-height:36px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);font-family:inherit;color:var(--text)}
+.mvsc-r .mv-frzsum{font-size:12px;color:var(--dim);background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:7px 9px;max-height:84px;overflow:auto;line-height:1.6}
+.mvsc-r .mv-frzrow{display:flex;gap:6px;align-items:center;font-size:13px}
+.mvsc-r .mv-frzrow input[type=date]{flex:1;min-height:40px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-family:inherit;padding:0 6px}
+.mvsc-r .mv-frzgo{width:100%;min-height:46px;border:none;border-radius:var(--r);background:var(--install);color:#fff;font-size:15px;font-weight:700;font-family:inherit}
+.mvsc-r .mv-frzgo:disabled{opacity:.55}
+.mvsc-r .mv-blkli{display:flex;align-items:center;gap:6px;font-size:12px;padding:5px 0;border-top:1px dashed var(--border)}
+.mvsc-r .mv-blkli span.d{flex:1;font-variant-numeric:tabular-nums}
+.mvsc-r .mv-blkli button{min-height:32px;border:1px solid var(--female);color:var(--female);background:var(--surface);border-radius:7px;font-family:inherit;font-size:12px}
 .mvsc-r .mv-roomstat{display:flex;flex-direction:column;gap:10px}.mvsc-r .mv-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 2px 0}.mvsc-r .mv-hd-t{font-size:16px;color:var(--text);font-weight:600}.mvsc-r .mv-hd-t b{color:var(--accent);font-weight:700}.mvsc-r .mv-hd-s{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}.mvsc-r .mv-ctl{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mvsc-r .mv-sel{min-height:44px;padding:0 10px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text);font-size:14px;font-family:inherit;width:100%;-webkit-appearance:none;appearance:none}.mvsc-r .mv-sel:focus{outline:2px solid var(--accent-weak);outline-offset:1px;border-color:var(--accent)}.mvsc-r .mv-month{font-variant-numeric:tabular-nums}.mvsc-r .mv-rs-body{display:flex;flex-direction:column;gap:8px}.mvsc-r .mv-legend{display:flex;flex-wrap:wrap;gap:6px 12px;padding:8px 10px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r);font-size:11px;color:var(--dim)}.mvsc-r .mv-legend span{display:inline-flex;align-items:center;gap:5px}.mvsc-r .mv-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}.mvsc-r .mv-count{font-size:12px;color:var(--dim);padding:2px 2px}.mvsc-r .mv-cat{position:sticky;top:0;z-index:1;font-size:12px;font-weight:700;color:var(--accent-ink);background:var(--accent-weak);padding:6px 10px;border-radius:6px;margin-top:4px;letter-spacing:.02em}.mvsc-r .mv-room{width:100%;text-align:left;display:flex;flex-direction:column;gap:8px;background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--border);border-radius:var(--r);padding:10px 12px;min-height:44px;box-shadow:var(--shadow);cursor:pointer}.mvsc-r .mv-room:active{background:var(--surface-2)}.mvsc-r .mv-room:focus-visible{outline:2px solid var(--accent);outline-offset:1px}.mvsc-r .mv-room-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.mvsc-r .mv-rno{font-size:14px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;word-break:break-all}.mvsc-r .mv-tags{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}.mvsc-r .mv-per{font-size:11px;color:var(--dim);background:var(--surface-2);border:1px solid var(--border);border-radius:20px;padding:2px 8px}.mvsc-r .mv-gb{font-size:11px;font-weight:700;border-radius:20px;padding:2px 8px;color:#fff}.mvsc-r .mv-gm{background:var(--male)}.mvsc-r .mv-gf{background:var(--female)}.mvsc-r .mv-gfam{background:var(--family)}.mvsc-r .mv-beds{display:flex;flex-direction:column;gap:4px}.mvsc-r .mv-bed{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text)}.mvsc-r .mv-dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}.mvsc-r .mv-nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mvsc-r .mv-empty{color:var(--faint)}.mvsc-r .mv-st{font-size:11px;color:var(--dim);background:var(--surface-2);border-radius:5px;padding:1px 6px;flex:0 0 auto}.mvsc-r .mv-hold{font-size:10px;font-weight:700;color:var(--warn);border:1px solid var(--warn);border-radius:5px;padding:0 5px;flex:0 0 auto}.mvsc-r .mv-occ{font-size:11px;color:var(--faint);align-self:flex-end}.mvsc-r .mv-more{width:100%;min-height:44px;border:1px dashed var(--border);border-radius:var(--r);background:var(--surface-2);color:var(--accent-ink);font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}.mvsc-r .mv-more:active{background:var(--surface)}.mvsc-r .mv-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r)}.mvsc-r .mv-msg{padding:22px 14px;text-align:center;color:var(--dim);font-size:13px}.mvsc-r .mv-sh-head{display:flex;flex-direction:column;gap:4px;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:10px}.mvsc-r .mv-sh-rno{font-size:17px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;word-break:break-all}.mvsc-r .mv-sh-meta{font-size:12px;color:var(--dim);display:flex;align-items:center;gap:6px;flex-wrap:wrap}.mvsc-r .mv-sh-month{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}.mvsc-r .mv-sh-body{display:flex;flex-direction:column;gap:10px}.mvsc-r .mv-sh-bed{background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r);padding:9px 11px}.mvsc-r .mv-sh-bedname{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.mvsc-r .mv-sh-cur{font-weight:700}.mvsc-r .mv-tl{display:flex;flex-direction:column;gap:5px}.mvsc-r .mv-tl.mv-empty{font-size:12px;padding:2px 0}.mvsc-r .mv-tl-row{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text)}.mvsc-r .mv-tl-date{color:var(--dim);flex:0 0 auto}.mvsc-r .mv-tl-nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;color:var(--text)}.mvsc-r .mv-sh-note{display:flex;flex-direction:column;gap:5px;margin-top:2px}.mvsc-r .mv-sh-note label{font-size:12px;color:var(--dim)}.mvsc-r .mv-note-in{width:100%;min-height:56px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text);font-family:inherit;font-size:13px;padding:8px;resize:vertical;box-sizing:border-box}.mvsc-r .mv-move{width:100%;min-height:46px;border:none;border-radius:var(--r);background:var(--accent);color:var(--accent-ink);font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;margin-top:2px}.mvsc-r .mv-move:active{filter:brightness(.94)}
 /* --- M_pickup (.mvsc-p) --- */
 
@@ -254,7 +278,7 @@ const MVPARTS_URL={
   'bbs/board.php?bo_table=office_GAC':['boards'], 'bbs/board.php?bo_table=office_holding':['boards'],
   'bbs/board.php?bo_table=office_share':['boards'],
 };
-function mvLiveMonth(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
+function mvLiveMonth(){if(window.MV_RS_MONTH)return window.MV_RS_MONTH;const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
 function mvLiveTag(state){
   const b=document.getElementById('mvLiveBtn');if(!b)return;
   const t=MVLIVE.ts?new Date(MVLIVE.ts).toLocaleTimeString('ko-KR',{hour12:false}):'';
@@ -1304,7 +1328,7 @@ function mmOcc(b,day,sid){
 }
 function mmStudents(){
   return ((typeof REAL!=='undefined'&&REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[]).filter(r=>r[18])
-    .map(r=>({sid:+r[18],name:r[2]||r[3]||'',kor:r[3]||'',sex:r[5]||'',nat:r[1]||'',end:r[9]||'',room:r[13]||''}));
+    .map(r=>({sid:+r[18],name:r[2]||r[3]||'',kor:r[3]||'',sex:r[5]||'',nat:r[1]||'',start:String(r[8]||'').slice(0,10),end:r[9]||'',room:r[13]||''}));
 }
 async function mmRefresh(){
   try{await mvLiveSync({k:'roomstat'},true);}catch(e){}
@@ -1313,7 +1337,7 @@ async function mmRefresh(){
 // o: {sid, name, rid, title}
 function mvMoveOpen(o){
   o=o||{};const T=mvT,E=s=>esc(s==null?'':String(s));
-  const beds=mmBeds();
+  let beds=mmBeds();
   if(!beds.length){toast(T('배치도 필요','Dormitory data needed'),T('기숙사현황을 한 번 열어 방·침대 정보를 불러오세요.','Open Dormitory Status once to load rooms and beds.'),false);return;}
   const studs=mmStudents();
   const groups=[...new Set(beds.map(b=>b.gname))];
@@ -1329,6 +1353,7 @@ function mvMoveOpen(o){
       +'<div><label class="mm-l">'+T('침대','Bed')+'</label><select id="mmBed" class="mm-i" disabled></select></div></div>'
     +'<div class="mm-2"><div><label class="mm-l">'+T('이동일','Date')+'</label><input id="mmDate" type="date" class="mm-i" value="'+mmToday()+'"></div>'
       +'<div><label class="mm-l">'+T('시각','Time')+'</label><input id="mmTime" type="time" class="mm-i" value="09:30"></div></div>'
+    +'<label class="mm-l">'+T('배정 종료일 (기간 나눠 배정 시 · 비우면 퇴실일까지)','Assignment end (split stay · blank = until checkout)')+'</label><input id="mmEnd" type="date" class="mm-i" value="'+E(/^\d{4}-\d{2}-\d{2}$/.test(o.end||'')?o.end:'')+'">'
     +'<div class="mm-2"><div><label class="mm-l">'+T('신청 룸타입(인실)','Requested type')+'</label><input id="mmRt" type="number" min="1" max="12" class="mm-i"></div>'
       +'<div><label class="mm-l">'+T('사유','Reason')+'</label><input id="mmReason" class="mm-i" maxlength="200"></div></div>'
     +'<div id="mmChk" class="mm-chk"></div>'
@@ -1360,11 +1385,19 @@ function mvMoveOpen(o){
   };
   $('mmRoom').onchange=()=>{fillBeds();check();};
   $('mmBed').onchange=check;
-  ['mmDate','mmTime'].forEach(id=>$(id).addEventListener('change',()=>{if($('mmRoom').value)fillBeds();check();}));
+  ['mmDate','mmTime','mmEnd'].forEach(id=>$(id).addEventListener('change',()=>{if($('mmRoom').value)fillBeds();check();}));
   const plannedAt=()=>{const d=$('mmDate').value,t=$('mmTime').value||'09:30';return d?d+'T'+t+':00+08:00':'';};
 
   async function loadFacts(){
     if(!stu)return;
+    // 입학 전 학생: 이동일이 시작일보다 앞이면 시작일로(오늘로 두면 현재 재실자와 겹쳐 ⛔)
+    const s0=(studs.find(x=>x.sid===+stu.sid)||{}).start||'';
+    // 학생 기간이 받아 둔 배치도 창(±6개월) 밖이면 그 달 기준으로 다시 받아 침대 점유를 정확히 한다
+    {const e0=String((studs.find(x=>x.sid===+stu.sid)||{}).end||'').slice(0,10),a0=s0>$('mmDate').value?s0:$('mmDate').value,rs=REAL&&REAL.roomstat;
+     if(/^\d{4}-\d{2}-\d{2}$/.test(a0)&&!(rs&&rs.from<=a0&&rs.to>=(e0||a0))){window.MV_RS_MONTH=a0.slice(0,7);
+       try{await mvLiveSync({k:'roomstat'},true);}catch(e){} beds=mmBeds();if($('mmRoom').value)fillBeds();}}
+    if(/^\d{4}-\d{2}-\d{2}$/.test(s0)&&$('mmDate').value<s0){$('mmDate').value=s0;if($('mmRoom').value)fillBeds();
+      toast(T('이동일 조정','Date adjusted'),T('입학 전 학생이라 이동일을 시작일 '+s0+' 로 맞췄습니다.','Student starts on '+s0+'; move date set to the start date.'),true);check();}
     const j=await mmApi('GET','op=facts&s_idx='+stu.sid);const f=(j&&j.facts)||{};
     if(f.requested_room_type&&!$('mmRt').value)$('mmRt').value=f.requested_room_type;
     $('mmFacts').innerHTML=E((f.gender_raw||'?').toUpperCase())+' · '+E((f.s_nation||'').toUpperCase())
@@ -1386,8 +1419,11 @@ function mvMoveOpen(o){
   async function check(){
     const box=$('mmChk');
     if(!stu||!$('mmBed').value||!plannedAt()){box.innerHTML='<div class="mm-note">'+T('학생·침대·날짜를 고르면 서버가 충돌을 검사합니다.','Pick student, bed and date to run the server check.')+'</div>';$('mmSave').disabled=true;return;}
+    const endD=$('mmEnd').value;
+    if(endD&&endD<$('mmDate').value){box.innerHTML='<div class="mm-msg err">⛔ '+T('배정 종료일이 이동일보다 빠릅니다.','End date is before the move date.')+'</div>';$('mmSave').disabled=true;return;}
     box.innerHTML='<div class="mm-note">'+T('검사 중…','Checking…')+'</div>';
-    const j=await mmApi('GET',new URLSearchParams({op:'validate',s_idx:stu.sid,to_r_idx:$('mmBed').value,at:plannedAt()}).toString());
+    const vq=new URLSearchParams({op:'validate',s_idx:stu.sid,to_r_idx:$('mmBed').value,at:plannedAt()});if(endD)vq.set('end_date',endD);
+    const j=await mmApi('GET',vq.toString());
     if(!j.ok){box.innerHTML='<div class="mm-msg err">'+E(j.message||j.error)+'</div>';$('mmSave').disabled=true;return;}
     last=j.validate||{};
     const li=(a,c,ic)=>(a||[]).map(x=>'<div class="mm-msg '+c+'">'+ic+' '+E(x.message)+'</div>').join('');
@@ -1407,10 +1443,12 @@ function mvMoveOpen(o){
     if(now&&day<=today&&!confirm(T('오늘 이동으로 등록→확정→완료까지 처리해 실제 방을 바꿉니다. 되돌릴 수 없습니다. 진행할까요?','This registers, confirms and completes the move today, changing the actual room. It cannot be undone. Continue?')))return;
     busy=true;$('mmSave').disabled=true;$('mmSave').textContent=T('저장 중…','Saving…');
     const facts={};if($('mmRt').value)facts.requested_room_type=$('mmRt').value;
+    if($('mmEnd').value&&$('mmEnd').value<day){toast(T('기간 오류','Invalid period'),T('배정 종료일이 이동일보다 빠릅니다.','End date is before the move date.'),false);return;}
     const body={op:'create',s_idx:stu.sid,to_r_idx:+$('mmBed').value,planned_move_at:plannedAt(),
+      end_date:$('mmEnd').value||null,
       move_reason:$('mmReason').value.trim()||null,exception_reason:$('mmEx').value.trim()||null,
       facts:Object.keys(facts).length?facts:undefined,
-      idem:('mv:'+stu.sid+':'+$('mmBed').value+':'+plannedAt()).replace(/[^\w:.-]/g,'')};
+      idem:('mv:'+stu.sid+':'+$('mmBed').value+':'+plannedAt()+':'+($('mmEnd').value||'')).replace(/[^\w:.-]/g,'')};
     const why=x=>E(x.message||x.error||'')+(()=>{const d=[].concat(x.blocks||[],x.info_required||[]).map(y=>y.message).join(' / ');return d?' — '+E(d):'';})();
     try{
       const j=await mmApi('POST',body);
@@ -1437,6 +1475,26 @@ function mvMoveOpen(o){
 /* ===== M_roomstat ===== */
 (function(){
   var state = { center:'', gender:'', group:'', per:'', month:'2026-07', limit:25 };
+  // ❄ 도미토리 프리즈 — 데스크톱 배치도와 같은 원장(/api/blocks, reason=FREEZE)
+  var frz = { on:false, a:null };                 // a = IN 으로 탭한 방의 BX 키
+  var MVBLK = { list:[], loaded:false, loading:false };
+  function blkUser(){ try{ return (JSON.parse(sessionStorage.getItem('smeag_admin_session')||'{}').username)||'anonymous'; }catch(e){ return 'anonymous'; } }
+  function bxOf(grpName, no){ return 'BX|'+String(grpName||'').split('/')[0].trim().toUpperCase()+'|'+String(no||'').toUpperCase().trim(); }
+  function blkHash(x){ var h=5381; for(var i=0;i<x.length;i++){ h=((h<<5)+h)^x.charCodeAt(i); h=h>>>0; } return 'k'+h.toString(36)+String(x.length); }
+  function blkLoad(force, done){
+    if(MVBLK.loading) return; if(MVBLK.loaded && !force){ if(done) done(); return; }
+    MVBLK.loading=true;
+    fetch('/api/blocks',{credentials:'same-origin',headers:{'X-SME-User':blkUser()}})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ if(j&&j.ok){ MVBLK.list=j.blocks||[]; } })
+      .catch(function(){})
+      .then(function(){ MVBLK.loading=false; MVBLK.loaded=true; if(done) done(); });
+  }
+  // 이 방의 활성 블록 중 기준월과 겹치는 것(무기한 포함)
+  function roomBlks(key){
+    var mS=state.month+'-01', mE=state.month+'-31';
+    return MVBLK.list.filter(function(b){ return b.room_key===key && (!b.from_date || (b.from_date<=mE && b.to_date>=mS)); });
+  }
 
   function esc2(s){ return (typeof esc==='function') ? esc(s) : String(s==null?'':s); }
   function categoryOf(n){ return String(n||'').split('/')[0]; }
@@ -1526,9 +1584,13 @@ function mvMoveOpen(o){
     if(!beds.length){
       lines='<div class="mv-bed"><span class="mv-dot" style="background:var(--empty)"></span><span class="mv-nm mv-empty">배정정보 없음</span></div>';
     }
-    return '<div class="mv-room" data-g="'+item.g+'" data-rm="'+item.rm+'" tabindex="0" style="border-left-color:'+borderColor+'">'
-      + '<div class="mv-room-top"><span class="mv-rno">'+esc2(room.no||'-')+'</span>'
-      + '<span class="mv-tags"><span class="mv-per">'+esc2(room.per||'')+'</span>'+genderBadge(room.gender)+'</span></div>'
+    var bx=bxOf((REAL.roomstat.groups[item.g]||{}).name, room.no), bl=roomBlks(bx), bdg='';
+    var fz=bl.filter(function(b){return b.reason==='FREEZE';});
+    if(fz.length) bdg+='<span class="mv-frz">❄ '+(fz[0].from_date?esc2(fz[0].from_date.slice(5))+'~'+esc2(fz[0].to_date.slice(5)):'∞')+'</span>';
+    if(bl.length>fz.length) bdg+='<span class="mv-blk">🔒</span>';
+    return '<div class="mv-room'+(frz.on&&frz.a===bx?' frz-in':'')+'" data-g="'+item.g+'" data-rm="'+item.rm+'" data-bx="'+esc2(bx)+'" tabindex="0" style="border-left-color:'+(fz.length?'var(--install)':borderColor)+'">'
+      + '<div class="mv-room-top"><span class="mv-rno">'+(frz.on&&frz.a===bx?'<span class="mv-frz">IN</span> ':'')+esc2(room.no||'-')+'</span>'
+      + '<span class="mv-tags">'+bdg+'<span class="mv-per">'+esc2(room.per||'')+'</span>'+genderBadge(room.gender)+'</span></div>'
       + '<div class="mv-beds">'+lines+'</div>'
       + '<div class="mv-occ" style="font-variant-numeric:tabular-nums">점유 '+occ+'/'+beds.length+'</div>'
       + '</div>';
@@ -1558,6 +1620,13 @@ function mvMoveOpen(o){
     var total=list.length;
     var slice=list.slice(0, state.limit);
     var html=legend();
+    if(frz.on){
+      html+='<div class="mv-frzbar"><div>❄ <b>'+mvT('프리즈 모드','Freeze mode')+'</b> — '
+        +(frz.a?mvT('IN: ','IN: ')+'<b>'+esc2(frz.a.split('|').slice(1).join(' '))+'</b> · '+mvT('끝 방(OUT)을 탭하세요','tap the last room (OUT)')
+               :mvT('첫 방(IN)을 탭 → 끝 방(OUT)을 탭','Tap first room (IN) → tap last room (OUT)'))+'</div>'
+        +'<button data-frzall="1">📅 '+mvT('날짜만 프리즈 — 이 목록 전체 '+total+'개 방','Freeze dates — all '+total+' rooms in this list')+'</button>'
+        +(frz.a?'<button data-frzx="1">'+mvT('IN 취소','Cancel IN')+'</button>':'')+'</div>';
+    }
     html+='<div class="mv-count" style="font-variant-numeric:tabular-nums">'+esc2(state.center)+' · '+esc2(state.month)+' · 총 '+total+'개 방</div>';
     var curCat=null;
     for(var i=0;i<slice.length;i++){
@@ -1615,6 +1684,14 @@ function mvMoveOpen(o){
       body+='</div>';
     }
     if(!beds.length) body='<div class="mv-sh-bed mv-empty">배정 정보가 없습니다.</div>';
+    var bl=roomBlks(bxOf(grp.name, room.no));
+    if(bl.length){
+      body+='<div class="mv-sh-bed"><div class="mv-sh-bedname">❄ '+mvT('프리즈 · 방막기','Freeze · Blocks')+'</div>'
+        + bl.map(function(b){ return '<div class="mv-blkli"><span class="'+(b.reason==='FREEZE'?'mv-frz':'mv-blk')+'">'+(b.reason==='FREEZE'?'❄ FREEZE':'🔒 '+esc2(b.reason))+'</span>'
+          +'<span class="d">'+(b.from_date?esc2(b.from_date)+' ~ '+esc2(b.to_date):mvT('무기한','Indefinite'))+(b.bed_no?' · BED '+b.bed_no:'')+(b.memo?' · '+esc2(b.memo):'')+'</span>'
+          +'<button data-blkrel="'+b.id+'">🔓 '+mvT('해제','Release')+'</button></div>'; }).join('')
+        +'<div id="mvRelBox"></div></div>';
+    }
     var note='<div class="mm-note">'+mvT('오늘 기준: 재실 학생은 [↔ 방이동], 빈 침대는 [＋ 방배정]. 서버가 충돌을 검사한 뒤 Supabase 에 저장합니다.','As of today: [↔ Move] for occupants, [＋ Assign] for empty beds. The server checks conflicts, then saves to Supabase.')+'</div>';
     return head+'<div class="mv-sh-body">'+body+note+'</div>';
   }
@@ -1631,9 +1708,111 @@ function mvMoveOpen(o){
         if(mv){mvMoveOpen({sid:+mv.getAttribute('data-mvsid'),name:mv.getAttribute('data-mvnm')||'',
           title:mvT('방이동 · ','Move · ')+(mv.getAttribute('data-mvnm')||'')});return;}
         var as=e.target.closest('[data-mvrid]');
-        if(as){mvMoveOpen({rid:+as.getAttribute('data-mvrid'),title:mvT('방배정 · ','Assign · ')+(room.no||'')});}
+        if(as){mvMoveOpen({rid:+as.getAttribute('data-mvrid'),title:mvT('방배정 · ','Assign · ')+(room.no||'')});return;}
+        var rl=e.target.closest('[data-blkrel]');
+        if(rl){ askRelease(sheet, +rl.getAttribute('data-blkrel'), function(){ openRoomSheet(g, rm); }); }
       };
     }
+  }
+
+  // 해제 = 원장 삭제 → 로그인 비밀번호 재확인(데스크톱 askDeletePassword 와 같은 /api/auth confirm 토큰)
+  function askRelease(sheet, id, after){
+    var box=sheet.querySelector('#mvRelBox'); if(!box) return;
+    box.innerHTML='<div class="mv-frzrow" style="margin-top:8px"><input type="password" id="mvRelPw" class="mv-sel" style="min-height:40px" placeholder="'+mvT('비밀번호 재확인','Re-enter password')+'" autocomplete="current-password">'
+      +'<button class="mv-frzbtn" id="mvRelGo" style="border-color:var(--female);color:var(--female)">🔓 '+mvT('해제','Release')+'</button></div>';
+    var pw=box.querySelector('#mvRelPw'), go=box.querySelector('#mvRelGo'); pw.focus();
+    go.onclick=function(){
+      if(go.disabled||!pw.value) return; go.disabled=true;
+      fetch('/api/auth',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json'},
+        body:JSON.stringify({action:'confirm',password:pw.value,purpose:'delete'})})
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          if(!(j&&j.ok&&j.confirm)){ go.disabled=false; toast(mvT('확인 실패','Check failed'),(j&&j.message)||mvT('비밀번호가 올바르지 않습니다','Wrong password'),false); return null; }
+          return fetch('/api/blocks',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-SME-User':blkUser()},
+            body:JSON.stringify({op:'release',items:[{id:id}],confirm:j.confirm})}).then(function(r){ return r.json(); });
+        })
+        .then(function(j){ if(!j) return;
+          if(!j.ok){ go.disabled=false; toast(mvT('해제 실패','Release failed'),j.error||'',false); return; }
+          toast(mvT('해제 완료','Released'),'',true);
+          blkLoad(true, function(){ var b=document.querySelector('.mv-roomstat .mv-rs-body'); if(b) b.innerHTML=renderResults(); after&&after(); });
+        })
+        .catch(function(){ go.disabled=false; toast(mvT('해제 실패','Release failed'),mvT('서버 응답 없음','No server response'),false); });
+    };
+  }
+
+  // ❄ 프리즈 시트 — 호실 범위(탭 IN/OUT 으로 고름) × 달력에서 탭 IN → 탭 OUT 으로 고른 기간
+  function openFreezeSheet(items, kind){
+    var keys=items.map(function(it){ return bxOf((REAL.roomstat.groups[it.g]||{}).name, it.room.no); });
+    var lab=function(k){ var p=k.split('|'); return (p[1]||'')+' '+(p[2]||''); };
+    var cal={ ym:state.month, from:'', to:'', indef: kind==='room' };
+    var nonce='frz:'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);   // 시트 1회 열림 단위 멱등키(해제 후 재프리즈 허용)
+    function days(ym){ var y=+ym.slice(0,4), m=+ym.slice(5,7); return new Date(Date.UTC(y,m,0)).getUTCDate(); }
+    function first(ym){ var y=+ym.slice(0,4), m=+ym.slice(5,7); return new Date(Date.UTC(y,m-1,1)).getUTCDay(); }
+    function shift(ym,d){ var y=+ym.slice(0,4), m=+ym.slice(5,7)-1+d; y+=Math.floor(m/12); m=((m%12)+12)%12; return y+'-'+String(m+1).padStart(2,'0'); }
+    function calHtml(){
+      var h='<div class="mv-calnav"><button data-calm="-1">‹</button><span>'+esc2(cal.ym)+'</span><button data-calm="1">›</button></div><div class="mv-cal">';
+      (LANG==='en'?['S','M','T','W','T','F','S']:['일','월','화','수','목','금','토']).forEach(function(w){ h+='<span class="h">'+w+'</span>'; });
+      for(var i=0;i<first(cal.ym);i++) h+='<span></span>';
+      for(var d=1; d<=days(cal.ym); d++){
+        var ds=cal.ym+'-'+String(d).padStart(2,'0'), c='';
+        if(ds===cal.from) c='in'; else if(ds===cal.to) c='out';
+        else if(cal.from&&cal.to&&ds>cal.from&&ds<cal.to) c='rg';
+        h+='<button class="'+c+'" data-day="'+ds+'"'+(cal.indef?' disabled':'')+'>'+d+'</button>';
+      }
+      return h+'</div>';
+    }
+    function nDays(){ return (cal.from&&cal.to)?Math.round((Date.parse(cal.to)-Date.parse(cal.from))/864e5)+1:0; }
+    function paint(){
+      bd.querySelector('#mvCalBox').innerHTML=calHtml();
+      bd.querySelector('#mvFzFrom').value=cal.from; bd.querySelector('#mvFzTo').value=cal.to;
+      bd.querySelector('#mvFzFrom').disabled=bd.querySelector('#mvFzTo').disabled=cal.indef;
+      bd.querySelector('#mvFzHint').textContent=cal.indef?mvT('무기한 — 해제할 때까지','Indefinite — until released')
+        :!cal.from?mvT('달력에서 시작일(IN)을 탭하세요','Tap the start day (IN)')
+        :!cal.to?mvT('종료일(OUT)을 탭하세요','Tap the end day (OUT)')
+        :cal.from+' ~ '+cal.to+' · '+nDays()+mvT('일','d');
+      bd.querySelector('.mv-frzgo').disabled=!(cal.indef||(cal.from&&cal.to));
+    }
+    var html='<div class="mv-frzsum"><b>'+keys.length+'</b>'+mvT('개 호실 · ',' rooms · ')+keys.slice(0,200).map(function(k){return esc2(lab(k));}).join(' · ')+(keys.length>200?' …':'')+'</div>'
+      +'<label class="mv-frzrow" style="margin-top:10px"><input type="checkbox" id="mvFzIndef"'+(cal.indef?' checked':'')+'> '+mvT('무기한 (해제할 때까지)','Indefinite (until released)')+'</label>'
+      +'<div id="mvCalBox"></div>'
+      +'<div class="mv-frzrow"><input type="date" id="mvFzFrom"> ~ <input type="date" id="mvFzTo"></div>'
+      +'<div id="mvFzHint" style="font-size:12.5px;font-weight:700;color:var(--install);margin:6px 0"></div>'
+      +'<input id="mvFzMemo" class="mv-sel" maxlength="200" placeholder="'+mvT('메모(선택) 예: 리모델링','Memo (optional) e.g. renovation')+'" style="margin-bottom:6px">'
+      +'<div class="mm-note" style="margin-bottom:8px">'+mvT('현재 재실자는 그대로 두고, 이 기간의 새 배정·방 이동만 막습니다.','Current occupants stay; only new assignments and moves are blocked.')+'</div>'
+      +'<button class="mv-frzgo">❄ '+mvT('프리즈 ','Freeze ')+keys.length+mvT('개 호실',' rooms')+'</button>';
+    var bd=openSheet('❄ '+mvT('도미토리 프리즈','Dormitory freeze'), html);
+    paint();
+    bd.onclick=function(e){
+      var nv=e.target.closest('[data-calm]'); if(nv){ cal.ym=shift(cal.ym,+nv.getAttribute('data-calm')); paint(); return; }
+      var dy=e.target.closest('[data-day]');
+      if(dy){ var ds=dy.getAttribute('data-day');
+        if(!cal.from||cal.to){ cal.from=ds; cal.to=''; }            // 탭 IN (다시 탭하면 새로 시작)
+        else if(ds<cal.from){ cal.to=cal.from; cal.from=ds; }       // 탭 OUT (앞쪽을 눌러도 범위로)
+        else cal.to=ds;
+        paint(); return; }
+      var go=e.target.closest('.mv-frzgo'); if(!go||go.disabled) return;
+      go.disabled=true;                                              // 더블서밋 가드
+      var from=cal.indef?null:cal.from, to=cal.indef?null:cal.to, memo=(bd.querySelector('#mvFzMemo').value||'').trim();
+      var its=keys.map(function(k){ var p=k.split('|'); return {room_key:k,bed_no:0,group_name:p[1]||'',room_no:p[2]||'',campus:centerOf(p[1]||'')}; });
+      var sig='block:'+(from||'-')+':'+(to||'-')+':FREEZE:'+keys.map(function(k){return k+'#0';}).sort().join(',');
+      fetch('/api/blocks',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-SME-User':blkUser()},
+        body:JSON.stringify({op:'block',items:its,from:from,to:to,reason:'FREEZE',memo:memo||null,idem:nonce+':'+blkHash(sig)})})
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          if(!j||!j.ok){ go.disabled=false; toast(mvT('프리즈 실패','Freeze failed'),(j&&j.error)||'',false); return; }
+          if(window.adminAuthLog) try{ window.adminAuthLog('room_freeze',{kind:kind,rooms:keys.length,from:from,to:to,ok:true},'update'); }catch(_){}
+          closeSheet(); toast(mvT('프리즈 완료','Frozen'),keys.length+mvT('개 호실 · ',' rooms · ')+(from?from+'~'+to:mvT('무기한','indefinite')),true);
+          blkLoad(true, function(){ var b=document.querySelector('.mv-roomstat .mv-rs-body'); if(b) b.innerHTML=renderResults(); });
+        })
+        .catch(function(){ go.disabled=false; toast(mvT('프리즈 실패','Freeze failed'),mvT('서버 응답 없음','No server response'),false); });
+    };
+    bd.onchange=function(e){
+      if(e.target.id==='mvFzIndef'){ cal.indef=e.target.checked; paint(); }
+      else if(e.target.id==='mvFzFrom'||e.target.id==='mvFzTo'){
+        cal.from=bd.querySelector('#mvFzFrom').value; cal.to=bd.querySelector('#mvFzTo').value;
+        if(cal.from&&cal.to&&cal.to<cal.from){ var t=cal.from; cal.from=cal.to; cal.to=t; }
+        if(cal.from) cal.ym=cal.from.slice(0,7); paint(); }
+    };
   }
 
   function controls(){
@@ -1665,7 +1844,7 @@ function mvMoveOpen(o){
 
   window.M_roomstat = function(ctx){
     return '<div class="mv-sec mv-roomstat">'
-      + '<div class="mv-hd"><span class="mv-hd-t">기숙사현황 <b>배치도</b></span><span class="mv-hd-s">room_reserve</span></div>'
+      + '<div class="mv-hd"><span class="mv-hd-t">기숙사현황 <b>배치도</b></span><button class="mv-frzbtn'+(frz.on?' on':'')+'" data-frz="1">❄ '+mvT('프리즈','Freeze')+'</button></div>'
       + controls()
       + '<div class="mv-rs-body">'+renderResults()+'</div>'
       + '</div>';
@@ -1675,6 +1854,7 @@ function mvMoveOpen(o){
     if(!root) return;
     var body=root.querySelector('.mv-rs-body');
     function rerender(){ if(body) body.innerHTML=renderResults(); }
+    blkLoad(false, rerender);                         // 프리즈·방막기 원장 1회 로드 → 카드 배지
     root.addEventListener('change', function(e){
       var s=e.target.closest('[data-ctl]'); if(!s) return;
       var k=s.getAttribute('data-ctl');
@@ -1690,7 +1870,21 @@ function mvMoveOpen(o){
     root.addEventListener('click', function(e){
       var more=e.target.closest('[data-more]');
       if(more){ state.limit+=25; rerender(); return; }
+      var fb=e.target.closest('[data-frz]');
+      if(fb){ frz.on=!frz.on; frz.a=null; fb.classList.toggle('on',frz.on); rerender(); return; }
+      if(e.target.closest('[data-frzx]')){ frz.a=null; rerender(); return; }
+      if(e.target.closest('[data-frzall]')){ var all=collectRooms(); if(all.length) openFreezeSheet(all,'date'); return; }
       var card=e.target.closest('.mv-room[data-g]');
+      if(card && frz.on){                             // ❄ 탭 IN → 탭 OUT (보이는 목록 순서로 범위)
+        var bx=card.getAttribute('data-bx');
+        if(!frz.a){ frz.a=bx; rerender(); return; }
+        var list=collectRooms(), keyOf=function(it){ return bxOf((REAL.roomstat.groups[it.g]||{}).name, it.room.no); };
+        var i0=-1,i1=-1; list.forEach(function(it,i){ var k=keyOf(it); if(k===frz.a)i0=i; if(k===bx)i1=i; });
+        frz.a=null; rerender();
+        if(i0<0||i1<0) return;
+        if(i0>i1){ var t=i0; i0=i1; i1=t; }
+        openFreezeSheet(list.slice(i0,i1+1),'room'); return;
+      }
       if(card){ openRoomSheet(+card.getAttribute('data-g'), +card.getAttribute('data-rm')); }
     });
     root.addEventListener('keydown', function(e){

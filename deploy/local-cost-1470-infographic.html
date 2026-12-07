@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SMEAG New System · Refund · Where "Local costs 1470" comes from (Hope)</title>
+  <style>
+    :root{
+      --bg:#07141a;
+      --bg2:#0d2028;
+      --card:#10232b;
+      --card2:#142a34;
+      --line:rgba(255,255,255,.10);
+      --text:#eaf5f8;
+      --muted:#9eb3bb;
+      --faint:#77909a;
+      --accent:#39d0bf;
+      --accent2:#78a6ff;
+      --warn:#f3c969;
+      --danger:#ff6b6b;
+      --good:#75dd8a;
+      --purple:#b690ff;
+      --shadow:0 18px 50px rgba(0,0,0,.35);
+      --radius:24px;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;background:
+      radial-gradient(circle at top left, rgba(57,208,191,.18), transparent 30%),
+      radial-gradient(circle at top right, rgba(120,166,255,.14), transparent 28%),
+      linear-gradient(180deg,var(--bg),var(--bg2) 55%, #071116);
+      color:var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    body{min-height:100vh}
+    .wrap{max-width:1440px;margin:0 auto;padding:32px 22px 48px}
+    .hero{
+      display:grid;grid-template-columns:1.2fr .8fr;gap:18px;align-items:stretch;
+      margin-bottom:18px;
+    }
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+      border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    .hero-main{padding:28px 28px 24px;position:relative;overflow:hidden}
+    .hero-main::after{
+      content:"";position:absolute;inset:auto -80px -100px auto;width:260px;height:260px;border-radius:50%;
+      background:radial-gradient(circle, rgba(57,208,191,.22), transparent 65%);
+      filter:blur(8px);pointer-events:none;
+    }
+    .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;
+      background:rgba(57,208,191,.12);color:#adfff6;border:1px solid rgba(57,208,191,.22);
+      font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+    h1{margin:14px 0 10px;font-size:clamp(30px,4vw,58px);line-height:1.03;letter-spacing:-.05em}
+    .lead{margin:0;color:var(--muted);font-size:15px;max-width:68ch;line-height:1.7}
+    .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+    .pill{padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--text);font-size:12px}
+    .hero-side{display:grid;gap:12px}
+    .stat{padding:18px;border-radius:22px;background:linear-gradient(180deg, rgba(16,35,43,.95), rgba(12,25,31,.95));
+      border:1px solid var(--line)}
+    .stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+    .stat .v{font-size:34px;font-weight:800;margin-top:8px;line-height:1}
+    .stat .d{margin-top:10px;color:var(--faint);font-size:13px;line-height:1.55}
+    .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+    .card{padding:18px 18px 16px}
+    .card h2{margin:0 0 10px;font-size:18px;letter-spacing:-.03em}
+    .card .sub{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.6}
+    .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .step{padding:15px;border-radius:18px;background:var(--card2);border:1px solid var(--line);min-height:160px}
+    .step .n{font-size:12px;color:var(--accent);font-weight:800;letter-spacing:.08em}
+    .step h3{margin:8px 0 8px;font-size:16px;line-height:1.35}
+    .step p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+    .step .tag{display:inline-flex;margin-top:12px;padding:6px 9px;border-radius:999px;font-size:11px;font-weight:700}
+    .tag.good{background:rgba(117,221,138,.12);color:#baf6c6}
+    .tag.warn{background:rgba(243,201,105,.12);color:#ffe4a6}
+    .tag.bad{background:rgba(255,107,107,.12);color:#ffb2b2}
+    .tag.info{background:rgba(120,166,255,.12);color:#c7d8ff}
+    .timeline{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}
+    .lane{padding:18px;border-radius:22px;background:linear-gradient(180deg, rgba(20,42,52,.95), rgba(12,26,33,.95));border:1px solid var(--line)}
+    .flow{display:grid;gap:10px;margin-top:8px}
+    .flow-item{display:grid;grid-template-columns:88px 1fr;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+    .flow-item:last-child{border-bottom:0;padding-bottom:0}
+    .flow-item .k{color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+    .flow-item .v{color:var(--text);font-size:13px;line-height:1.55}
+    .lane h3{margin:0 0 8px;font-size:18px}
+    .matrix{display:grid;gap:12px}
+    .rule-row{display:grid;grid-template-columns:140px 1fr 110px;gap:12px;align-items:center;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+    .rule-row .left{font-weight:800}
+    .bar{height:12px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+    .fill{height:100%;border-radius:999px}
+    .fill.g1{width:88%;background:linear-gradient(90deg,var(--good),#92f0a3)}
+    .fill.g2{width:72%;background:linear-gradient(90deg,var(--warn),#ffe08b)}
+    .fill.g3{width:55%;background:linear-gradient(90deg,var(--accent2),#a9c4ff)}
+    .fill.g4{width:34%;background:linear-gradient(90deg,var(--purple),#d2bcff)}
+    .rule-row .note{color:var(--muted);text-align:right;font-size:12px}
+    .legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+    .legend span{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;border-radius:999px;background:rgba(255,255,255,.04);
+      border:1px solid var(--line);font-size:12px;color:var(--text)}
+    .dot{width:10px;height:10px;border-radius:50%}
+    .dot.good{background:var(--good)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--danger)}
+    .dot.info{background:var(--accent2)} .dot.purple{background:var(--purple)}
+    .full{grid-column:1/-1}
+    .wide8{grid-column:span 8}
+    .wide7{grid-column:span 7}
+    .wide5{grid-column:span 5}
+    .wide6{grid-column:span 6}
+    .wide4{grid-column:span 4}
+    .wide3{grid-column:span 3}
+    .compare{display:grid;grid-template-columns:1fr 40px 1fr;gap:12px;align-items:stretch;margin-top:8px}
+    .compare .box{padding:16px;border-radius:18px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+    .compare .mid{display:grid;place-items:center;color:var(--accent);font-size:24px;font-weight:900}
+    .checklist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .check{padding:13px 14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.55}
+    .check b{color:var(--text)}
+    .footer{
+      margin-top:14px;padding:14px 16px;border-radius:18px;background:rgba(57,208,191,.08);
+      border:1px solid rgba(57,208,191,.16);color:#ccfff8;font-size:13px;line-height:1.6
+    }
+    @media (max-width:1100px){
+      .hero,.timeline{grid-template-columns:1fr}
+      .steps{grid-template-columns:1fr 1fr}
+      .wide8,.wide7,.wide5,.wide6,.wide4,.wide3{grid-column:1/-1}
+      .checklist{grid-template-columns:1fr}
+      .compare{grid-template-columns:1fr}
+      .compare .mid{transform:rotate(90deg)}
+    }
+    @media (max-width:720px){
+      .wrap{padding:16px}
+      .steps{grid-template-columns:1fr}
+      .rule-row{grid-template-columns:1fr;gap:8px}
+      .rule-row .note{text-align:left}
+      h1{font-size:32px}
+    }
+    html[lang=en] .ko{display:none} html[lang=ko] .en{display:none}
+    .lang{position:fixed;top:14px;right:14px;z-index:30;padding:8px 14px;border-radius:999px;border:1px solid var(--line);
+      background:rgba(16,35,43,.9);color:var(--text);font-weight:800;font-size:12px;cursor:pointer}
+    .lang:hover{border-color:var(--accent)}
+    code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;color:#adfff6}
+  
+    .narr{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px 84px 12px 16px;
+      border-radius:18px;background:rgba(7,20,26,.92);border:1px solid rgba(57,208,191,.25);backdrop-filter:blur(10px)}
+    .narr button{padding:9px 16px;border-radius:999px;border:1px solid rgba(57,208,191,.4);background:rgba(57,208,191,.14);
+      color:#adfff6;font-weight:800;font-size:13px;cursor:pointer}
+    .narr button:hover{background:rgba(57,208,191,.25)}
+    .narr .who{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+    .narr .av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-weight:900;color:#07141a}
+    .narr .prog{flex:1;min-width:140px;height:6px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;cursor:pointer}
+    .narr .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+    .narr .t{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+    .cap{flex-basis:100%;font-size:14px;line-height:1.6;color:var(--text);min-height:1.6em}
+    [data-sec]{transition:box-shadow .4s, border-color .4s, transform .4s}
+    [data-sec].on{border-color:rgba(57,208,191,.7)!important;box-shadow:0 0 0 2px rgba(57,208,191,.35),var(--shadow);transform:translateY(-2px)}
+    .calc{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+    .calc th,.calc td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.07);text-align:right}
+    .calc th:first-child,.calc td:first-child{text-align:left}
+    .calc th{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+    .calc tr.tot td{font-weight:800;color:var(--good);border-bottom:0}
+    .src{display:block;font-size:11px;color:var(--faint)}
+    .cur{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .cur div{flex:1;min-width:150px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+    .cur b{display:block;font-size:22px;margin-top:4px}
+    .bad{color:var(--danger);text-decoration:line-through}
+    .big{font-size:56px;font-weight:900;letter-spacing:-.02em;line-height:1}
+    .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+    .trio div{padding:14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line);text-align:center}
+    .trio div.hl{border-color:var(--warn);background:rgba(243,201,105,.08)}
+    .trio b{display:block;font-size:26px;margin-top:4px}
+    .bars{margin-top:12px;display:grid;gap:8px}
+    .bars .r{display:grid;grid-template-columns:170px 1fr 70px;gap:10px;align-items:center;font-size:13px}
+    .bars .t{height:14px;border-radius:8px;background:rgba(255,255,255,.06);overflow:hidden}
+    .bars .t i{display:block;height:100%;border-radius:8px}
+</style>
+</head>
+<body>
+  <button class="lang" id="langBtn" type="button">EN</button>
+  <div class="wrap">
+    <div class="narr" id="narr">
+      <div class="who"><div class="av">H</div><div><b style="color:var(--text)">Hope</b><br/><span class="ko">나레이터</span><span class="en">Narrator</span></div></div>
+      <button id="playBtn" type="button">▶ <span class="ko">나레이션 듣기</span><span class="en">Play narration</span></button>
+      <div class="prog" id="prog"><i id="progBar"></i></div>
+      <span class="t" id="tm">0:00</span>
+      <div class="cap" id="cap"><span class="ko">▶ 를 누르면 호프가 로컬비용 1,470 의 정체를 설명합니다. 오른쪽 위 한/EN 버튼으로 나레이션 언어도 바뀝니다.</span><span class="en">Press ▶ and Hope explains where Local costs 1,470 comes from. The 한/EN button (top right) switches the narration too.</span></div>
+      <audio id="aud_ko" preload="metadata" src="audio/local1470_hope_ko.mp3"></audio>
+      <audio id="aud_en" preload="metadata" src="audio/local1470_hope_en.mp3"></audio>
+    </div>
+
+    <section class="hero" data-sec="0">
+      <div class="panel hero-main">
+        <span class="eyebrow"><span class="ko">환불 신청서 · 로컬비용</span><span class="en">Refund request · Local costs</span> · 2026-12-06</span>
+        <h1><span class="ko">1,470 은 학생이 낸 돈이 아니라<br/>GAC 칸의 기본값</span><span class="en">1,470 was never paid —<br/>it's a GAC box default</span></h1>
+        <p class="lead"><span class="ko">#101115 Huang Chen han 의 환불 신청서에 <b>Local costs $1,470</b> 이 잡혀 환불액이 부풀려졌습니다. 출처는 구전산 인보이스의 <b>GAC PRE-PAY</b> 칸(<code>student_info.fee_gac_local</code>)이고, GAC 코스가 아닌 학생에게도 기본값으로 저장돼 있었습니다. <b>GAC 코스만</b> 로컬비용으로 읽도록 고쳤습니다.</span><span class="en">#101115 Huang Chen han's refund request picked up <b>Local costs $1,470</b>, inflating the refund. It comes from the legacy invoice's <b>GAC PRE-PAY</b> box (<code>student_info.fee_gac_local</code>), saved as a default even for non-GAC students. It is now read as local costs <b>for GAC courses only</b>.</span></p>
+        <div class="meta">
+          <span class="pill"><code>legacy.student_info.fee_gac_local</code></span>
+          <span class="pill"><code>/api/edit?op=feebase</code></span>
+          <span class="pill"><span class="ko">실데이터 실측</span><span class="en">Measured on live data</span></span>
+          <span class="pill"><span class="ko">구전산 MySQL 불변</span><span class="en">Legacy MySQL untouched</span></span>
+        </div>
+      </div>
+      <div class="hero-side">
+        <div class="stat"><div class="k"><span class="ko">환불액 (#101115)</span><span class="en">Refund (#101115)</span></div><div class="v"><span class="bad">$3,090</span> → <span style="color:var(--good)">$1,620</span></div><div class="d"><span class="ko">$1,470 과다 지급 방지</span><span class="en">$1,470 overpayment prevented</span></div></div>
+        <div class="stat"><div class="k"><span class="ko">1,470 보유 학생</span><span class="en">Students holding 1,470</span></div><div class="v" style="color:var(--warn)">4,085</div><div class="d"><span class="ko">GAC 코스는 2명뿐 · 원화판 1,470,000 은 254명</span><span class="en">Only 2 on GAC · 254 more with ₩1,470,000</span></div></div>
+        <div class="stat"><div class="k"><span class="ko">인보이스 출력</span><span class="en">Printed invoice</span></div><div class="v" style="color:var(--accent)">GAC 0</div><div class="d"><span class="ko">학생용·유학원용 모두 GAC 항목 없음</span><span class="en">No GAC line on student or agency copy</span></div></div>
+      </div>
+    </section>
+
+    <section class="panel card full" data-sec="1" style="margin-bottom:14px">
+      <h2><span class="ko">1. 출처 — 구전산 인보이스 「GAC PRE-PAY」 칸</span><span class="en">1. Source — the legacy invoice “GAC PRE-PAY” box</span></h2>
+      <p class="sub"><span class="ko">GAC = 해외 대학 진학 준비 과정(GAC PREP · Level 1~3). 인보이스 수정 화면(inv_student_modify.php)에 세 칸이 한 세트로 들어 있습니다.</span><span class="en">GAC = university pathway program (GAC PREP · Level 1–3). The invoice edit screen (inv_student_modify.php) holds three fields as one set.</span></p>
+      <div class="trio">
+        <div><span class="src">fee_gac_text</span>TEXT FEE<b>600</b><span class="src"><span class="ko">원화 학생</span><span class="en">won students</span> 600,000</span></div>
+        <div><span class="src">fee_gac_application</span>APPLICATION FEE<b>2,400</b><span class="src"><span class="ko">원화 학생</span><span class="en">won students</span> 2,400,000</span></div>
+        <div class="hl"><span class="src">fee_gac_local</span>LOCAL COSTS<b style="color:var(--warn)">1,470</b><span class="src"><span class="ko">원화 학생</span><span class="en">won students</span> 1,470,000</span></div>
+      </div>
+      <div class="compare" style="margin-top:14px">
+        <div class="box"><b>#101115 · student_info</b><table class="calc"><tbody>
+          <tr><td><span class="ko">코스</span><span class="en">Course</span> <span class="src">fee_class2</span></td><td>4 weeks-ESL(CAPITAL)</td></tr>
+          <tr><td>GAC text / application / local</td><td><b style="color:var(--warn)">600 / 2400 / 1470</b></td></tr>
+          <tr><td><span class="ko">등록일 · 유학원</span><span class="en">Registered · agency</span></td><td>2026-07-06 · wegoedu</td></tr></tbody></table></div>
+        <div class="mid">=</div>
+        <div class="box"><b>#101115 · invoice #128331</b><table class="calc"><tbody>
+          <tr><td><span class="ko">입학금 · 수업료 · 기숙사</span><span class="en">Reg · tuition · dorm</span></td><td>100 / 840 / 780</td></tr>
+          <tr><td>fee_gac_local</td><td><b style="color:var(--warn)">1470</b></td></tr>
+          <tr><td><span class="ko">출력물의 GAC 항목</span><span class="en">GAC line on print</span></td><td><span class="ko">없음</span><span class="en">none</span></td></tr></tbody></table></div>
+      </div>
+      <div class="footer" style="margin-top:12px"><span class="ko">신전산 환불 신청서는 이 칸을 「Local costs」로 읽어 왔습니다(student_info.fee_gac_local · $) — 그래서 화면에 1470 이 떴습니다.</span><span class="en">The new refund form read this column as “Local costs” (student_info.fee_gac_local · $) — that's the 1470 on screen.</span></div>
+    </section>
+
+    <section class="grid">
+      <article class="panel card wide7" data-sec="2">
+        <h2><span class="ko">2. 기본값이라는 증거</span><span class="en">2. Evidence it's a default</span></h2>
+        <p class="sub"><span class="ko">legacy.student_info 전체(90,525명) 실측 · 2026-12-06</span><span class="en">Measured across legacy.student_info (90,525 students) · 2026-12-06</span></p>
+        <div class="bars">
+          <div class="r"><span>600 / 2400 / <b>1470</b></span><span class="t"><i style="width:100%;background:var(--warn)"></i></span><b>4,085</b></div>
+          <div class="r"><span>&nbsp;└ <span class="ko">그중 GAC 코스</span><span class="en">of which GAC</span></span><span class="t"><i style="width:1%;background:var(--good);min-width:4px"></i></span><b>2</b></div>
+          <div class="r"><span>600k / 2.4M / <b>1.47M</b> ₩</span><span class="t"><i style="width:6.2%;background:var(--accent2)"></i></span><b>254</b></div>
+          <div class="r"><span>&nbsp;└ <span class="ko">그중 GAC 코스</span><span class="en">of which GAC</span></span><span class="t"><i style="width:1%;background:var(--good);min-width:4px"></i></span><b>6</b></div>
+          <div class="r"><span><span class="ko">그 외 값</span><span class="en">Other values</span></span><span class="t"><i style="width:1%;background:var(--purple);min-width:4px"></i></span><b>3</b></div>
+        </div>
+        <div class="checklist" style="grid-template-columns:1fr;margin-top:12px">
+          <div class="check"><b><span class="ko">항상 세트</span><span class="en">Always a set</span></b> — <span class="ko">1470 은 언제나 600·2400 과 같이 저장 → 학생별 실비가 아니라 양식 기본값</span><span class="en">1470 always appears with 600 · 2400 → a form default, not a per-student cost</span></div>
+          <div class="check"><b><span class="ko">GAC 아님</span><span class="en">Not GAC</span></b> — <span class="ko">1470 보유 4,085명 중 4,083명이 ESL 등 일반 코스</span><span class="en">4,083 of the 4,085 are on regular courses like ESL</span></div>
+          <div class="check"><b><span class="ko">청구 안 됨</span><span class="en">Never billed</span></b> — <span class="ko">학생용·유학원용 인보이스 출력에 GAC/LOCAL COSTS 줄 0건</span><span class="en">0 GAC / LOCAL COSTS lines on the student and agency invoice prints</span></div>
+          <div class="check"><b><span class="ko">기간</span><span class="en">Period</span></b> — <span class="ko">2011-12 ~ 2026-07 등록에 분포 · 2026년 등록 3,815명 중 248명</span><span class="en">Spread over registrations 2011-12 → 2026-07 · 248 of 3,815 in 2026</span></div>
+        </div>
+      </article>
+
+      <article class="panel card wide5" data-sec="3">
+        <h2><span class="ko">3. 로컬비용은 이렇게 쓰입니다</span><span class="en">3. How local costs are used</span></h2>
+        <p class="sub"><span class="ko">GET /api/edit?op=feebase 가 기준선을 조립 → 신청서 표</span><span class="en">GET /api/edit?op=feebase builds the baseline → form table</span></p>
+        <div class="checklist" style="grid-template-columns:1fr">
+          <div class="check"><b>① fee_gac_local</b> — <span class="ko"><b>GAC 코스만</b>(fee_class2 에 GAC) 「GAC local costs」, 주통화</span><span class="en"><b>GAC courses only</b> (GAC in fee_class2) as “GAC local costs”, main currency</span> <span class="tag good">FIX</span></div>
+          <div class="check"><b>② <span class="ko">지난 접수 ETC</span><span class="en">Past request ETC</span></b> — <code>student_change.info_etc_title/price</code> <span class="ko">(페소, 비자 외)</span><span class="en">(peso, non-visa)</span></div>
+          <div class="check"><b>③ <span class="ko">센터 현지 납부</span><span class="en">Center local payments</span></b> — <code>student_payment</code> <span class="ko">전기·택시·교재·액티비티 등(페소)</span><span class="en">electricity, taxi, textbook, activities… (peso)</span></div>
+          <div class="check"><b><span class="ko">환불 · 출국 전</span><span class="en">Refund · before departure</span></b> — <span class="ko">로컬·비자 공제 0 (아직 발생 전) → 전액 환불</span><span class="en">local & visa deducted 0 (not yet incurred) → refunded in full</span></div>
+          <div class="check"><b><span class="ko">환불 · 출국 후</span><span class="en">Refund · after departure</span></b> — <span class="ko">이미 발생 → 전액 공제</span><span class="en">already incurred → fully deducted</span></div>
+          <div class="check"><b><span class="ko">코스 변경</span><span class="en">Course change</span></b> — <span class="ko">그대로 이월</span><span class="en">carried over unchanged</span></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel card full" data-sec="4" style="margin-top:14px">
+      <h2><span class="ko">4. #101115 다시 계산 — 출국 238일 전 취소</span><span class="en">4. #101115 recalculated — cancel 238 days before departure</span></h2>
+      <p class="sub"><span class="ko">2026 학비 기준 · 레거시 환불규정: 15일 이상 전이면 입학금만 공제 · 지급 통화 USD(대만)</span><span class="en">2026 tuition basis · legacy rule: 15+ days before → registration fee only · pay currency USD (Taiwan)</span></p>
+      <table class="calc">
+        <thead><tr><th><span class="ko">항목</span><span class="en">Item</span></th><th><span class="ko">등록</span><span class="en">Registered</span></th><th><span class="ko">공제</span><span class="en">Deducted</span></th><th><span class="ko">이전 환불</span><span class="en">Before</span></th><th><span class="ko">지금 환불</span><span class="en">Now</span></th></tr></thead>
+        <tbody>
+          <tr><td><span class="ko">입학금</span><span class="en">Registration fee</span> <span class="src">fee_regist1</span></td><td>$100</td><td>$100</td><td>$0</td><td>$0</td></tr>
+          <tr><td><span class="ko">수업료</span><span class="en">Tuition</span> <span class="src">fee_class1 · 4 weeks-ESL(CAPITAL)</span></td><td>$840</td><td>0</td><td>$840</td><td>$840</td></tr>
+          <tr><td><span class="ko">기숙사</span><span class="en">Dormitory</span> <span class="src">fee_dorm1 · 4 Persons/room</span></td><td>$780</td><td>0</td><td>$780</td><td>$780</td></tr>
+          <tr><td><span class="ko">로컬비용</span><span class="en">Local costs</span> <span class="src">fee_gac_local (GAC default)</span></td><td class="bad">$1,470</td><td>0</td><td class="bad">$1,470</td><td>— <span class="src"><span class="ko">줄 없음</span><span class="en">no line</span></span></td></tr>
+          <tr><td><span class="ko">비자</span><span class="en">Visa / SSP / I-card</span> <span class="src">(no record)</span></td><td>₱0</td><td>₱0</td><td>₱0</td><td>₱0</td></tr>
+          <tr class="tot"><td><span class="ko">USD 환불 지급액</span><span class="en">USD refund to pay</span></td><td>$1,720</td><td>$100</td><td class="bad">$3,090</td><td>$1,620</td></tr>
+        </tbody>
+      </table>
+      <div class="steps" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px">
+        <div class="step"><div class="n"><span class="ko">직원</span><span class="en">STAFF</span> 01</div><h3><span class="ko">실제 현지비용이 있으면</span><span class="en">If a real local cost exists</span></h3><p><span class="ko">「➕ 항목 추가」로 로컬/비자 줄을 직접 입력</span><span class="en">Enter it with “➕ Add item” as a local / visa line</span></p><span class="tag info">manual</span></div>
+        <div class="step"><div class="n"><span class="ko">직원</span><span class="en">STAFF</span> 02</div><h3><span class="ko">GAC 학생</span><span class="en">GAC students</span></h3><p><span class="ko">「GAC local costs」 줄이 보임 → 실제 수납 여부 확인 후 공제·환불 조정</span><span class="en">“GAC local costs” line shows → confirm it was collected, adjust deduction</span></p><span class="tag good">GAC</span></div>
+        <div class="step"><div class="n"><span class="ko">검증</span><span class="en">CHECK</span></div><h3><span class="ko">실데이터 확인</span><span class="en">Live data check</span></h3><p><span class="ko">#101115 로컬 줄 없음 · GAC 학생 #7709 는 ₩1,470,000 유지</span><span class="en">#101115 no local line · GAC student #7709 keeps ₩1,470,000</span></p><span class="tag good">PASS</span></div>
+      </div>
+      <div class="footer"><span class="ko">나레이션: ElevenLabs · Hope (Natural, Clear and Calm) · eleven_multilingual_v2</span><span class="en">Narration: ElevenLabs · Hope (Natural, Clear and Calm) · eleven_multilingual_v2</span></div>
+    </section>
+  </div>
+  <script>
+  (function(){
+    var b=document.getElementById('langBtn'), L='en';
+    try{L=localStorage.getItem('smeag-lang')||'en';}catch(e){}
+    var CAP={"ko": ["안녕하세요, 호프입니다. 환불 신청서에 보이던 로컬비용 1,470, 이게 어디서 왔는지 알려드릴게요. 결론부터 말하면, 1,470은 학생이 낸 돈이 아니라 구전산 인보이스의 GAC 사전납부 칸에 들어 있던 기본값이었습니다. 그래서 이 학생의 환불액은 3,090달러가 아니라 1,620달러가 맞습니다.", "출처부터 볼게요. 구전산 인보이스 수정 화면에는 GAC 프리페이라는 칸이 있습니다. GAC는 해외 대학 진학 준비 과정인데요, 이 칸에 교재비 600, 신청비 2,400, 로컬비용 1,470이 한 세트로 들어 있어요. 원화 학생은 천 배인 백사십칠만 원입니다. 저장하면 학생 정보의 fee_gac_local 칸에 그대로 기록되고, 신전산 환불 화면이 이 칸을 로컬비용으로 읽어 온 거예요. 황첸한 학생도 학생 정보와 인보이스 모두 600, 2,400, 1,470 세트가 그대로 들어 있습니다.", "왜 기본값이라고 확신하냐면요. 1,470을 가진 학생이 4,085명인데, 전부 600과 2,400이 같이 붙어 있고, 그중 4,083명은 GAC 코스가 아니라 ESL 같은 일반 코스 학생이었어요. 원화 세트도 254명 있습니다. 그리고 학생용, 유학원용 인보이스 출력물에는 GAC 항목이 아예 나오지 않습니다. 한 번도 청구된 적 없는 숫자라는 뜻이에요.", "그래서 계산 규칙을 고쳤습니다. 이제 fee_gac_local은 코스 이름에 GAC가 들어간 학생만 로컬비용으로 가져옵니다. 다른 로컬비용은 지난 변경 접수의 기타 항목과, 센터에서 받은 현지 납부 기록에서 가져와요. 환불할 때 출국 전이면 로컬과 비자는 아직 쓰지 않았으니 공제 0, 출국 후면 이미 쓴 것으로 보고 전액 공제합니다. 코스 변경 때는 그대로 이월돼요.", "황첸한 학생으로 다시 계산하면, 입학금 100달러는 공제, 출국 238일 전 취소라 수업료 840달러와 기숙사 780달러는 전액 환불, 로컬비용 줄은 사라져서 환불액은 1,620달러입니다. 실제로 받은 현지 비용이 있다면 항목 추가 버튼으로 직접 넣어 주세요. GAC 학생은 로컬비용 줄이 그대로 보이니, 실제 수납 여부만 확인하시면 됩니다. 감사합니다."], "en": ["Hi, I'm Hope. Let me explain where the Local costs of 1,470 on the refund form came from. In short, 1,470 is not money the student paid. It was a default value sitting in the GAC pre-pay box of the legacy invoice. So this student's correct refund is 1,620 dollars, not 3,090.", "Let's start with the source. The legacy invoice edit screen has a box called GAC pre-pay. GAC is a university pathway program, and that box holds a set of three values: a text fee of 600, an application fee of 2,400, and local costs of 1,470. For students billed in won, it's a thousand times that, one million four hundred seventy thousand won. When saved, it lands in the fee_gac_local column of the student record, and the new refund screen was reading that column as local costs. Huang Chen han has exactly that 600, 2,400, 1,470 set, both on the student record and on the invoice.", "Why are we sure it's a default? 4,085 students have 1,470, every one of them also has 600 and 2,400, and 4,083 of them are not on a GAC course at all. They're regular courses like ESL. Another 254 students have the won version of the same set. And the printed invoices, for both students and agencies, never show any GAC line. In other words, this number was never billed.", "So we fixed the rule. fee_gac_local now counts as local costs only when the course name contains GAC. Other local costs still come from the extra lines of earlier change requests and from local payments recorded at the center. On a refund before departure, local and visa costs haven't been used yet, so nothing is deducted. After departure they're treated as used and fully deducted. On a course change, they carry over unchanged.", "Recalculating Huang Chen han: the 100 dollar registration fee is deducted. The cancellation is 238 days before departure, so tuition of 840 and dormitory of 780 are refunded in full. The local costs line is gone, so the refund is 1,620 dollars. If the student really paid a local cost, add it with the Add item button. For GAC students the local costs line still appears, so just check that it was actually collected. Thank you."]};
+    var A={ko:document.getElementById('aud_ko'),en:document.getElementById('aud_en')};
+    var play=document.getElementById('playBtn'),bar=document.getElementById('progBar'),tm=document.getElementById('tm'),cap=document.getElementById('cap');
+    var secs=[].slice.call(document.querySelectorAll('[data-sec]')),cur=-1;
+    // 문단 글자수 비율로 구간 시작점 계산 → 해당 섹션 강조·자막·스크롤
+    function cues(l){var n=CAP[l].map(function(p){return p.length;}),t=n.reduce(function(a,c){return a+c;},0),acc=0;
+      return n.map(function(c){var s=acc/t;acc+=c;return s;});}
+    function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+    function mark(i){if(i===cur)return;cur=i;
+      secs.forEach(function(e){e.classList.toggle('on',+e.dataset.sec===i);});
+      cap.textContent=i>=0?CAP[L][i]:'';
+      var t=secs.filter(function(e){return +e.dataset.sec===i;})[0];
+      if(t)t.scrollIntoView({behavior:'smooth',block:'center'});}
+    function btn(){var a=A[L];play.innerHTML=(a.paused?'▶ ':'⏸ ')+(L==='ko'?(a.paused?'나레이션 듣기':'일시정지'):(a.paused?'Play narration':'Pause'));}
+    ['ko','en'].forEach(function(l){var a=A[l];
+      a.addEventListener('timeupdate',function(){if(l!==L)return;var d=a.duration||0,f=d?a.currentTime/d:0;
+        bar.style.width=(f*100)+'%';tm.textContent=fmt(a.currentTime)+' / '+fmt(d);
+        var c=cues(l),i=0;for(var k=0;k<c.length;k++)if(f>=c[k])i=k;mark(i);});
+      a.addEventListener('ended',function(){mark(-1);cur=-1;btn();cap.textContent=l==='ko'?'끝 — ▶ 로 다시 들을 수 있습니다.':'Done — press ▶ to replay.';});
+      a.addEventListener('play',function(){btn();if(l===L&&cur<0)mark(0);});a.addEventListener('pause',btn);});
+    play.addEventListener('click',function(){var a=A[L];if(a.paused)a.play();else a.pause();});
+    document.getElementById('prog').addEventListener('click',function(e){var a=A[L],r=this.getBoundingClientRect();
+      if(a.duration)a.currentTime=a.duration*(e.clientX-r.left)/r.width;});
+    function set(l){var was=A[L]&&!A[L].paused,f=A[L]&&A[L].duration?A[L].currentTime/A[L].duration:0;
+      if(A[L])A[L].pause();
+      L=l==='ko'?'ko':'en';document.documentElement.lang=L;b.textContent=L==='en'?'EN':'한';
+      try{localStorage.setItem('smeag-lang',L);}catch(e){}
+      cur=-1;if(was){var a=A[L];var go=function(){if(a.duration)a.currentTime=a.duration*f;a.play();};
+        if(a.readyState>=1)go();else a.addEventListener('loadedmetadata',go,{once:true});}
+      btn();}
+    set(L); b.addEventListener('click',function(){set(L==='en'?'ko':'en');});
+  })();
+  </script>
+</body>
+</html>

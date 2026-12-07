@@ -354,7 +354,11 @@ export async function feeBase(c, sidx) {
   if (etc) add("etc", "ETC fee", "tuition", main, etc, `${feeSrc}.fee_etc1`, fee.fee_etc2);
   const pp = NUMV(fee.fee_prepay1);
   if (pp) add("prepay", "Pre-pay adjustment", "tuition", main, -Math.abs(pp), `${feeSrc}.fee_prepay1`, fee.fee_prepay2);
-  add("local", "Local costs", "local", main, NUMV(fee.fee_gac_local), `${feeSrc}.fee_gac_local`);
+  // fee_gac_local 은 레거시 인보이스 「GAC PRE-PAY」 칸(TEXT 600 / APPLICATION 2400 / LOCAL 1470, 원화 ×1000)의
+  // 기본값이다. 인보이스 출력엔 나오지 않고 실측 4,085명 중 4,083명이 GAC 코스가 아님(2026-12-06) → GAC 코스만 반영.
+  const isGac = /\bGAC\b/i.test(String(fee.fee_class2 || ""));
+  if (isGac && NUMV(fee.fee_gac_local))
+    add("local", "GAC local costs", "local", main, NUMV(fee.fee_gac_local), `${feeSrc}.fee_gac_local (GAC)`);
 
   // 지난 변경환불 접수의 ETC 항목(센터 수납 현지비용·비자비용, 페소). 신전산 환불건(결과값)·취소건은 제외.
   const hist = await c.query(

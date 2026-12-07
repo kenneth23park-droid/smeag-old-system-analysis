@@ -383,6 +383,7 @@
   @media(max-width:820px){.agency-wrap{flex-direction:column}.agency-side{flex:auto;width:100%}.agency-hero .campuses{grid-template-columns:1fr}}
   .gantt td.info{padding:2px 8px;text-align:left;background:var(--surface);white-space:nowrap;text-overflow:ellipsis}
   .gantt td.rno{font-weight:800;text-align:center}
+  .gantt td.rno .rno-in{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:2px;padding:0 4px;pointer-events:none} /* 방번호 = 병합 셀 위아래 정중앙(브라우저별 rowspan+sticky vertical-align 무시 대비) */
   .gantt .rno .bldg{display:block;font-size:8.5px;font-weight:700;color:var(--accent-ink);letter-spacing:.2px;line-height:1.15;white-space:normal;word-break:break-all;margin-bottom:1px} /* 그룹 전체표시(방번호 앞) */
   .gantt .per{display:inline-block;color:#fff;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:750}
   .gantt .per.m{background:var(--male)} .gantt .per.f{background:var(--female)} .gantt .per.fam{background:#ca8a04}
@@ -453,6 +454,23 @@
   .gantt .dblk:hover{filter:brightness(1.15)}
   .gantt .dblk.r-MAINT{--blkc:#e11d48} .gantt .dblk.r-CLEAN{--blkc:#0284c7}
   .gantt .dblk.r-HOLD{--blkc:#ca8a04}  .gantt .dblk.r-ETC{--blkc:#64748b}
+  /* ── 도미토리 프리즈(❄) — 클릭 IN → 클릭 OUT 으로 날짜·호실 범위 지정 ── */
+  .gantt .dblk.r-FREEZE{--blkc:#0891b2}
+  #rsFreezeMode.on{background:#0891b2;border-color:#0891b2;color:#fff}
+  .twrap.dorm-scroll.frzmode thead th.dh,.twrap.dorm-scroll.frzmode thead th.mon,
+  .twrap.dorm-scroll.frzmode tbody.room-block td{cursor:cell}
+  .twrap.dorm-scroll.frzmode *{user-select:none}
+  .gantt thead th.frz-sel{background:color-mix(in srgb,#0891b2 42%,var(--surface)) !important;color:#fff !important}
+  .gantt thead th.frz-in{box-shadow:inset 0 -3px 0 #0e7490;background:#0891b2 !important;color:#fff !important}
+  .gantt tbody.room-block.frz-sel td.info{background:color-mix(in srgb,#0891b2 20%,var(--surface)) !important}
+  .gantt tbody.room-block.frz-in td.c1{box-shadow:inset 4px 0 0 #0891b2 !important}
+  .gantt .dfrzin{position:absolute;top:1px;bottom:1px;z-index:6;pointer-events:none;border-radius:3px;
+    background:#0891b2;color:#fff;font-size:9px;font-weight:800;display:flex;align-items:center;justify-content:center}
+  .frz-hint{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;
+    background:#0e7490;color:#fff;padding:9px 14px;border-radius:10px;font-size:12.5px;font-weight:700;box-shadow:0 6px 22px rgba(0,0,0,.25);max-width:92vw}
+  .frz-hint b{background:rgba(255,255,255,.18);padding:1px 7px;border-radius:5px}
+  .frz-hint button{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:6px;padding:3px 9px;font-size:11.5px;cursor:pointer}
+  .frz-rooms{max-height:92px;overflow:auto;font-size:11.5px;color:var(--dim);background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:6px 8px;line-height:1.6}
   /* ── ROOM MOVES 화면·이동 등록 모달 ──
      .modal-body 는 기본이 2열 그리드라 폼이 반으로 쪼개진다 → 이 모달만 단일 블록으로 되돌린다. */
   .modal.mvm{width:min(780px,94vw)}
@@ -1080,7 +1098,20 @@ const campusChip=(id)=>({'1':'<span class="cch enc">ENCANTO</span>','4':'<span c
 
 // ─── 렌더러 ───
 const R={};
-let roomCenter={y:2026,m:7}; // 배치도 캘린더 중심월(선택월)
+// 배치도 캘린더 중심월(선택월) — 기본은 이번 달(필리핀). 예전엔 2026-07 고정이라 ±6개월 창이 2027-01 에서 끝나
+// 그 뒤에 입학하는 학생(예: 홍길동2 2027-03~05)은 화면에 예약 데이터가 없어 모든 침대가 '빈 침대'로 보였다.
+let roomCenter=(()=>{const d=new Date(Date.now()+8*3600e3);return {y:d.getUTCFullYear(),m:d.getUTCMonth()+1};})();
+// 배치도 데이터(REAL.roomstat)가 [a,e] 기간을 덮는지. 안 덮으면 a 의 달을 중심월로 옮겨 다시 받는다.
+function rsCovers(a,e){const rs=REAL&&REAL.roomstat;a=(''+(a||'')).slice(0,10);e=(''+(e||a)).slice(0,10);
+  return !a||!!(rs&&rs.from&&rs.to&&rs.from<=a&&rs.to>=e);}
+async function rsEnsureCover(a,e){
+  if(rsCovers(a,e))return false;
+  const [y,m]=(''+a).slice(0,7).split('-');if(!y||!m)return false;
+  roomCenter={y:+y,m:+m};
+  try{await liveSync({parts:['roomstat'],quiet:true});}catch(_){}
+  try{if(typeof renderMain==='function'&&curKey&&/room|dorm|stat/i.test(curKey))renderMain();}catch(_){}
+  return true;
+}
 // 방 셀 이름·기간 오버레이: on=표시여부, op=투명도(%) — 룰러 아래 컨트롤에서 조절, localStorage 유지
 let dlab={on:(function(){try{return localStorage.getItem('smeag-dlab')==='1';}catch(e){return false;}})(),
           op:(function(){try{return +localStorage.getItem('smeag-dlabop')||50;}catch(e){return 50;}})()};
@@ -2139,11 +2170,21 @@ function mvBedOcc(b,day,sid){
   for(const a of (b.fut||[]))if(a.s<=day&&a.e>=day&&a.si!==sid)return {nm:a.nm,e:a.e};
   return null;
 }
+// day 에 빈 침대가 언제까지 계속 비어 있는가 — 다음 예약 시작 전날(없으면 '')
+function mvBedFreeUntil(b,day,sid){
+  let nx='';
+  for(const x of [].concat(b.segs||[],b.fut||[])){
+    if(!x||!x.s||+x.si===+sid)continue;
+    const st=(''+x.s).slice(0,10);
+    if(st>day&&(!nx||st<nx))nx=st;
+  }
+  return nx?rsAddDays(nx,-1):'';
+}
 function mvStudents(){
   const src=(REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[];
   // col18=s_idx · 2=EN · 3=KOR · 5=SEX · 1=NAT · 9=종료일 · 13=현재객실
   return src.filter(r=>r[18]).map(r=>({sid:+r[18],name:r[2]||r[3]||'',kor:r[3]||'',
-    sex:r[5]||'',nat:r[1]||'',end:r[9]||'',room:r[13]||''}));
+    sex:r[5]||'',nat:r[1]||'',start:(''+(r[8]||'')).slice(0,10),end:r[9]||'',room:r[13]||''}));
 }
 
 R.moveboard=()=>{
@@ -2256,7 +2297,7 @@ async function mvAction(op,id,after){
 
 // ── 이동 등록 모달 ──────────────────────────────────────────────────────────
 function mvOpenForm(prefill,after){
-  const beds=mvBeds(), studs=mvStudents();
+  let beds=mvBeds();const studs=mvStudents();
   if(!beds.length){toast(T('배치도 필요','Batch chart needed'),T('기숙사 현황(배치도)을 한 번 열어 방·침대 정보를 불러오세요.','Open Dormitory Status once to load rooms/beds.'),false);return;}
   const groups=[...new Set(beds.map(b=>b.gname))];
   prefill=prefill||{};
@@ -2282,6 +2323,10 @@ function mvOpenForm(prefill,after){
         <div><label class="mv-lb">${T('이동 예정일 · 시각','Planned date · time')}</label>
           <div style="display:flex;gap:6px"><input id="mvDate" type="date" class="rs-ctrl" style="flex:1" value="${defDate}">
           <input id="mvTime" type="time" class="rs-ctrl" style="width:110px" value="09:30"></div></div>
+        <div><label class="mv-lb">${T('배정 종료일 (기간 나눠 배정 시)','Assignment end (split stay)')}</label>
+          <input id="mvEnd" type="date" class="rs-ctrl" style="width:100%" value="${/^\d{4}-\d{2}-\d{2}$/.test(prefill.end||'')?prefill.end:''}"
+            title="${T('비우면 학생 퇴실일까지 배정합니다. 기간을 나눠 다른 방에 배정할 때 이 방의 마지막 날을 넣으세요.','Blank = until checkout. For a split stay, enter the last night in this room.')}">
+          <div class="note" style="margin:4px 0 0;font-size:11px">${T('비우면 퇴실일까지','Blank = until checkout')}</div></div>
         <div><label class="mv-lb">${T('이동 사유','Reason')}</label>
           <input id="mvReason" class="rs-ctrl" style="width:100%" maxlength="200" placeholder="${T('예: 룸메 요청 / 가족 입실','e.g. roommate request')}"></div>
         <div><label class="mv-lb">${T('담당자','Staff')}</label><input id="mvStaff" class="rs-ctrl" style="width:100%" maxlength="100"></div>
@@ -2320,7 +2365,7 @@ function mvOpenForm(prefill,after){
   const $=id=>ov.querySelector('#'+id);
   const close=()=>ov.remove();
   ov.querySelectorAll('[data-x]').forEach(x=>x.onclick=close);
-  ov.onclick=e=>{if(e.target===ov)close();};
+  // 입력 중 실수로 닫히지 않게: 배경 클릭으로 닫지 않는다(입력칸에서 드래그해 밖에서 놓으면 저장 없이 사라지던 문제). ✕·취소로만 닫는다.
 
   let stu=null, lastVal=null, busy=false;
   // 학생 검색(로컬 필터 — 이미 받아 둔 studentsFull 로 즉시 반응)
@@ -2347,6 +2392,14 @@ function mvOpenForm(prefill,after){
     p.innerHTML=`<b>${esc(f.name||stu.name||'')}</b> · ${esc((f.gender_raw||'').toUpperCase()||'?')} · ${esc((f.s_nation||'').toUpperCase())}
       · ${T('퇴실','Checkout')} <b>${esc((''+(f.checkout_date||'')).slice(0,10)||T('미확인','unknown'))}</b>
       ${f.checkout_confirmed?'<span class="chip" style="color:var(--good);border-color:var(--good)">'+T('확정','confirmed')+'</span>':''}`;
+    // 아직 입학 전인 학생: 이동일이 시작일보다 앞이면 시작일로 맞춘다
+    //  (오늘 날짜로 두면 지금 그 방에 있는 학생들과 겹쳐 ⛔ — 홍길동2 2027-03-07 입학 건)
+    const st0=/^\d{4}-\d{2}-\d{2}$/.test(stu.start||'')?stu.start:'';
+    if(st0&&$('mvDate').value<st0){$('mvDate').value=st0;
+      toast(T('이동일 조정','Date adjusted'),T(`입학 전 학생이라 이동일을 시작일 ${st0} 로 맞췄습니다.`,`Student starts on ${st0}; move date set to the start date.`),true);}
+    // 이동일~퇴실일이 배치도 데이터 창 밖이면 그 기간을 받아 침대 점유 표시를 정확히 한다
+    const cEnd=(''+(stu.end||f.checkout_date||'')).slice(0,10);
+    if(await rsEnsureCover($('mvDate').value,cEnd||$('mvDate').value))beds=mvBeds();
     if($('mvRoom').value)fillBeds();
     check();
   };
@@ -2366,9 +2419,15 @@ function mvOpenForm(prefill,after){
     const bs=beds.filter(b=>b.gname===g&&b.room===r);
     const sid=stu&&stu.sid;
     const keep=wantRid||+$('mvBed').value||0;
-    $('mvBed').innerHTML=bs.map(b=>{const o=day?mvBedOcc(b,day,sid):null;
-      return `<option value="${b.rid}" data-occ="${o?1:''}">Bed ${b.bed} (${esc(b.per||'')}) — ${o?'⛔ '+esc(o.nm)+' ~'+esc(String(o.e).slice(5)):'✅ '+T('빈 침대','free')}</option>`;}).join('');
-    const pick=bs.find(b=>b.rid===keep)||bs.find(b=>!(day&&mvBedOcc(b,day,sid)))||bs[0];
+    // 배정이 끝나는 날(종료일 칸 → 학생 퇴실일) — 이동일 하루만 보지 말고 그 기간 전체가 비는지 본다
+    const sEnd=$('mvEnd').value||(((studs.find(x=>x.sid===+sid)||{}).end)||'').slice(0,10);
+    const fu=b=>day?mvBedFreeUntil(b,day,sid):'';
+    const part=b=>{const u=fu(b);return u&&sEnd&&u<sEnd?u:'';};
+    $('mvBed').innerHTML=bs.map(b=>{const o=day?mvBedOcc(b,day,sid):null,u=o?'':part(b);
+      return `<option value="${b.rid}" data-occ="${o?1:''}" data-until="${u}">Bed ${b.bed} (${esc(b.per||'')}) — ${o?'⛔ '+esc(o.nm)+' ~'+esc(String(o.e).slice(5))
+        :u?'◐ '+T(u.slice(5)+' 까지만 빈 침대','free until '+u.slice(5)):'✅ '+T('빈 침대','free')}</option>`;}).join('');
+    const free=b=>!(day&&mvBedOcc(b,day,sid));
+    const pick=bs.find(b=>b.rid===keep)||bs.find(b=>free(b)&&!part(b))||bs.find(free)||bs[0];
     if(pick)$('mvBed').value=String(pick.rid);
     $('mvBed').disabled=!bs.length;
     // 신청 룸타입이 비어 있으면 대상 방 인실로 제안(화면에 보이고 고칠 수 있다 — 확정에 필요한 칸)
@@ -2376,7 +2435,7 @@ function mvOpenForm(prefill,after){
   };
   $('mvRoom').onchange=()=>{fillBeds();check();};
   $('mvBed').onchange=check;
-  ['mvDate','mvTime'].forEach(id=>$(id).addEventListener('change',()=>{if($('mvRoom').value)fillBeds();check();}));
+  ['mvDate','mvTime','mvEnd'].forEach(id=>$(id).addEventListener('change',()=>{if($('mvRoom').value)fillBeds(+$('mvBed').value||0);check();}));
 
   // 필리핀 현지시각(+08:00)으로 보낸다 — 시간대 없이 보내면 DB 가 UTC 로 읽어 8시간 밀린다.
   function plannedAt(){
@@ -2395,8 +2454,11 @@ function mvOpenForm(prefill,after){
     const box=$('mvChk');
     if(!stu||!$('mvBed').value||!plannedAt()){box.innerHTML=`<div class="note">${T('학생 · 침대 · 예정일시를 고르면 충돌을 검사합니다.','Pick student · bed · date to run the conflict check.')}</div>`;
       $('mvSave').disabled=true;return;}
+    const endD=$('mvEnd').value;
+    if(endD&&endD<$('mvDate').value){box.innerHTML=`<div class="mv-box err" style="color:var(--female)">⛔ ${T('배정 종료일이 이동일보다 빠릅니다.','End date is before the move date.')}</div>`;$('mvSave').disabled=true;return;}
     box.innerHTML=`<div class="note">${T('검사 중…','Checking…')}</div>`;
     const qs=new URLSearchParams({op:'validate',s_idx:stu.sid,to_r_idx:$('mvBed').value,at:plannedAt()});
+    if(endD)qs.set('end_date',endD);
     const j=await mvGet(qs.toString());
     if(!j.ok){box.innerHTML=`<div class="note" style="color:var(--female)">${esc(j.message||j.error)}</div>`;$('mvSave').disabled=true;return;}
     lastVal=j.validate;
@@ -2410,6 +2472,15 @@ function mvOpenForm(prefill,after){
     const occ=(lastVal.info&&lastVal.info.occupants)||[];
     if(occ.length)box.innerHTML+=`<div class="note" style="margin-top:6px">${T('기존 입실자','Current occupants')}: `
       +occ.map(o=>`<b>${esc(o.name||'')}</b> ~${esc(o.end_date||'')}${o.checkout_confirmed?'':' <span style="color:var(--return)">('+T('퇴실일 미확인','checkout unknown')+')</span>'}`).join(' · ')+'</div>';
+    // 이 침대가 기간 중간까지만 비어 있으면: 그날까지로 나눠 배정하도록 안내(서버 ⛔ 문구만으로는 이유가 안 보인다)
+    const bo=$('mvBed').selectedOptions&&$('mvBed').selectedOptions[0];
+    const until=bo&&bo.dataset.until;
+    if(until&&(!$('mvEnd').value||$('mvEnd').value>until)){
+      box.innerHTML+=`<div class="mv-box info" style="margin-top:6px">◐ ${T(`이 침대는 <b>${until}</b> 까지만 비어 있습니다(다음날부터 다른 학생 예약). 기간을 나눠 이 침대는 ${until} 까지 배정하고, 나머지 기간은 다른 방으로 한 번 더 배정하세요.`,
+        `This bed is free only until <b>${until}</b>. Split the stay: assign this bed until ${until}, then assign the rest to another room.`)}
+        <div style="margin-top:6px"><button type="button" class="btn" id="mvUseUntil">${T(`배정 종료일을 ${until} 로`,`Set end date to ${until}`)}</button></div></div>`;
+      const ub=$('mvUseUntil');if(ub)ub.onclick=()=>{$('mvEnd').value=until;check();};
+    }
     $('mvExWrap').style.display=nw?'':'none';
     $('mvSave').disabled=nb>0;
   }
@@ -2421,12 +2492,14 @@ function mvOpenForm(prefill,after){
     const nw=((lastVal&&lastVal.warnings)||[]).length;
     if(nw&&!($('mvEx').value||'').trim()){toast(T('예외 사유 필요','Reason required'),T('경고를 넘기려면 사유를 입력해야 합니다.','Enter a reason to override the warnings.'),false);return;}
     busy=true;$('mvSave').disabled=true;
+    if($('mvEnd').value&&$('mvEnd').value<$('mvDate').value){toast(T('기간 오류','Invalid period'),T('배정 종료일이 이동일보다 빠릅니다.','End date is before the move date.'),false);return;}
     const body={op:'create',s_idx:stu.sid,to_r_idx:+$('mvBed').value,planned_move_at:plannedAt(),
+      end_date:$('mvEnd').value||null,
       move_reason:$('mvReason').value.trim()||null,note:$('mvNote').value.trim()||null,
       staff:$('mvStaff').value.trim()||null,exception_reason:($('mvEx').value||'').trim()||null,
       facts:factsPatch(),
       // 멱등키: 같은 학생·침대·시각의 재전송은 서버가 최초 결과를 재생한다(중복 등록 없음)
-      idem:`mv:${stu.sid}:${$('mvBed').value}:${plannedAt()}`.replace(/[^\w:.-]/g,'')};
+      idem:`mv:${stu.sid}:${$('mvBed').value}:${plannedAt()}:${$('mvEnd').value||''}`.replace(/[^\w:.-]/g,'')};
     const now=$('mvNow').checked, day=$('mvDate').value, today=mvToday();
     if(now&&day<=today&&!confirm(T('이동일이 오늘(또는 지난 날짜)입니다.\n등록 → 확정 → 완료까지 한 번에 처리해 실제 방을 바꿉니다. 되돌릴 수 없습니다. 진행할까요?',
         'The move date is today (or past).\nThis registers, confirms and completes the move, changing the actual room. It cannot be undone. Continue?'))){
@@ -2669,7 +2742,7 @@ R.roomstat=()=>{
       if(z<a)return;
       const lb=blkReasonLb(b.reason);
       out+=`<span class="dblk r-${esc(b.reason)}" data-blkid="${b.id}" style="left:${a*CELLW}px;width:${(z-a+1)*CELLW}px" `
-         +`title="${esc(T('차단','BLOCKED'))} ${esc(b.from_date)}~${esc(b.to_date)} · ${esc(lb)}${b.memo?' · '+esc(b.memo):''} · ${esc(b.created_by)}${T(' — 클릭하면 해제',' — click to release')}">🔒 ${esc(lb)}</span>`;});
+         +`title="${esc(T('차단','BLOCKED'))} ${esc(b.from_date)}~${esc(b.to_date)} · ${esc(lb)}${b.memo?' · '+esc(b.memo):''} · ${esc(b.created_by)}${T(' — 클릭하면 해제',' — click to release')}">${b.reason==='FREEZE'?'❄':'🔒'} ${esc(lb)}</span>`;});
     // 미래 배정(→IN) — 이 침대로 들어올 학생. 확정/재실/미확정을 테두리 색과 라벨로 구분한다.
     (fut||[]).forEach(a=>{
       let x=DIDX[a.s], y=DIDX[a.e];
@@ -2699,6 +2772,7 @@ R.roomstat=()=>{
 
   let body='';
   const _blkSet=blockedRooms(); // 방막기(BX 키) 세트
+  const _frzSet=new Set((BLK.list||[]).filter(b=>b.reason==='FREEZE'&&!b.bed_no&&!b.from_date).map(b=>b.room_key)); // 무기한 프리즈(❄ 표시)
   groups.forEach(g=>{
     const bldg=(g.name||'').split('/')[0].trim(); // 그룹명 '건물/성별' 중 건물 부분(예 CAPITAL3)
     g.rooms.forEach((r,ri)=>{
@@ -2710,7 +2784,7 @@ R.roomstat=()=>{
         const rs=r.beds.length; // 같은 방(모든 침대)에서 구분·방번호·인실 셀을 하나로 병합(rowspan)
         const lead=bi===0
           ? `<td class="info grp c0" rowspan="${rs}" title="${esc(g.name)}"><span class="grpname">${esc(bldg)}</span></td>`
-            +`<td class="info rno c1 rs-room" rowspan="${rs}" style="vertical-align:middle" data-room="${esc(r.no)}" data-name="${esc(bed.name||'')}" title="클릭 → ROOM REPLACEMENT">${rblk?'<span class="rs-lock">🔒</span>':''}${r.no}</td>`
+            +`<td class="info rno c1 rs-room" rowspan="${rs}" style="vertical-align:middle" data-room="${esc(r.no)}" data-name="${esc(bed.name||'')}" title="클릭 → ROOM REPLACEMENT"><span class="rno-in">${rblk?`<span class="rs-lock">${_frzSet.has(bxk)?'❄':'🔒'}</span>`:''}${r.no}</span></td>`
           : '';
         // 인실 배지는 레거시처럼 침대(행)마다 표시 — 방번호만 rowspan 병합·세로 가운데
         const perCell=`<td class="info c2 rs-room" style="vertical-align:middle;text-align:center" data-room="${esc(r.no)}" title="클릭 → ROOM REPLACEMENT"><span class="per ${r.gender}">${r.per}</span></td>`;
@@ -2740,6 +2814,7 @@ R.roomstat=()=>{
           <span class="rs-opv" id="rsDlabOpV">${dlab.op}%</span>
         </span>
       </span>
+      <button class="btn" id="rsFreezeMode" title="${T('프리즈: 클릭(IN) → 클릭(OUT) 으로 범위 지정 · 날짜머리=전 호실 그 기간 · 방번호=호실 범위 · 날짜칸=호실×기간','Freeze: click IN → click OUT · date header = all shown rooms for those days · room no. = room range · date cells = rooms × days')}">❄ ${T('프리즈','Freeze')}</button>
       <button class="btn" id="rsBlockMode" title="${T('드래그로 방 막기/해제 (좌클릭 드래그)','Drag to block/unblock rooms (left-drag)')}">🔒 ${T('방막기(드래그)','Block (drag)')}</button>
       <button class="btn" id="rsMoveNew" title="${T('방 이동 등록 — 현재 방은 그대로 두고 미래 배정만 만듭니다','Register a room move — keeps the current room, creates a future assignment')}">↔ ${T('이동 등록','New move')}</button>
       <button class="btn" data-excel="1">📊 1MONTH EXCEL(TOTAL)</button>
@@ -3057,7 +3132,7 @@ function blkLocalSet(){try{return new Set(JSON.parse(localStorage.getItem(BLK_LS
 function blkLocalSave(set){try{localStorage.setItem(BLK_LS,JSON.stringify([...set]));}catch(e){}}
 function blkUser(){try{return (JSON.parse(sessionStorage.getItem('adminAuthSession')||'{}').username)||'anonymous';}catch(e){return 'anonymous';}}
 function blkHash(s){let h=5381;for(let i=0;i<s.length;i++){h=((h<<5)+h)^s.charCodeAt(i);h=h>>>0;}return 'k'+h.toString(36)+String(s.length);}
-const BLK_REASON={MAINT:['공사','Maintenance'],CLEAN:['청소','Cleaning'],HOLD:['보류','Hold'],ETC:['기타','Other']};
+const BLK_REASON={MAINT:['공사','Maintenance'],CLEAN:['청소','Cleaning'],HOLD:['보류','Hold'],ETC:['기타','Other'],FREEZE:['프리즈','Freeze']};
 const blkReasonLb=r=>{const x=BLK_REASON[r]||BLK_REASON.ETC;return T(x[0],x[1]);};
 
 // 무기한·방전체 블록 → 기존 Set 계약 유지(배치도 행 강조·DORM LIST 가 그대로 사용)
@@ -3127,7 +3202,7 @@ async function blkApply(op,items,opt){
     const sig=op+':'+(opt.from||'-')+':'+(opt.to||'-')+':'+(opt.reason||'ETC')+':'
              +items.map(i=>i.room_key+'#'+(i.bed_no||0)).sort().join(',');
     const j=await blkPost({op,items,from:opt.from||null,to:opt.to||null,confirm:confirmTok,
-      reason:opt.reason||'ETC',memo:opt.memo||null,idem:blkHash(sig)});
+      reason:opt.reason||'ETC',memo:opt.memo||null,idem:opt.idem||blkHash(sig)});   // opt.idem: 창 1회 열림 단위 키(해제 후 같은 범위 재등록 허용)
     if(!j||!j.ok)throw new Error((j&&j.error)||'server');
     await blkFetch();
     return j;
@@ -3147,6 +3222,8 @@ function blkPeriodDialog(tb,bed,from,to){
   const grp=p[1]||'',roomNo=p[2]||'';
   const days=Math.round((new Date(to)-new Date(from))/86400000)+1;
   const beds=tb?tb.querySelectorAll('tr').length:1;
+  // 멱등키는 이 창을 연 1회 단위 — 더블클릭은 재생(중복 0), 해제 후 같은 방·기간을 다시 막으면 새로 저장
+  const idem='blkp:'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
   const ov=el('div','modal-ov');
   ov.innerHTML=`<div class="modal" style="max-width:440px">
     <div class="modal-h"><b>🔒 ${T('기간 방막기','Block period')}</b><button class="modal-x" data-x>✕</button></div>
@@ -3164,6 +3241,7 @@ function blkPeriodDialog(tb,bed,from,to){
           <option value="CLEAN">${T('청소 (CLEANING)','Cleaning')}</option>
           <option value="HOLD">${T('보류 (HOLD)','Hold')}</option>
           <option value="ETC" selected>${T('기타 (ETC)','Other')}</option>
+          <option value="FREEZE">❄ ${T('프리즈 (FREEZE)','Freeze')}</option>
         </select></div>
       <div><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('메모(선택)','Memo (optional)')}</label>
         <input id="blkMemo" class="rs-ctrl" style="width:100%" maxlength="200" placeholder="${T('예: 402호 배관공사','e.g. plumbing work')}"></div>
@@ -3184,7 +3262,7 @@ function blkPeriodDialog(tb,bed,from,to){
     const reason=(ov.querySelector('#blkReason')||{}).value||'ETC';
     const memo=((ov.querySelector('#blkMemo')||{}).value||'').trim();
     const r=await blkApply('block',[{room_key:key,bed_no:bedNo,group_name:grp,room_no:roomNo,
-      campus:(typeof campusOf==='function'?campusOf(grp):'')}],{from,to,reason,memo});
+      campus:(typeof campusOf==='function'?campusOf(grp):'')}],{from,to,reason,memo,idem:idem+':'+bedNo+':'+reason});
     close();
     if(window.adminAuthLog)try{window.adminAuthLog('room_block_period',{room:roomNo,from,to,reason,ok:!!(r&&r.ok)},'update');}catch(_){}
     if(!r||!r.ok){
@@ -3195,6 +3273,74 @@ function blkPeriodDialog(tb,bed,from,to){
       return;}
     toast(T('기간 차단 완료','Period blocked'),
       `${esc(roomNo)} · ${esc(from)}~${esc(to)} · ${esc(blkReasonLb(reason))}`+(r.replayed?' · '+T('이미 등록됨','already registered'):' · '+T('전 직원 공유','shared')),true);
+    renderMain();};
+}
+// ❄ 도미토리 프리즈 확인 — 클릭 IN/OUT 으로 고른 호실 범위 × 기간을 FREEZE 블록으로 저장
+//   opt: {kind:'date'|'room'|'cell', rooms:[tbody.room-block...], from, to, bed}
+//   · 기존 재실자는 내보내지 않는다(새 배정·이동만 막힘). 해제는 막대 클릭 → 묶음 해제.
+function frzDialog(opt){
+  const rooms=opt.rooms||[];
+  const keys=rooms.map(tb=>tb.dataset.bx).filter(Boolean);
+  const lab=k=>{const p=k.split('|');return (p[1]||'')+' '+(p[2]||'');};
+  const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);   // 필리핀/한국 업무일 기준
+  const indefDefault=opt.kind==='room';
+  // 멱등키는 이 창을 연 1회 단위 — 더블클릭은 재생(중복 0), 해제 후 같은 범위 다시 프리즈는 새로 저장
+  const idem='frz:'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  const one=keys.length===1, beds=one?rooms[0].querySelectorAll('tr').length:1;
+  const ov=el('div','modal-ov');
+  ov.innerHTML=`<div class="modal" style="max-width:470px">
+    <div class="modal-h"><b>❄ ${T('도미토리 프리즈','Dormitory freeze')}</b><button class="modal-x" data-x>✕</button></div>
+    <div class="modal-body" style="display:block">
+      <div style="font-size:13px;line-height:1.8;margin-bottom:8px">
+        ${T('호실','Rooms')} <b>${keys.length}</b>${T('개','')} · <span style="color:var(--dim)">${esc(lab(keys[0]||''))}${keys.length>1?' ~ '+esc(lab(keys[keys.length-1])):''}</span>
+      </div>
+      <div class="frz-rooms">${keys.slice(0,300).map(k=>esc(lab(k))).join(' · ')}${keys.length>300?' …':''}</div>
+      <div style="margin:12px 0 6px"><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('기간 (IN ~ OUT)','Period (IN ~ OUT)')}</label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input type="date" id="frzFrom" class="rs-ctrl" value="${esc(opt.from||today)}">~<input type="date" id="frzTo" class="rs-ctrl" value="${esc(opt.to||opt.from||today)}">
+          <span class="chip" id="frzDays"></span></div>
+        <label style="display:block;margin-top:6px;font-size:12.5px"><input type="checkbox" id="frzIndef"${indefDefault?' checked':''}> ${T('무기한 (해제할 때까지)','Indefinite (until released)')}</label></div>
+      ${one&&beds>1?`<div style="margin-bottom:8px"><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('범위','Scope')}</label>
+        <label style="margin-right:12px;font-size:13px"><input type="radio" name="frzScope" value="room" ${opt.bed?'':'checked'}> ${T('방 전체','Whole room')}</label>
+        ${opt.bed?`<label style="font-size:13px"><input type="radio" name="frzScope" value="bed" checked> ${T('이 침대만','This bed only')} (${opt.bed})</label>`:''}</div>`:''}
+      <div><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('메모(선택)','Memo (optional)')}</label>
+        <input id="frzMemo" class="rs-ctrl" style="width:100%" maxlength="200" placeholder="${T('예: 연말 판매중지 / 리모델링','e.g. year-end stop-sell / renovation')}"></div>
+      <div style="font-size:11.5px;color:var(--dim);margin-top:8px">${T('현재 재실자는 그대로 두고, 이 기간의 새 배정·방 이동만 막습니다.','Current occupants stay; only new assignments and moves are blocked for this period.')}</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+        <button class="btn" data-x>${T('취소','Cancel')}</button>
+        <button class="btn primary" id="frzGo" style="background:#0891b2;border-color:#0891b2">❄ ${T('프리즈','Freeze')} ${keys.length}${T('개 호실',' rooms')}</button>
+      </div></div></div>`;
+  document.body.appendChild(ov);
+  const $=s=>ov.querySelector(s);
+  const close=()=>ov.remove();
+  ov.querySelectorAll('[data-x]').forEach(x=>x.onclick=close);
+  ov.onclick=e=>{if(e.target===ov)close();};
+  const sync=()=>{const ind=$('#frzIndef').checked;$('#frzFrom').disabled=$('#frzTo').disabled=ind;
+    const f=$('#frzFrom').value,t=$('#frzTo').value;
+    $('#frzDays').textContent=ind?'∞':(f&&t&&f<=t?(Math.round((new Date(t)-new Date(f))/864e5)+1)+T('일','d'):'—');};
+  ['#frzIndef','#frzFrom','#frzTo'].forEach(s=>$(s).addEventListener('input',sync));sync();
+  const go=$('#frzGo');
+  go.onclick=async()=>{
+    if(go.disabled)return;
+    const ind=$('#frzIndef').checked,f=$('#frzFrom').value,t=$('#frzTo').value;
+    if(!ind&&(!f||!t||f>t)){toast(T('기간 확인','Check period'),T('IN 날짜가 OUT 날짜보다 늦습니다','IN date is after OUT date'),false);return;}
+    go.disabled=true;                                          // 더블서밋 가드 ①
+    const scope=(ov.querySelector('input[name="frzScope"]:checked')||{}).value||'room';
+    const bedNo=(one&&scope==='bed')?(opt.bed||0):0;
+    const memo=($('#frzMemo').value||'').trim();
+    const items=keys.map(k=>{const p=k.split('|');return {room_key:k,bed_no:bedNo,group_name:p[1]||'',room_no:p[2]||'',
+      campus:(typeof campusOf==='function'?campusOf(p[1]||''):'')};});
+    const r=await blkApply('block',items,{from:ind?null:f,to:ind?null:t,reason:'FREEZE',memo,idem:idem+':'+(ind?'-':f+'~'+t)+':'+bedNo});
+    close();
+    if(window.adminAuthLog)try{window.adminAuthLog('room_freeze',{kind:opt.kind,rooms:keys.length,from:ind?null:f,to:ind?null:t,ok:!!(r&&r.ok)},'update');}catch(_){}
+    if(!r||!r.ok){
+      toast(T('프리즈 실패','Freeze failed'),
+        (r&&r.error==='need_server')?T('프리즈는 서버 저장이 필요합니다 (/api/blocks 미응답)','Freeze requires the server (/api/blocks unreachable)')
+        :(r&&r.busy)?T('이전 저장이 진행 중입니다','Previous save still running')
+        :T('서버에 저장하지 못했습니다','Could not save to server'),false);
+      return;}
+    toast(T('프리즈 완료','Frozen'),`${keys.length}${T('개 호실',' rooms')} · ${ind?T('무기한','indefinite'):esc(f)+'~'+esc(t)}`
+      +(r.skipped?` · ${T('이미 있음','already')} ${r.skipped}`:'')+(r.replayed?' · '+T('이미 등록됨','already registered'):' · '+T('전 직원 공유','shared')),true);
     renderMain();};
 }
 function roomBlockKey(center,no){return (''+(center||'')).toUpperCase().trim()+'|'+(''+(no||'')).toUpperCase().trim();}
@@ -4658,6 +4804,8 @@ R.chgref=function(m){
     +'<button class="btn primary" id="cgNew" title="'+esc(T('기존 등록 교육비·로컬비용·비자비용을 기준으로 환불/코스변경을 계산해 접수합니다.','Calculates refund / course change from the registered tuition, local and visa costs.'))+'">➕ '+T('변경/환불 신청','New change / refund')+'</button>'
     +'<a class="btn" href="/change-refund-infographic" target="_blank" rel="noopener" title="'+esc(T('호프 나레이션 안내 인포그래픽','Infographic with Hope narration'))+'">📖 '+T('안내 (Hope)','Guide (Hope)')+'</a>'
     +'<a class="btn" href="/chgref-invoice-course-infographic" target="_blank" rel="noopener" title="'+esc(T('유형별 인보이스·확정 시 코스 자동 변경 — 호프 나레이션','Per-type invoice & course auto-update on confirm — Hope narration'))+'">🧾 '+T('인보이스·코스 안내','Invoice & course guide')+'</a>'
+    +'<a class="btn" href="/local-cost-1470-infographic" target="_blank" rel="noopener" title="'+esc(T('로컬비용 1470은 어디서 왔나 — 호프 나레이션','Where Local costs 1470 comes from — Hope narration'))+'">💡 '+T('로컬비용 1470','Local costs 1470')+'</a>'
+    +'<a class="btn" href="/refund-formula-infographic" target="_blank" rel="noopener" title="'+esc(T('환불 계산식 — 4주 단위·50% 규칙, 호프 나레이션','Refund formula — 4-week blocks & 50% rule, Hope narration'))+'">🧮 '+T('환불 계산식','Refund formula')+'</a>'
     +((REAL&&REAL.chgref)?REALBADGE:'')+'</span></div>';
   if(!cgRows().length)
     return hdr+'<div class="card pad" style="color:var(--dim)">'
@@ -4899,7 +5047,7 @@ function cgDetail(r){
      feebase.price_year 로 화면에 🔒 표시, 저장 시 서버가 student_info.s_regdate 로 calc.price_year 를 확정.
    기준선: GET /api/edit?op=feebase&sidx=N (서버가 student_info·인보이스·지난 접수 ETC·student_payment 에서 조립)
      · 교육비(주통화 $/원): 입학금·수업료·기숙사·할인·ETC·PRE PAY 조정
-     · 로컬비용: LOCAL COSTS(주통화) + 센터수납 현지비용(페소)   · 비자비용: SSP·VISA·I-CARD 등(페소)
+     · 로컬비용: GAC 코스만 LOCAL COSTS(fee_gac_local, 주통화 — 비GAC 학생의 1470은 레거시 기본값이라 제외) + 센터수납 현지비용(페소)   · 비자비용: SSP·VISA·I-CARD 등(페소)
    환불: 결과 = 기존 − 공제     코스변경: 결과 = 신규 − 기존   (통화별 합계, 섞어 더하지 않음)
    공제/신규 제안값(직원이 고치면 그 칸은 자동계산 중단):
      · 출국 전 취소 — 레거시 환불규정 2항: 14~4일 전 기숙사 2주 / 3~0일 전 수업료 1주 + 기숙사 4주,
@@ -5067,6 +5215,27 @@ async function openChgRefForm(sidx,kind){
   var unitSel=function(i,u){return '<select class="rs-ctrl" data-i="'+i+'" data-f="unit" style="width:80px">'+['$','won','yen','peso'].map(function(x){return '<option'+(x===u?' selected':'')+'>'+x+'</option>';}).join('')+'</select>';};
   var grpSel=function(i,g){return '<select class="rs-ctrl" data-i="'+i+'" data-f="group" style="width:120px">'+Object.keys(CRF_GROUP).map(function(x){return '<option value="'+x+'"'+(x===g?' selected':'')+'>'+T(CRF_GROUP[x][0],CRF_GROUP[x][1])+'</option>';}).join('')+'</select>';};
   var numIn=function(i,f,v){return '<input class="rs-ctrl num" data-i="'+i+'" data-f="'+f+'" value="'+esc(String(v))+'" style="width:110px;text-align:right" inputmode="decimal">';};
+  // 계산식 (2026-12-06): 결과 금액 아래에 어떻게 나왔는지 표시. 직원이 고친 칸은 단순 차감식만.
+  var fmla=function(l){var u=l.unit,reg=crfNum(l.registered),k=l.key,c=S.calc||{},W2=c.total_weeks||W,
+      pro=['tuition','dorm','discount','prepay','etc'].indexOf(k)>=0,F=function(n){return crfFmt(n,u);};
+    if(S.kind==='refund'){var d=crfNum(l.deducted),r=reg-d,base=F(reg)+' − '+F(d)+' = '+F(r);
+      if(!reg&&!d)return '';
+      if(l.man.deducted||l.custom)return base+' '+T('(직접 입력)','(manual)');
+      if(k==='regist')return T('입학금 환불 불가 → ','Non-refundable → ')+base;
+      if(c.days_before!=null){if(k==='dorm'&&d)return F(reg)+' − '+F(reg)+' ÷ '+W2+T('주',' wk')+' × '+(c.days_before<=3?4:2)+T('주',' wk')+' = '+F(r);
+        if(k==='tuition'&&d)return F(reg)+' − '+F(reg)+' ÷ '+W2+T('주',' wk')+' × 1'+T('주',' wk')+' = '+F(r);
+        return base;}
+      if(pro)return F(reg)+' ÷ '+W2+T('주',' wk')+' × '+(c.refund_weeks||0)+T('주(환불)',' wk refunded')+' = '+F(r)
+        +(c.over_half?T(' · 50% 초과',' · over 50%'):'');
+      if(l.group==='local'||l.group==='visa')return T('이미 발생 → 전액 공제','Already incurred → fully deducted');
+      return base;}
+    var nv=crfNum(l['new']),df=nv-reg,tail=' → '+T('차액','diff')+' '+F(nv)+' − '+F(reg)+' = '+F(df);
+    if(l.man['new']||l.custom)return T('직접 입력','manual')+tail;
+    var rw=Math.max(0,S.newWeeks-(S.uc||0));
+    if(k==='tuition'&&S.pTui!=null&&u===PL.unit)return F(reg)+'÷'+W2+'×'+(S.uc||0)+' + '+F(S.pTui)+'×'+rw+' = '+F(nv)+tail;
+    if(k==='dorm'&&S.pDorm!=null&&u===PL.unit)return F(reg)+'÷'+W2+'×'+(S.uc||0)+' + '+F(S.pDorm)+'×'+rw+' = '+F(nv)+tail;
+    if(pro)return F(reg)+' ÷ '+W2+' × '+S.newWeeks+' = '+F(nv)+tail;
+    return T('그대로 이월','carried over')+tail;};
   var tableHtml=function(){var ref=S.kind==='refund',h='';
     Object.keys(CRF_GROUP).forEach(function(g){var ls=S.lines.map(function(l,i){return [l,i];}).filter(function(p){return p[0].group===g;});
       h+='<tr class="smi-sec"><td colspan="6">'+T(CRF_GROUP[g][0],CRF_GROUP[g][1])+'</td></tr>';
@@ -5077,7 +5246,7 @@ async function openChgRefForm(sidx,kind){
           +'<td style="font-size:10.5px;color:var(--dim)">'+(l.custom?unitSel(i,l.unit)+' <button class="btn xs" data-del="'+i+'">✕</button>':esc(l.src)+' · '+esc(l.unit))+'</td>'
           +'<td class="num">'+numIn(i,'registered',l.registered)+'</td>'
           +'<td class="num">'+numIn(i,ref?'deducted':'new',ref?l.deducted:l['new'])+'</td>'
-          +'<td class="num" style="font-weight:800" id="crfR'+i+'">'+crfFmt(res(l),l.unit)+'</td></tr>';});
+          +'<td class="num"><div style="font-weight:800" id="crfR'+i+'">'+crfFmt(res(l),l.unit)+'</div><div id="crfF'+i+'" style="font-size:10.5px;color:var(--dim);font-weight:400;white-space:nowrap">'+esc(fmla(l))+'</div></td></tr>';});
     });
     return '<table class="grid crf-t" style="font-size:12.5px"><thead><tr><th>'+T('항목','Item')+'</th><th>'+T('출처 · 통화','Source · unit')+'</th><th>'+T('기존 등록','Registered')+'</th><th>'
       +(ref?T('공제(사용분)','Deducted (used)'):T('변경 후','New'))+'</th><th>'+(ref?T('환불','Refund'):T('차액','Difference'))+'</th></tr></thead><tbody>'+h+'</tbody></table>';};
@@ -5091,6 +5260,7 @@ async function openChgRefForm(sidx,kind){
     else conv='<div class="kpi" style="min-width:220px"><div class="k">'+esc(S.pay)+'</div><div class="d" style="color:var(--return)">'+(S.fx.err?esc(S.fx.err):T('Wise 환율 불러오는 중…','Loading Wise rates…'))+'</div></div>';
     return '<div class="kpis" style="display:flex;gap:10px;flex-wrap:wrap">'+out+conv+'</div>';};
   var refreshNums=function(){S.lines.forEach(function(l,i){var c=body.querySelector('#crfR'+i);if(c)c.textContent=crfFmt(res(l),l.unit);
+      var cf=body.querySelector('#crfF'+i);if(cf)cf.textContent=fmla(l);
       ['registered','deducted','new'].forEach(function(f){var e=body.querySelector('input[data-i="'+i+'"][data-f="'+f+'"]');if(e&&document.activeElement!==e)e.value=l[f];});});
     var tb=body.querySelector('#crfTot');if(tb)tb.innerHTML=totalHtml();
     var rl=body.querySelector('#crfRule');if(rl)rl.textContent=S.calc.rule||'';};
@@ -7492,7 +7662,7 @@ function renderMain(){const m=document.getElementById('main');seed=(curKey.lengt
     const mark=tb=>{if(!tb)return;const k=tb.dataset.bx;if(dgKeys.has(k))return;dgKeys.add(k);
       tb.classList.toggle('rs-blocked',dgAdd);
       const rno=tb.querySelector('td.rno');if(rno){let lk=rno.querySelector('.rs-lock');
-        if(dgAdd&&!lk){lk=document.createElement('span');lk.className='rs-lock';lk.textContent='🔒';rno.insertBefore(lk,rno.firstChild);}
+        if(dgAdd&&!lk){lk=document.createElement('span');lk.className='rs-lock';lk.textContent='🔒';const rin=rno.querySelector('.rno-in')||rno;rin.insertBefore(lk,rin.firstChild);}
         else if(!dgAdd&&lk){lk.remove();}}};
     const pdIdx=(lane,x)=>{const r=lane.getBoundingClientRect();
       return Math.max(0,Math.min(DATES.length-1,Math.floor((x-r.left)/CW)));};
@@ -7539,13 +7709,98 @@ function renderMain(){const m=document.getElementById('main');seed=(curKey.lengt
         renderMain();});};
     tw.addEventListener('pointerup',endDg);tw.addEventListener('pointercancel',endDg);
 
+    // ── ❄ 도미토리 프리즈 — 클릭 IN → 클릭 OUT 범위 지정(드래그 없음) ──────────────
+    //   · 날짜머리(일/월) IN→OUT : 화면에 보이는 전 호실 × 그 기간  (월 머리 = 그 달 1일~말일)
+    //   · 방번호·구분·이름칸 IN→OUT : 호실 범위(보이는 순서) → 기간 입력 또는 무기한
+    //   · 날짜칸(간트) IN→OUT : 호실 범위 × 날짜 범위(사각형). 같은 방이면 침대/방 전체 선택
+    //   저장은 방막기 원장(app.room_blocks, reason=FREEZE) → 배정·DORM SEARCH 가 그대로 막는다.
+    const fzBtn=m.querySelector('#rsFreezeMode');
+    const dhs=[...tw.querySelectorAll('thead th.dh')];
+    const dhIdx=new Map(dhs.map((th,i)=>[th,i]));
+    const monRng=new Map();{let k=0;tw.querySelectorAll('thead th.mon').forEach(th=>{const n=+th.getAttribute('colspan')||1;monRng.set(th,[k,k+n-1]);k+=n;});}
+    const visRooms=()=>[...tw.querySelectorAll('tbody.room-block')].filter(tb=>tb.style.display!=='none'&&tb.dataset.bx);
+    let fz=null,fzHover=null,fzRaf=0;
+    const fzHint=()=>{let h=m.querySelector('.frz-hint');
+      if(!window._frzMode){if(h)h.remove();return;}
+      if(!h){h=el('div','frz-hint');m.appendChild(h);}
+      const what=!fz?'':fz.kind==='date'?`${T('날짜','Date')} <b>${esc(DATES[fz.i]||'')}</b>`
+        :fz.kind==='room'?`${T('호실','Room')} <b>${esc(fz.tb.dataset.bx.split('|').slice(1).join(' '))}</b>`
+        :`<b>${esc(fz.tb.dataset.bx.split('|')[2]||'')}</b> · <b>${esc(DATES[fz.i]||'')}</b>`;
+      h.innerHTML=fz?`❄ IN ${what} → ${T('OUT 지점을 클릭하세요','click the OUT point')} <button data-fzx>${T('취소 (Esc)','Cancel (Esc)')}</button>`
+        :`❄ ${T('프리즈 모드 — 시작점(IN)을 클릭: 날짜머리 · 방번호 · 날짜칸','Freeze mode — click the start (IN): date header · room no. · date cell')} <button data-fzoff>${T('끄기','Off')}</button>`;
+      const x=h.querySelector('[data-fzx]');if(x)x.onclick=()=>{fzClear();fz=null;fzHint();};
+      const o=h.querySelector('[data-fzoff]');if(o)o.onclick=()=>fzSet(false);};
+    const fzClear=()=>{tw.querySelectorAll('.frz-sel,.frz-in').forEach(x=>x.classList.remove('frz-sel','frz-in'));
+      tw.querySelectorAll('.dfrzin').forEach(x=>x.remove());};
+    const fzSet=on=>{window._frzMode=!!on;fz=null;fzClear();
+      if(on&&window._blkMode){window._blkMode=false;tw.classList.remove('blkmode');if(bmBtn)bmBtn.classList.remove('on');}
+      tw.classList.toggle('frzmode',!!on);if(fzBtn)fzBtn.classList.toggle('on',!!on);fzHint();};
+    // 클릭 지점 → {kind, i(날짜), i2(월 끝), tb, bed}
+    const fzHit=t=>{if(!t||!t.closest)return null;
+      const dh=t.closest('thead th.dh');if(dh&&dhIdx.has(dh)){const i=dhIdx.get(dh);return {kind:'date',i,i2:i};}
+      const mo=t.closest('thead th.mon');if(mo&&monRng.has(mo)){const r=monRng.get(mo);return {kind:'date',i:r[0],i2:r[1]};}
+      const tb=t.closest('tbody.room-block');if(!tb||!tb.dataset.bx)return null;
+      const tr=t.closest('tr');const bed=+((tr&&tr.dataset.bed)||1);
+      const lane=t.closest('td.dlane');
+      if(lane){const inn=lane.querySelector('.dlanein')||lane;return {kind:'cell',tb,bed,i:pdIdx(inn,fzX)};}
+      if(t.closest('td.info'))return {kind:'room',tb,bed};
+      return null;};
+    let fzX=0;
+    const fzRoomsBetween=(a,b)=>{const v=visRooms();let x=v.indexOf(a),y=v.indexOf(b);
+      if(x<0||y<0)return [a];if(x>y)[x,y]=[y,x];return v.slice(x,y+1);};
+    const fzPaint=()=>{fzRaf=0;if(!fz)return;
+      tw.querySelectorAll('.frz-sel').forEach(x=>x.classList.remove('frz-sel'));
+      const h=fzHover;if(!h||h.kind!==fz.kind)return;
+      if(fz.kind!=='room'){const a=Math.min(fz.i,h.i),b=Math.max(fz.i2!=null?fz.i2:fz.i,h.i2!=null?h.i2:h.i);
+        if(b-a<=400)for(let k=a;k<=b;k++)dhs[k]&&dhs[k].classList.add('frz-sel');}
+      if(fz.kind!=='date')fzRoomsBetween(fz.tb,h.tb).forEach(tb=>tb.classList.add('frz-sel'));};
+    if(window._frzMode)fzSet(true);
+    if(fzBtn)fzBtn.addEventListener('click',()=>{fzSet(!window._frzMode);
+      toast(window._frzMode?T('프리즈 ON','Freeze ON'):T('프리즈 OFF','Freeze OFF'),
+        window._frzMode?T('클릭(IN) → 클릭(OUT) 으로 범위를 지정합니다','Click IN → click OUT to set the range'):'',true);});
+    if(bmBtn)bmBtn.addEventListener('click',()=>{if(window._blkMode&&window._frzMode){window._frzMode=false;fz=null;fzClear();tw.classList.remove('frzmode');if(fzBtn)fzBtn.classList.remove('on');fzHint();}});
+    tw.addEventListener('mousemove',e=>{if(!window._frzMode||!fz)return;fzX=e.clientX;
+      const h=fzHit(e.target);if(!h)return;fzHover=h;if(!fzRaf)fzRaf=requestAnimationFrame(fzPaint);},{passive:true});
+    // thead 는 tw 안에 있으므로 같은 캡처 핸들러로 받는다(머리 클릭의 월 점프·셀 팝업·ROOM REPLACEMENT 차단)
+    tw.addEventListener('click',e=>{
+      if(!window._frzMode)return;
+      fzX=e.clientX;const h=fzHit(e.target);
+      e.preventDefault();e.stopPropagation();
+      if(!h)return;
+      if(!fz||fz.kind!==h.kind){                               // ① IN
+        fzClear();fz=h;
+        if(h.kind==='date'){for(let k=h.i;k<=h.i2;k++)dhs[k]&&dhs[k].classList.add('frz-in');}
+        else{h.tb.classList.add('frz-in');
+          if(h.kind==='cell'){const tr=h.tb.querySelector(`tr[data-bed="${h.bed}"]`)||h.tb.querySelector('tr');
+            const inn=tr&&tr.querySelector('.dlanein');
+            if(inn){const s=document.createElement('span');s.className='dfrzin';s.textContent='IN';
+              s.style.left=(h.i*CW)+'px';s.style.width=CW+'px';inn.appendChild(s);}
+            dhs[h.i]&&dhs[h.i].classList.add('frz-in');}}
+        fzHint();return;}
+      // ② OUT → 범위 확정
+      const a=fz;fz=null;fzClear();fzHint();
+      let rooms=[],from=null,to=null;
+      if(a.kind!=='room'){const i0=Math.min(a.i,h.i),i1=Math.max(a.i2!=null?a.i2:a.i,h.i2!=null?h.i2:h.i);from=DATES[i0];to=DATES[i1];}
+      if(a.kind==='date')rooms=visRooms();
+      else rooms=fzRoomsBetween(a.tb,h.tb);
+      if(!rooms.length){toast(T('프리즈','Freeze'),T('화면에 보이는 호실이 없습니다','No rooms shown'),false);return;}
+      frzDialog({kind:a.kind,rooms,from,to,bed:(a.kind==='cell'&&rooms.length===1&&a.tb===h.tb&&a.bed===h.bed)?a.bed:0});
+    },true);
+    if(!window._frzEscBound){window._frzEscBound=true;
+      window.addEventListener('keydown',ev=>{if(ev.key!=='Escape'||!window._frzMode)return;
+        const tw2=document.querySelector('.twrap.dorm-scroll');if(tw2&&tw2._frzCancel&&tw2._frzCancel()){ev.stopImmediatePropagation();ev.preventDefault();}},true);}
+    tw._frzCancel=()=>{if(!fz)return false;fz=null;fzClear();fzHint();return true;};
+
     // 기간 블록 막대 클릭 → 해제
     tw.addEventListener('click',e=>{
+      if(window._frzMode)return;                           // 프리즈 모드: 막대 위 클릭도 IN/OUT 지정으로 처리
       const bar=e.target.closest&&e.target.closest('.dblk');if(!bar)return;
       e.preventDefault();e.stopPropagation();
       if(window._blkDragEnd&&Date.now()-window._blkDragEnd<400)return;   // 드래그 직후의 click 은 해제로 보지 않는다
       const id=+bar.dataset.blkid;const b=BLK.list.find(x=>x.id===id);if(!b)return;
       const who=b.created_by+(b.created_by_verified?'':' '+T('(미검증)','(unverified)'));
+      // 같은 요청으로 한꺼번에 건 프리즈(같은 created_at·기간) → 묶음 해제 대상
+      const grp=b.reason==='FREEZE'?BLK.list.filter(x=>x.reason==='FREEZE'&&x.created_at===b.created_at&&x.from_date===b.from_date&&x.to_date===b.to_date):[];
       const ov=el('div','modal-ov');
       ov.innerHTML=`<div class="modal" style="max-width:420px">
         <div class="modal-h"><b>🔓 ${T('차단 해제','Release block')}</b><button class="modal-x" data-x>✕</button></div>
@@ -7556,14 +7811,23 @@ function renderMain(){const m=document.getElementById('main');seed=(curKey.lengt
             <div>${T('사유','Reason')} <b>${esc(blkReasonLb(b.reason))}</b>${b.memo?' · '+esc(b.memo):''}</div>
             <div style="color:var(--dim)">${T('등록','Created')} ${esc(who)} · ${esc((b.created_at||'').slice(0,16).replace('T',' '))}</div>
           </div>
-          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap">
             <button class="btn" data-x>${T('닫기','Close')}</button>
+            ${grp.length>1?`<button class="btn" data-goall style="border-color:#0891b2;color:#0891b2">❄ ${T('같이 건 프리즈 전체 해제','Release whole freeze batch')} (${grp.length})</button>`:''}
             <button class="btn primary" data-go style="background:var(--female);border-color:var(--female)">🔓 ${T('해제','Release')}</button>
           </div></div></div>`;
       document.body.appendChild(ov);
       const close=()=>ov.remove();
       ov.querySelectorAll('[data-x]').forEach(x=>x.onclick=close);
       ov.onclick=ev=>{if(ev.target===ov)close();};
+      const ga=ov.querySelector('[data-goall]');
+      if(ga)ga.onclick=async()=>{
+        const r=await blkApply('release',grp.map(x=>({id:x.id})),{});
+        close();
+        if(r&&r.cancelled)return;
+        if(!r||!r.ok){toast(T('해제 실패','Release failed'),T('서버에 반영하지 못했습니다','Could not update server'),false);return;}
+        toast(T('프리즈 해제','Freeze released'),`${grp.length}${T('건',' records')} · ${esc(b.from_date)}~${esc(b.to_date)}`,true);
+        renderMain();};
       ov.querySelector('[data-go]').onclick=async()=>{
         const r=await blkApply('release',[{id:b.id}],{});
         close();
@@ -8278,7 +8542,7 @@ function rsRealAction(word,c){
     // 이 침대의 재실자 본인을 옮기는 경우가 아니면(=빈 침대 배정) 그 침대를 대상으로 미리 고른다
     const selfBed=occ&&sid&&+occ.sid===+sid;
     const d=day>mvToday()?day:mvToday();
-    mvOpenForm({rid:selfBed?null:c.rid,grp:selfBed?null:c.grp,room:selfBed?null:c.room,date:d,sid,
+    mvOpenForm({rid:selfBed?null:c.rid,grp:selfBed?null:c.grp,room:selfBed?null:c.room,date:d,end:c.end||'',sid,
       immediate:word!=='예약'},mvRefreshBoard);
     return;
   }
@@ -8665,7 +8929,15 @@ function rpMatchAll(f,ctx){
     || (''+x.r.no).localeCompare(''+y.r.no,undefined,{numeric:true}));
   return out;
 }
-function openRoomReplace(srcCell,room,name,date,infoOnly){
+function openRoomReplace(srcCell,room,name,date,infoOnly,_covered){
+  if(!infoOnly&&!_covered){
+    const s0=findStudent(name),a=s0&&(''+(s0[8]||'')).slice(0,10),e=s0&&(''+(s0[9]||'')).slice(0,10);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(a||'')&&!rsCovers(a,e)){
+      toast(T('배치도 불러오는 중','Loading rooms'),T(`학생 기간(${a} ~ ${e})의 방 예약을 불러옵니다…`,`Loading room bookings for ${a} ~ ${e}…`),true);
+      rsEnsureCover(a,e).then(()=>openRoomReplace(srcCell,room,name,date,infoOnly,true));
+      return;
+    }
+  }
   const GEN={MALE:['M','var(--male)'],FEMALE:['F','var(--female)'],FAMILY:['FAM','#ca8a04']};
   const endD=(()=>{const d=new Date(date||'2026-07-08');d.setDate(d.getDate()+24);return d.toISOString().slice(0,10);})();
   // 실 학생 데이터 (studentsFull cols: 0AG 1NAT 2EN 3KOR 4AGE 5SEX 6등록 7출발 8시작 9종료 10기간 11상태 12코스 13객실 14CAMPUS 15항공
@@ -8878,8 +9150,12 @@ function openRoomReplace(srcCell,room,name,date,infoOnly){
     // 이동일 = 변경기간 시작(매칭) 또는 오늘 중 늦은 날 — 지난 날짜로 완료되어 과거 재실이 잘리는 것을 막는다.
     const want=b.dataset.from||(ov.querySelector('#rpF')||{}).value||date||'';
     const day=want&&want>mvToday()?want:mvToday();
+    // 기간을 나눠 배정: 매칭 결과의 가능구간 끝(부분 가능) 또는 TO 가 퇴실일보다 앞이면 그 날을 배정 종료일로 넘긴다
+    const toF=(ov.querySelector('#rpT')||{}).value||'';
+    let endW=b.dataset.to2||(toF&&toF!==end?toF:'');
+    if(endW&&end&&endW>=end)endW='';               // 퇴실일까지면 비워 둔다(서버 기본값)
     ov.remove();
-    rsRealAction('방변경',{grp:b.dataset.grp,room:b.dataset.room,date:day,sid:sid?+sid:null,name});});
+    rsRealAction('방변경',{grp:b.dataset.grp,room:b.dataset.room,date:day,end:endW,sid:sid?+sid:null,name});});
   }
   bindMove();
 }
@@ -9687,7 +9963,7 @@ function openStudentEdit(row,act){
 }
 document.addEventListener('click',(e)=>{
   if(!e.target.closest('.catwrap'))closeDropdowns();
-  if(window._blkMode&&e.target.closest('.twrap.dorm-scroll'))return; // 방막기 모드: 배치도 클릭(모달) 무시
+  if((window._blkMode||window._frzMode)&&e.target.closest('.twrap.dorm-scroll'))return; // 방막기·프리즈 모드: 배치도 클릭(모달) 무시
   if(e.target.closest('.dblk'))return;                                // 기간 블록 막대는 전용 해제 모달만(ROOM REPLACEMENT 열지 않음)
   const rsBtn=e.target.closest('.gantt td.rs-name, .gantt td.rs-room'); // 이름→학생정보만 / 방→ROOM REPLACEMENT(후보방)
   if(rsBtn){e.stopPropagation();closeCellPop();

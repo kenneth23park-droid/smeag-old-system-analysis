@@ -111,7 +111,7 @@ function verifyConfirm(token, mb_id, purpose) {
 // ── 입력 정규화 ──────────────────────────────────────────────────────────────
 const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const dateOrNull = (s) => (isYmd(s) ? s : null);
-const REASONS = new Set(["MAINT", "CLEAN", "HOLD", "ETC"]);
+const REASONS = new Set(["MAINT", "CLEAN", "HOLD", "ETC", "FREEZE"]);   // FREEZE = 도미토리 프리즈(날짜·호실 범위 판매중지)
 
 function normItems(raw) {
   if (!Array.isArray(raw)) return [];

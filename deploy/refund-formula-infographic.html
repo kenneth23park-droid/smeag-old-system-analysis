@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SMEAG New System · Refund · How the refund is calculated (Hope)</title>
+  <style>
+    :root{
+      --bg:#07141a;
+      --bg2:#0d2028;
+      --card:#10232b;
+      --card2:#142a34;
+      --line:rgba(255,255,255,.10);
+      --text:#eaf5f8;
+      --muted:#9eb3bb;
+      --faint:#77909a;
+      --accent:#39d0bf;
+      --accent2:#78a6ff;
+      --warn:#f3c969;
+      --danger:#ff6b6b;
+      --good:#75dd8a;
+      --purple:#b690ff;
+      --shadow:0 18px 50px rgba(0,0,0,.35);
+      --radius:24px;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;background:
+      radial-gradient(circle at top left, rgba(57,208,191,.18), transparent 30%),
+      radial-gradient(circle at top right, rgba(120,166,255,.14), transparent 28%),
+      linear-gradient(180deg,var(--bg),var(--bg2) 55%, #071116);
+      color:var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    body{min-height:100vh}
+    .wrap{max-width:1440px;margin:0 auto;padding:32px 22px 48px}
+    .hero{
+      display:grid;grid-template-columns:1.2fr .8fr;gap:18px;align-items:stretch;
+      margin-bottom:18px;
+    }
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+      border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    .hero-main{padding:28px 28px 24px;position:relative;overflow:hidden}
+    .hero-main::after{
+      content:"";position:absolute;inset:auto -80px -100px auto;width:260px;height:260px;border-radius:50%;
+      background:radial-gradient(circle, rgba(57,208,191,.22), transparent 65%);
+      filter:blur(8px);pointer-events:none;
+    }
+    .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;
+      background:rgba(57,208,191,.12);color:#adfff6;border:1px solid rgba(57,208,191,.22);
+      font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+    h1{margin:14px 0 10px;font-size:clamp(30px,4vw,58px);line-height:1.03;letter-spacing:-.05em}
+    .lead{margin:0;color:var(--muted);font-size:15px;max-width:68ch;line-height:1.7}
+    .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+    .pill{padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--text);font-size:12px}
+    .hero-side{display:grid;gap:12px}
+    .stat{padding:18px;border-radius:22px;background:linear-gradient(180deg, rgba(16,35,43,.95), rgba(12,25,31,.95));
+      border:1px solid var(--line)}
+    .stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+    .stat .v{font-size:34px;font-weight:800;margin-top:8px;line-height:1}
+    .stat .d{margin-top:10px;color:var(--faint);font-size:13px;line-height:1.55}
+    .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+    .card{padding:18px 18px 16px}
+    .card h2{margin:0 0 10px;font-size:18px;letter-spacing:-.03em}
+    .card .sub{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.6}
+    .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .step{padding:15px;border-radius:18px;background:var(--card2);border:1px solid var(--line);min-height:160px}
+    .step .n{font-size:12px;color:var(--accent);font-weight:800;letter-spacing:.08em}
+    .step h3{margin:8px 0 8px;font-size:16px;line-height:1.35}
+    .step p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+    .step .tag{display:inline-flex;margin-top:12px;padding:6px 9px;border-radius:999px;font-size:11px;font-weight:700}
+    .tag.good{background:rgba(117,221,138,.12);color:#baf6c6}
+    .tag.warn{background:rgba(243,201,105,.12);color:#ffe4a6}
+    .tag.bad{background:rgba(255,107,107,.12);color:#ffb2b2}
+    .tag.info{background:rgba(120,166,255,.12);color:#c7d8ff}
+    .timeline{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}
+    .lane{padding:18px;border-radius:22px;background:linear-gradient(180deg, rgba(20,42,52,.95), rgba(12,26,33,.95));border:1px solid var(--line)}
+    .flow{display:grid;gap:10px;margin-top:8px}
+    .flow-item{display:grid;grid-template-columns:88px 1fr;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+    .flow-item:last-child{border-bottom:0;padding-bottom:0}
+    .flow-item .k{color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+    .flow-item .v{color:var(--text);font-size:13px;line-height:1.55}
+    .lane h3{margin:0 0 8px;font-size:18px}
+    .matrix{display:grid;gap:12px}
+    .rule-row{display:grid;grid-template-columns:140px 1fr 110px;gap:12px;align-items:center;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+    .rule-row .left{font-weight:800}
+    .bar{height:12px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+    .fill{height:100%;border-radius:999px}
+    .fill.g1{width:88%;background:linear-gradient(90deg,var(--good),#92f0a3)}
+    .fill.g2{width:72%;background:linear-gradient(90deg,var(--warn),#ffe08b)}
+    .fill.g3{width:55%;background:linear-gradient(90deg,var(--accent2),#a9c4ff)}
+    .fill.g4{width:34%;background:linear-gradient(90deg,var(--purple),#d2bcff)}
+    .rule-row .note{color:var(--muted);text-align:right;font-size:12px}
+    .legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+    .legend span{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;border-radius:999px;background:rgba(255,255,255,.04);
+      border:1px solid var(--line);font-size:12px;color:var(--text)}
+    .dot{width:10px;height:10px;border-radius:50%}
+    .dot.good{background:var(--good)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--danger)}
+    .dot.info{background:var(--accent2)} .dot.purple{background:var(--purple)}
+    .full{grid-column:1/-1}
+    .wide8{grid-column:span 8}
+    .wide7{grid-column:span 7}
+    .wide5{grid-column:span 5}
+    .wide6{grid-column:span 6}
+    .wide4{grid-column:span 4}
+    .wide3{grid-column:span 3}
+    .compare{display:grid;grid-template-columns:1fr 40px 1fr;gap:12px;align-items:stretch;margin-top:8px}
+    .compare .box{padding:16px;border-radius:18px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+    .compare .mid{display:grid;place-items:center;color:var(--accent);font-size:24px;font-weight:900}
+    .checklist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .check{padding:13px 14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.55}
+    .check b{color:var(--text)}
+    .footer{
+      margin-top:14px;padding:14px 16px;border-radius:18px;background:rgba(57,208,191,.08);
+      border:1px solid rgba(57,208,191,.16);color:#ccfff8;font-size:13px;line-height:1.6
+    }
+    @media (max-width:1100px){
+      .hero,.timeline{grid-template-columns:1fr}
+      .steps{grid-template-columns:1fr 1fr}
+      .wide8,.wide7,.wide5,.wide6,.wide4,.wide3{grid-column:1/-1}
+      .checklist{grid-template-columns:1fr}
+      .compare{grid-template-columns:1fr}
+      .compare .mid{transform:rotate(90deg)}
+    }
+    @media (max-width:720px){
+      .wrap{padding:16px}
+      .steps{grid-template-columns:1fr}
+      .rule-row{grid-template-columns:1fr;gap:8px}
+      .rule-row .note{text-align:left}
+      h1{font-size:32px}
+    }
+    html[lang=en] .ko{display:none} html[lang=ko] .en{display:none}
+    .lang{position:fixed;top:14px;right:14px;z-index:30;padding:8px 14px;border-radius:999px;border:1px solid var(--line);
+      background:rgba(16,35,43,.9);color:var(--text);font-weight:800;font-size:12px;cursor:pointer}
+    .lang:hover{border-color:var(--accent)}
+    code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;color:#adfff6}
+  
+    .narr{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px 84px 12px 16px;
+      border-radius:18px;background:rgba(7,20,26,.92);border:1px solid rgba(57,208,191,.25);backdrop-filter:blur(10px)}
+    .narr button{padding:9px 16px;border-radius:999px;border:1px solid rgba(57,208,191,.4);background:rgba(57,208,191,.14);
+      color:#adfff6;font-weight:800;font-size:13px;cursor:pointer}
+    .narr button:hover{background:rgba(57,208,191,.25)}
+    .narr .who{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+    .narr .av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-weight:900;color:#07141a}
+    .narr .prog{flex:1;min-width:140px;height:6px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;cursor:pointer}
+    .narr .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+    .narr .t{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+    .cap{flex-basis:100%;font-size:14px;line-height:1.6;color:var(--text);min-height:1.6em}
+    [data-sec]{transition:box-shadow .4s, border-color .4s, transform .4s}
+    [data-sec].on{border-color:rgba(57,208,191,.7)!important;box-shadow:0 0 0 2px rgba(57,208,191,.35),var(--shadow);transform:translateY(-2px)}
+    .calc{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+    .calc th,.calc td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.07);text-align:right}
+    .calc th:first-child,.calc td:first-child{text-align:left}
+    .calc th{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+    .calc tr.tot td{font-weight:800;color:var(--good);border-bottom:0}
+    .src{display:block;font-size:11px;color:var(--faint)}
+    .cur{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .cur div{flex:1;min-width:150px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+    .cur b{display:block;font-size:22px;margin-top:4px}
+    .bad{color:var(--danger);text-decoration:line-through}
+    .big{font-size:56px;font-weight:900;letter-spacing:-.02em;line-height:1}
+    .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+    .trio div{padding:14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line);text-align:center}
+    .trio div.hl{border-color:var(--warn);background:rgba(243,201,105,.08)}
+    .trio b{display:block;font-size:26px;margin-top:4px}
+    .bars{margin-top:12px;display:grid;gap:8px}
+    .bars .r{display:grid;grid-template-columns:170px 1fr 70px;gap:10px;align-items:center;font-size:13px}
+    .bars .t{height:14px;border-radius:8px;background:rgba(255,255,255,.06);overflow:hidden}
+    .bars .t i{display:block;height:100%;border-radius:8px}
+    .wk{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;margin-top:6px}
+    .wk div{padding:12px 0;border-radius:10px;text-align:center;font-weight:800;font-size:13px}
+    .wk .u{background:rgba(255,107,107,.18);border:1px solid rgba(255,107,107,.5);color:#ffb2b2}
+    .wk .r{background:rgba(117,221,138,.15);border:1px solid rgba(117,221,138,.5);color:#baf6c6}
+    .wk .r.b2{background:rgba(117,221,138,.28)}
+    .wk .x{background:rgba(243,201,105,.15);border:1px solid rgba(243,201,105,.5);color:#ffe4a6}
+    .fx{color:#adfff6!important;font-family:ui-monospace,Menlo,monospace}
+    .bars .r.me{outline:2px solid var(--accent);border-radius:8px;padding:2px 4px}
+</style>
+</head>
+<body>
+  <button class="lang" id="langBtn" type="button">EN</button>
+  <div class="wrap">
+    <div class="narr" id="narr">
+      <div class="who"><div class="av">H</div><div><b style="color:var(--text)">Hope</b><br/><span class="ko">나레이터</span><span class="en">Narrator</span></div></div>
+      <button id="playBtn" type="button">▶ <span class="ko">나레이션 듣기</span><span class="en">Play narration</span></button>
+      <div class="prog" id="prog"><i id="progBar"></i></div>
+      <span class="t" id="tm">0:00</span>
+      <div class="cap" id="cap"><span class="ko">▶ 를 누르면 호프가 환불 계산 방법을 설명합니다. 오른쪽 위 한/EN 버튼으로 나레이션 언어도 바뀝니다.</span><span class="en">Press ▶ and Hope explains how the refund is calculated. The 한/EN button (top right) switches the narration too.</span></div>
+      <audio id="aud_ko" preload="metadata" src="audio/refund_formula_hope_ko.mp3"></audio>
+      <audio id="aud_en" preload="metadata" src="audio/refund_formula_hope_en.mp3"></audio>
+    </div>
+
+    <section class="hero" data-sec="0">
+      <div class="panel hero-main">
+        <span class="eyebrow"><span class="ko">환불 신청서 · 계산식</span><span class="en">Refund request · Formula</span> · 2026-12-06</span>
+        <h1><span class="ko">환불은 60%가 아니라<br/>「남은 4주 묶음 ÷ 전체 주」</span><span class="en">Refund isn't 60% —<br/>it's “4-week blocks left ÷ total weeks”</span></h1>
+        <p class="lead"><span class="ko"><b>#100181 HARADA KONOMI</b> · ESL 2(CAPITAL) 12주 · 2028-04-02 시작 · 환불 기준일 2028-04-29 · 지급 통화 JPY. 수업료·기숙사는 <b>12주 중 8주 = 66.7%</b> 환불, 입학금은 환불 불가, 로컬·비자는 전액 공제. 로컬비용 1,470은 레거시 기본값이라 빠집니다.</span><span class="en"><b>#100181 HARADA KONOMI</b> · ESL 2(CAPITAL) 12 wks · starts 2028-04-02 · refund date 2028-04-29 · paid in JPY. Tuition & dorm refund <b>8 of 12 weeks = 66.7%</b>, registration fee non-refundable, local & visa fully deducted. Local costs 1,470 is a legacy default and drops off.</span></p>
+        <div class="meta">
+          <span class="pill">🔒 <span class="ko">2026년 학비 기준 (등록 연도)</span><span class="en">2026 tuition basis (registration year)</span></span>
+          <span class="pill"><span class="ko">정책: 4주 단위 · 사용 ≤ 50%</span><span class="en">Policy: 4-week blocks · used ≤ 50%</span></span>
+          <span class="pill"><span class="ko">계산식 화면 표시</span><span class="en">Formula shown on screen</span></span>
+        </div>
+      </div>
+      <div class="hero-side">
+        <div class="stat"><div class="k"><span class="ko">수업료·기숙사 환불률</span><span class="en">Tuition & dorm refund rate</span></div><div class="v"><span class="bad">60%</span> → <span style="color:var(--good)">66.7%</span></div><div class="d"><span class="ko">8주 ÷ 12주</span><span class="en">8 wks ÷ 12 wks</span></div></div>
+        <div class="stat"><div class="k"><span class="ko">환불 합계</span><span class="en">Total refund</span></div><div class="v" style="color:var(--good)">¥510,000</div><div class="d"><span class="ko">수업료 ¥278,000 + 기숙사 ¥232,000 · 입학금 포함 전체 기준 약 65%</span><span class="en">Tuition ¥278,000 + dorm ¥232,000 · ≈65% incl. registration fee</span></div></div>
+        <div class="stat"><div class="k"><span class="ko">로컬비용</span><span class="en">Local costs</span></div><div class="v"><span class="bad">¥1,470</span> → <span style="color:var(--accent)">—</span></div><div class="d"><span class="ko">GAC 칸 기본값 · 비GAC 학생은 제외</span><span class="en">GAC box default · excluded for non-GAC</span></div></div>
+      </div>
+    </section>
+
+    <section class="panel card full" data-sec="1" style="margin-bottom:14px">
+      <h2><span class="ko">1. 규칙 두 가지 — 50% 이하 사용 · 남은 주는 4주 단위</span><span class="en">1. Two rules — used ≤ 50% · remaining weeks in 4-week blocks</span></h2>
+      <p class="sub"><span class="ko">사용 주수 = 시작일부터 기준일까지 시작한 주(시작한 주 포함). 2028-04-02 → 04-29 = 28일 = 4주.</span><span class="en">Weeks used = weeks started from the start date to the refund date. 2028-04-02 → 04-29 = 28 days = 4 weeks.</span></p>
+      <div class="wk" id="wk"></div>
+      <div class="legend"><span><i class="dot bad"></i><span class="ko">사용 4주 (공제)</span><span class="en">Used 4 wks (deducted)</span></span><span><i class="dot good"></i><span class="ko">4주 묶음 ×2 = 8주 환불</span><span class="en">2 × 4-wk blocks = 8 wks refunded</span></span><span><i class="dot warn"></i><span class="ko">4주 미만 자투리 (이번엔 없음)</span><span class="en">Leftover &lt; 4 wks (none here)</span></span></div>
+      <div class="steps" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:14px">
+        <div class="step"><div class="n">RULE 1</div><h3><span class="ko">사용 ≤ 50% 일 때만 환불</span><span class="en">Refund only if used ≤ 50%</span></h3><p><span class="ko">4 ÷ 12 = 33.3% → 통과. 50% 초과면 교육비 환불 0.</span><span class="en">4 ÷ 12 = 33.3% → OK. Over 50% → no tuition refund.</span></p><span class="tag good">33.3%</span></div>
+        <div class="step"><div class="n">RULE 2</div><h3><span class="ko">남은 주 → 4주 단위</span><span class="en">Remaining → 4-week blocks</span></h3><p><span class="ko">남은 12 − 4 = 8주 → ⌊8 ÷ 4⌋ × 4 = 8주 환불, 자투리 0.</span><span class="en">12 − 4 = 8 left → ⌊8 ÷ 4⌋ × 4 = 8 wks refunded, leftover 0.</span></p><span class="tag good">8 wks</span></div>
+        <div class="step"><div class="n"><span class="ko">출국 전이면</span><span class="en">BEFORE DEPARTURE</span></div><h3><span class="ko">레거시 환불규정 2항</span><span class="en">Legacy refund rule 2</span></h3><p><span class="ko">15일+ 전: 입학금만 · 14~4일: 기숙사 2주 · 3~0일: 수업료 1주 + 기숙사 4주 공제</span><span class="en">15+ days: reg fee only · 14–4: 2 wks dorm · 3–0: 1 wk tuition + 4 wks dorm</span></p><span class="tag info">info</span></div>
+      </div>
+    </section>
+
+    <section class="panel card full" data-sec="2" style="margin-bottom:14px">
+      <h2><span class="ko">2. 줄마다 계산 — 화면의 환불 금액 아래에 그대로 표시</span><span class="en">2. Line by line — shown right under each refund amount</span></h2>
+      <table class="calc">
+        <thead><tr><th><span class="ko">항목</span><span class="en">Item</span></th><th><span class="ko">등록</span><span class="en">Registered</span></th><th><span class="ko">공제(사용분)</span><span class="en">Deducted</span></th><th><span class="ko">환불 · 계산식</span><span class="en">Refund · formula</span></th></tr></thead>
+        <tbody>
+          <tr><td><span class="ko">입학금</span><span class="en">Registration fee</span><span class="src">fee_regist1</span></td><td>¥15,000</td><td>¥15,000</td><td><b>¥0</b><span class="src"><span class="ko">입학금 환불 불가 → </span><span class="en">Non-refundable → </span>¥15,000 − ¥15,000 = ¥0</span></td></tr>
+          <tr><td><span class="ko">수업료</span><span class="en">Tuition</span><span class="src">fee_class1 · 12 weeks-ESL 2(CAPITAL)</span></td><td>¥417,000</td><td>¥139,000</td><td><b style="color:var(--good)">¥278,000</b><span class="src fx">¥417,000 ÷ 12 wk × 8 wk refunded = ¥278,000</span></td></tr>
+          <tr><td><span class="ko">기숙사</span><span class="en">Dormitory</span><span class="src">fee_dorm1 · 12 Weeks- 2 Persons/room</span></td><td>¥348,000</td><td>¥116,000</td><td><b style="color:var(--good)">¥232,000</b><span class="src fx">¥348,000 ÷ 12 wk × 8 wk refunded = ¥232,000</span></td></tr>
+          <tr><td><span class="ko">로컬비용</span><span class="en">Local costs</span><span class="src">fee_gac_local</span></td><td class="bad">¥1,470</td><td class="bad">¥1,470</td><td>— <span class="src"><span class="ko">비GAC → 줄 없음 (출국 후 로컬은 원래 전액 공제)</span><span class="en">non-GAC → no line (after departure local is fully deducted anyway)</span></span></td></tr>
+          <tr><td><span class="ko">비자</span><span class="en">Visa / SSP / I-card</span><span class="src">(no record)</span></td><td>₱0</td><td>₱0</td><td>₱0<span class="src"><span class="ko">이미 발생 → 전액 공제</span><span class="en">Already incurred → fully deducted</span></span></td></tr>
+          <tr class="tot"><td><span class="ko">JPY 환불 지급액</span><span class="en">JPY refund to pay</span></td><td>¥780,000</td><td>¥270,000</td><td>¥510,000</td></tr>
+        </tbody>
+      </table>
+      <div class="footer"><span class="ko">로컬 1,470은 공제 칸에도 같이 들어가 있어서 환불액(¥510,000)에는 영향이 없었지만, 등록 합계를 부풀리고 「학생이 낸 돈」처럼 보이게 했습니다.</span><span class="en">Local 1,470 sat in the deducted column too, so the refund (¥510,000) was unaffected — but it inflated the registered total and looked like money the student paid.</span></div>
+    </section>
+
+    <section class="grid">
+      <article class="panel card wide7" data-sec="3">
+        <h2><span class="ko">3. 왜 60%가 아닌가 — 12주 과정의 환불률은 3가지뿐</span><span class="en">3. Why not 60% — a 12-week course has only 3 rates</span></h2>
+        <p class="sub"><span class="ko">환불률 = ⌊(전체 − 사용) ÷ 4⌋ × 4 ÷ 전체 (사용 ≤ 50%일 때)</span><span class="en">Rate = ⌊(total − used) ÷ 4⌋ × 4 ÷ total (when used ≤ 50%)</span></p>
+        <div class="bars" id="rates"></div>
+      </article>
+      <article class="panel card wide5" data-sec="4">
+        <h2><span class="ko">4. 로컬 1,470 · 직원이 할 일</span><span class="en">4. Local 1,470 · what staff do</span></h2>
+        <div class="checklist" style="grid-template-columns:1fr">
+          <div class="check"><b>1,470</b> — <span class="ko">구전산 인보이스 「GAC PRE-PAY」 칸 기본값(600 / 2400 / 1470). 비GAC 학생 4,083명에게 저장, 청구된 적 없음</span><span class="en">default of the legacy “GAC PRE-PAY” box (600 / 2400 / 1470). Saved for 4,083 non-GAC students, never billed</span> <span class="tag good">FIX</span></div>
+          <div class="check"><b><span class="ko">이제</span><span class="en">Now</span></b> — <span class="ko">GAC 코스 학생만 「GAC local costs」로 표시</span><span class="en">only GAC-course students show “GAC local costs”</span></div>
+          <div class="check"><b><span class="ko">실제 현지비용</span><span class="en">Real local cost</span></b> — <span class="ko">「➕ 항목 추가」로 직접 입력</span><span class="en">enter it with “➕ Add item”</span></div>
+          <div class="check"><b><span class="ko">칸을 고치면</span><span class="en">If you edit a cell</span></b> — <span class="ko">계산식이 「등록 − 공제 = 환불 (직접 입력)」으로 바뀜</span><span class="en">formula becomes “registered − deducted = refund (manual)”</span></div>
+        </div>
+        <div class="footer"><span class="ko">나레이션: ElevenLabs · Hope · eleven_multilingual_v2</span><span class="en">Narration: ElevenLabs · Hope · eleven_multilingual_v2</span></div>
+      </article>
+    </section>
+  </div>
+  <script>
+  (function(){
+    var b=document.getElementById('langBtn'), L='en';
+    try{L=localStorage.getItem('smeag-lang')||'en';}catch(e){}
+    var CAP={"ko": ["안녕하세요, 호프입니다. 하라다 코노미 학생의 환불 신청서를 예로, 환불 금액이 어떻게 계산되는지 쉽게 설명해 드릴게요. 먼저 질문 하나에 답부터 드리면, 이 학생의 환불은 60퍼센트가 아닙니다. 수업료와 기숙사는 12주 중 8주분, 즉 66.7퍼센트가 환불됩니다. 그리고 로컬비용 1,470은 학생이 낸 돈이 아니라 구전산의 기본값이라, 이제 신청서에서 빠집니다.", "규칙은 딱 두 가지예요. 첫째, 출국 후에는 기준일까지 사용한 주수가 전체 과정의 절반 이하일 때만 환불합니다. 절반을 넘게 썼다면 교육비 환불은 없어요. 둘째, 남은 주수는 4주 단위로만 환불합니다. 4주가 안 되는 자투리는 공제돼요. 이 학생은 4월 2일에 시작해서 4월 29일 기준으로 4주를 썼습니다. 12주 중 4주, 33퍼센트라 절반 이하고요, 남은 8주는 4주 두 묶음이라 8주 전부 환불됩니다.", "이제 줄마다 계산해 볼게요. 수업료는 41만 7천 엔을 12주로 나누고 환불 주수 8주를 곱해서 27만 8천 엔입니다. 기숙사도 같은 방식으로 34만 8천 엔 나누기 12, 곱하기 8, 23만 2천 엔이에요. 입학금 1만 5천 엔은 등록이 확정되면 환불되지 않으니 0엔, 로컬비용과 비자비용은 출국 후라 이미 쓴 것으로 보고 전액 공제합니다. 합계 환불액은 51만 엔입니다. 이 계산식은 이제 신청서 화면의 환불 금액 바로 아래에 그대로 표시돼요.", "그럼 왜 60퍼센트가 아닐까요? 환불률은 고정된 퍼센트가 아니라, 남은 주수 중 4주 단위로 끊긴 주수를 전체 주수로 나눈 값이에요. 12주 과정이라면 1주에서 4주를 썼을 땐 8주, 5주나 6주를 썼을 땐 4주가 환불되고, 7주 이상 쓰면 절반을 넘어서 환불이 없습니다. 그래서 같은 12주 과정이라도 66.7퍼센트, 33.3퍼센트, 0퍼센트 중 하나가 됩니다. 입학금까지 포함한 전체로 보면 이 학생은 약 65퍼센트예요.", "마지막으로 로컬비용 1,470입니다. 이 숫자는 구전산 인보이스의 GAC 사전납부 칸 기본값으로, GAC 코스가 아닌 학생 4천여 명에게 저장돼 있었고 인보이스에 청구된 적도 없어요. 그래서 이제 GAC 코스 학생만 로컬비용으로 가져옵니다. 실제로 받은 현지 비용이 있으면 항목 추가 버튼으로 직접 넣어 주세요. 직원이 칸을 고치면 계산식은 등록 금액 빼기 공제 금액으로 바뀌어 표시됩니다. 감사합니다."], "en": ["Hi, I'm Hope. Using Harada Konomi's refund request as an example, let me walk you through how the refund amount is calculated. First, to answer the question directly: this refund is not 60 percent. Tuition and dormitory are refunded for 8 of the 12 weeks, which is 66.7 percent. And the local costs of 1,470 were never paid by the student. They are a legacy default, and they now drop off the form.", "There are just two rules. One: after departure, we refund only if the weeks used up to the refund date are half of the course or less. If more than half has been used, there is no tuition refund. Two: the remaining weeks are refunded only in blocks of four weeks. Any leftover under four weeks is deducted. This student started on April 2nd, and as of April 29th has used 4 weeks. That's 4 of 12, or 33 percent, so under half. The remaining 8 weeks make exactly two four-week blocks, so all 8 weeks are refunded.", "Now line by line. Tuition: 417,000 yen divided by 12 weeks, times 8 refunded weeks, is 278,000 yen. Dormitory works the same way: 348,000 divided by 12, times 8, is 232,000 yen. The registration fee of 15,000 yen is non-refundable once registration is confirmed, so zero. Local and visa costs are treated as already used after departure, so they are fully deducted. The total refund is 510,000 yen. This formula now appears right under each refund amount on the form.", "So why not 60 percent? The refund rate isn't a fixed percentage. It's the weeks left in four-week blocks, divided by the total weeks. On a 12 week course, if 1 to 4 weeks were used, 8 weeks are refunded. If 5 or 6 were used, 4 weeks are refunded. And from 7 weeks on, more than half is used, so nothing is refunded. So a 12 week course always lands on 66.7, 33.3, or zero percent. Counting the registration fee as well, this student gets back about 65 percent overall.", "Finally, the local costs of 1,470. That number is the default of the GAC pre-pay box on the legacy invoice. It was saved for over four thousand students who were not on a GAC course, and it was never billed. So now it's only counted for GAC course students. If the student really paid a local cost, add it with the Add item button. And when staff edit a cell, the formula changes to registered minus deducted. Thank you."]};
+    // 12주 막대 · 환불률 표
+    var wk=document.getElementById('wk');for(var w=1;w<=12;w++){var d=document.createElement('div');d.className=w<=4?'u':('r'+(w>8?' b2':''));d.textContent=w;wk.appendChild(d);}
+    var rt=document.getElementById('rates'),rows='';for(var u=1;u<=12;u++){var ov=u*2>12,rw=ov?0:Math.floor((12-u)/4)*4,p=Math.round(rw/12*1000)/10;
+      rows+='<div class="r'+(u===4?' me':'')+'"><span><span class="ko">'+u+'주 사용 → '+(ov?'50% 초과':'남은 '+(12-u)+'주 → '+rw+'주')+'</span><span class="en">used '+u+' → '+(ov?'over 50%':(12-u)+' left → '+rw+' wk')+'</span></span><span class="t"><i style="width:'+p+'%;background:'+(rw===8?'var(--good)':rw?'var(--warn)':'var(--danger)')+'"></i></span><b>'+p+'%</b></div>';}
+    rt.innerHTML=rows;
+    var A={ko:document.getElementById('aud_ko'),en:document.getElementById('aud_en')};
+    var play=document.getElementById('playBtn'),bar=document.getElementById('progBar'),tm=document.getElementById('tm'),cap=document.getElementById('cap');
+    var secs=[].slice.call(document.querySelectorAll('[data-sec]')),cur=-1;
+    // 문단 글자수 비율로 구간 시작점 계산 → 해당 섹션 강조·자막·스크롤
+    function cues(l){var n=CAP[l].map(function(p){return p.length;}),t=n.reduce(function(a,c){return a+c;},0),acc=0;
+      return n.map(function(c){var s=acc/t;acc+=c;return s;});}
+    function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+    function mark(i){if(i===cur)return;cur=i;
+      secs.forEach(function(e){e.classList.toggle('on',+e.dataset.sec===i);});
+      cap.textContent=i>=0?CAP[L][i]:'';
+      var t=secs.filter(function(e){return +e.dataset.sec===i;})[0];
+      if(t)t.scrollIntoView({behavior:'smooth',block:'center'});}
+    function btn(){var a=A[L];play.innerHTML=(a.paused?'▶ ':'⏸ ')+(L==='ko'?(a.paused?'나레이션 듣기':'일시정지'):(a.paused?'Play narration':'Pause'));}
+    ['ko','en'].forEach(function(l){var a=A[l];
+      a.addEventListener('timeupdate',function(){if(l!==L)return;var d=a.duration||0,f=d?a.currentTime/d:0;
+        bar.style.width=(f*100)+'%';tm.textContent=fmt(a.currentTime)+' / '+fmt(d);
+        var c=cues(l),i=0;for(var k=0;k<c.length;k++)if(f>=c[k])i=k;mark(i);});
+      a.addEventListener('ended',function(){mark(-1);cur=-1;btn();cap.textContent=l==='ko'?'끝 — ▶ 로 다시 들을 수 있습니다.':'Done — press ▶ to replay.';});
+      a.addEventListener('play',function(){btn();if(l===L&&cur<0)mark(0);});a.addEventListener('pause',btn);});
+    play.addEventListener('click',function(){var a=A[L];if(a.paused)a.play();else a.pause();});
+    document.getElementById('prog').addEventListener('click',function(e){var a=A[L],r=this.getBoundingClientRect();
+      if(a.duration)a.currentTime=a.duration*(e.clientX-r.left)/r.width;});
+    function set(l){var was=A[L]&&!A[L].paused,f=A[L]&&A[L].duration?A[L].currentTime/A[L].duration:0;
+      if(A[L])A[L].pause();
+      L=l==='ko'?'ko':'en';document.documentElement.lang=L;b.textContent=L==='en'?'EN':'한';
+      try{localStorage.setItem('smeag-lang',L);}catch(e){}
+      cur=-1;if(was){var a=A[L];var go=function(){if(a.duration)a.currentTime=a.duration*f;a.play();};
+        if(a.readyState>=1)go();else a.addEventListener('loadedmetadata',go,{once:true});}
+      btn();}
+    set(L); b.addEventListener('click',function(){set(L==='en'?'ko':'en');});
+  })();
+  </script>
+</body>
+</html>
