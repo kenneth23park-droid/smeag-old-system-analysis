@@ -972,6 +972,14 @@
 - 검증: SQL 롤백 테스트(복사 78·저장·멱등 재전송 dup·2027 조회) · feeBase(JAP ¥151,000/4주=¥37,750 = 학비표 ✓, TWA $1,760/8주=$220 ✓)
   · 라이브 Playwright(학비표 화면 78항목·2027 없음 안내·복사 버튼 / #101286 4인실→1인실 $780→$1,180 = $295×4, 페이지 오류 0) · 배포+alias.
 
+## 2026-12-07 2026·2027 공식 가격표(PDF) → 연도별 학비표 반영 스크립트 (미적용)
+- 출처: 「(행정용)2026년 가격표(학비).pdf」·「2027_SMEAG_Tuition.pdf」(KOREA ₩ / JAPAN ¥ / CHINA·TAIWAN $ / INTERNATIONAL $). 단가 = 표의 1W 행(4주 ÷ 4).
+- `migration/schema/tuition_price_2026_2027_pdf.sql`: 기숙사 1~5인실 2026·2027 = PDF 값(2027 인상 없음) · 2027 코스 = 2026 복사 후 2026 단가→2027 단가 대응표로 변환
+  (KOR +₩20,000 · JAP +¥2,000, IELTS Pre ¥33,250→¥36,750 · CHI/TWA·INTL +$20). 2026 코스는 변경 안 함. 대응표에 없는 단가는 2027 값 유지. 재실행 안전(항상 2026 기준 계산), 바뀐 행만 tuition_price_log(actor pdf-2026-2027).
+- `migration/schema/tuition_price_2026_2027_check.sql`: 판매중 코스 중 PDF 값에 없는 칸 목록(2026 = 레거시≠PDF, 2027 = 수동 입력 필요).
+- **미적용·미실행**: 이 PC(Windows)에 .env·node·psql 없음. Mac 에서 `node exploration/live-data/apply_sql.mjs migration/schema/tuition_price_2026_2027_pdf.sql` 후 check 쿼리 실행 필요.
+- 참고: PDF 의 1~3주 금액은 1W×주수보다 비쌈(단기 할증) — 변경 신청서 자동계산은 단가×주수라 단기 할증을 반영하지 않음(기존 방식 그대로).
+
 ## 2026-12-06 모바일(/m/) 방배정 · 방이동 (실데이터)
 - 기숙사현황 방 시트(ROOM REPLACEMENT): 침대마다 오늘 기준 버튼 — 재실 학생 [↔ 방이동], 빈 침대 [＋ 방배정]. 기존 "방 변경 (placeholder)" 버튼·메모칸 제거.
 - 학생 상세 시트: [↔ 방이동 · 방배정] 버튼(s_idx 있는 학생).
