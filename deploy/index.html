@@ -9196,16 +9196,22 @@ function openStudentEdit(row,act){
     if(!box)return;
     let usdPhp=null;
     const f=(v,d)=>Number(v).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
+    // 국적별 통화 → 페소: 일본 엔 · 중국 위안 · 한국 원 · 그 외 달러  [단위키, 코드, 참고 금액]
+    const FXN={jap:['yen','JPY',10000],chi:['yuan','CNY',1000],kor:['won','KRW',100000]};
+    const fxOf=()=>{const n=String(row[1]||'').toLowerCase();return FXN[n]||['$','USD',100];};
     const load=async()=>{
+      const [uk,code,ref]=fxOf();
       box.style.color='var(--dim)';box.textContent=T('불러오는 중…','Loading…');use.disabled=true;
       if(location.protocol==='file:'){box.textContent=T('로컬 미리보기 — 실시간 환율은 배포 화면에서만','Local preview — live rates only on the deployed site');return;}
-      try{const r=await fetch('/api/edit?op=fxrate&target=PHP&units='+encodeURIComponent('$,won,yen'),{credentials:'same-origin'});
+      try{const r=await fetch('/api/edit?op=fxrate&target=PHP&units='+encodeURIComponent(uk==='$'?'$':uk+',$'),{credentials:'same-origin'});
         const j=await r.json().catch(()=>null);
         if(!r.ok||!j||!j.ok)throw new Error((j&&(j.message||j.error))||('HTTP '+r.status));
-        const R=j.rates||{};usdPhp=+R['$']||null;
+        const R=j.rates||{},v=+R[uk];usdPhp=+R['$']||null;
+        if(!(v>0))throw new Error(code+' rate missing');
         box.style.color='';
-        box.innerHTML=[['$','1 USD',1,4],['won','1,000 KRW',1000,2],['yen','1,000 JPY',1000,2]]
-          .filter(([k])=>+R[k]>0).map(([k,l,m,d])=>`<b>${l}</b> = ₱ <b class="mono">${f(R[k]*m,d)}</b>`).join('<br>')||T('환율 없음','No rates');
+        box.innerHTML=`<b>1 ${code}</b> = ₱ <b class="mono">${f(v,4)}</b>`
+          +`<br><span style="color:var(--dim)">${ref.toLocaleString()} ${code} = ₱ ${f(v*ref,2)}</span>`
+          +(uk!=='$'&&usdPhp?`<br><span style="color:var(--dim)">EXCHANGE RATE ${T('칸용','field')}: 1 USD = ₱ ${f(usdPhp,4)}</span>`:'');
         tm.textContent='Wise · '+String(j.time||'').slice(0,16).replace('T',' ')+' UTC';
         use.disabled=!usdPhp;
       }catch(e){box.style.color='var(--return)';box.textContent=T('Wise 환율을 받지 못했습니다','Could not get Wise rates')+' ('+String(e.message||e)+')';tm.textContent='';}

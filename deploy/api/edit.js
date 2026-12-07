@@ -260,7 +260,8 @@ const PAY_ITEMS = [ // student_payment 현지납부 칸 → [라벨, 그룹]
 // ── 환율: Wise 실시간 환율 (2026-12-06) ─────────────────────────────────────
 //   환불·차액 지급 통화: 한국(kor)=KRW, 일본(jap)=JPY, 그 외 국가=USD
 //   줄 통화 → 지급 통화 환율은 wise.com/rates/live (공개, 키 불필요). 10분 캐시.
-const UNIT_CUR = { "$": "USD", usd: "USD", won: "KRW", krw: "KRW", yen: "JPY", jpy: "JPY", peso: "PHP", php: "PHP" };
+const UNIT_CUR = { "$": "USD", usd: "USD", won: "KRW", krw: "KRW", yen: "JPY", jpy: "JPY", peso: "PHP", php: "PHP",
+  yuan: "CNY", cny: "CNY" };   // 위안 = 학생 상세 LIVE FX(중국인 위안 → 페소)
 export const payCurrency = (nation) => {
   const n = String(nation || "").toLowerCase();
   return n === "kor" ? "KRW" : n === "jap" ? "JPY" : "USD";
