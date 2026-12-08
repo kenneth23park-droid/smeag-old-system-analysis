@@ -9235,10 +9235,9 @@ function openStudentEdit(row,act){
       <span class="smi-first">First Applier : ${g(2)||g(3)} (${g(0)})</span><button class="modal-x" id="smiClose">✕</button></div>
     <div class="smi-body"><table class="smi-t">
       ${sec('AGENCY INFORMATION')}
-      ${rw('AGENCY ID<br><label class="smi-r" style="font-weight:600;margin-top:4px">GAC Part 2 <input type="checkbox" id="smiGac2"></label>',`<input id="smiUhak" list="smiUhakList" class="smi-i" autocomplete="off" value="${g(0)}"><datalist id="smiUhakList">${stuAgencyList()}</datalist><div id="smiUhakNm" style="font-size:12px;font-weight:700;margin-top:3px"></div>`+' <button class="btn xs">계좌변경</button>'
-        +`<div id="smiGac2Opt" style="display:none;margin-top:6px;font-size:12px;line-height:1.8">
-            <label class="smi-r"><input type="radio" name="smiGac2R" value="philja_gn" checked> philja_gn (${T('필자닷컴','Philja.com')})</label><br>
-            <label class="smi-r"><input type="radio" name="smiGac2R" value="guarantee"> IELTS&amp;TOEIC... GURANTEE EXTENSION</label>
+      ${rw('AGENCY ID',`<input id="smiUhak" list="smiUhakList" class="smi-i" autocomplete="off" value="${g(0)}"><datalist id="smiUhakList">${stuAgencyList()}</datalist><div id="smiUhakNm" style="font-size:12px;font-weight:700;margin-top:3px"></div>`+' <button class="btn xs">계좌변경</button>'
+        +`<div style="margin-top:6px;font-size:12px;line-height:1.8">
+            <label class="smi-r"><input type="checkbox" id="smiGac2"> IELTS&amp;TOEIC GURANTEE EXTENSION</label>
             <div id="smiGac2Note" style="display:none;color:var(--return);font-weight:700;font-size:11.5px">${T('12주 보장반 연장 — 입학금·수업료(코스)·커미션 0, 기숙사비만 청구','12-week guarantee extension — registration, tuition & commission 0, dormitory only')}</div></div>`,'COUNTRY',`<div class="smi-rg">${ctryR}</div>`)}
       ${rw('BANK NAME',ipt('CHINABANK USD ACCOUNT'),'ACCOUNT',ipt('5687-0010-16 (swift: CHBKPHMM) SME-AG'))}
       ${rw('CONSULTANT<br><i>(수속담당자)</i>',ipt(''),'OFFICE PHONE<br><i>(담당자연락처)</i>',ipt(''))}
@@ -9404,10 +9403,8 @@ function openStudentEdit(row,act){
         eEtCom.title=yen?'':T('엔화(일본) 학생만 선택 가능','Yen (Japanese) students only');}
       const etWk=Math.max(0,Math.round(num(eEtWk,wk)));
       const withCom=!!(eEtCom&&eEtCom.checked), noCom=!withCom&&!!(eEtNo&&eEtNo.checked);
-      // GAC Part 2 — GURANTEE EXTENSION(12주 보장반 연장): 수업료 0 · 커미션 0, 기숙사비·현지비만
-      const gac2=q('#smiGac2'), gacOpt=q('#smiGac2Opt'), gacR=q('input[name=smiGac2R]:checked');
-      const guar=!!(gac2&&gac2.checked&&gacR&&gacR.value==='guarantee');
-      if(gacOpt)gacOpt.style.display=gac2&&gac2.checked?'':'none';
+      // GURANTEE EXTENSION(12주 보장반 연장) 체크: 입학금·수업료·커미션 0, 기숙사비·현지비만
+      const gac2=q('#smiGac2'), guar=!!(gac2&&gac2.checked);
       {const n=q('#smiGac2Note');if(n)n.style.display=guar?'':'none';}
       tuition=guar?0:tuitionReg; regist=guar?0:registReg;   // 보장 연장 = 연장 개념 → 입학금도 0
       // 커미션 기준 = 수업료. 외부호텔 22,000¥/week(w commission) 에이전시는 기숙사비도 커미션 기준에 포함
@@ -9473,7 +9470,7 @@ function openStudentEdit(row,act){
       feeLoaded=true; return true;
     };
     if(eEtAmt)eEtAmt.addEventListener('input',()=>{eEtAmt.dataset.touched='1';});
-    ov.querySelectorAll('#smiGac2,input[name=smiGac2R]').forEach(e=>e.addEventListener('change',()=>recalc()));   // GAC Part 2 보장 연장 → 수업료·커미션 0
+    {const g2=q('#smiGac2');if(g2)g2.addEventListener('change',()=>recalc());}   // GURANTEE EXTENSION → 입학금·수업료·커미션 0
     if(eEtCu)eEtCu.addEventListener('change',()=>{eEtCu.dataset.touched='1';
       if(eEtAmt&&!eEtAmt.dataset.touched){const c=eEtCu.value;eEtAmt.value=c==='¥'?10000:c==='₩'?60000:60;}
       recalc();});
