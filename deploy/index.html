@@ -8927,8 +8927,10 @@ function openStudentEdit(row,act){
       ${rw('PRE PAY<br><i>('+T('커미션제외','excl. commission')+')</i>',`<input id="smiPrePay" class="smi-i" value="${prePay}"> <span class="smi-cu">${cu}</span> <span style="color:var(--dim);font-size:11px">tuition/dorm ${T('조정분 · 커미션 기준학비에서 차감하지 않음','adjustment · not deducted from the commission base')}</span>`,'TOTAL',`<b id="smiTotal" style="color:var(--accent-ink);font-size:15px">${grand.toLocaleString()} ${cu}</b><div id="smiFeeSrc" style="font-size:11px;color:var(--dim)">${T('등록 비용 불러오는 중…','Loading registered fees…')}</div>`)}
       ${rwW('ETC FEE 2<br><i>HOTEL STAY ('+T('외부호텔 · 1bed 1인 · 주당','external hotel · 1bed · per week')+')</i>',`<div style="font-size:12px;line-height:2">
         <label class="smi-r"><input type="checkbox" id="smiEtNo"> ${T('정상금액','Standard')}</label>
-          <input id="smiEtAmt" class="smi-i" style="max-width:90px" value="${nat==='kor'?60000:nat==='jap'?10000:''}"> <span class="smi-cu">${cu}</span>
-          / week <b>(w/o commission)</b> <span style="color:var(--dim);font-size:11px">KOR 60,000${T('원','₩')} · JAP 10,000¥ — ${T('커미션은 ESL 수업비에만','commission on ESL tuition only')}</span><br>
+          <input id="smiEtAmt" class="smi-i" style="max-width:90px" value="${nat==='kor'?60000:nat==='jap'?10000:''}">
+          <select id="smiEtCu" class="smi-i" style="width:auto;display:inline-block;padding:3px 6px" title="${esc(T('호텔 금액 통화 — 일본 ¥ · 한국 ₩ · 그 외 $ 자동','Hotel amount currency — auto: JP ¥ · KR ₩ · others $'))}">
+            ${['₩','¥','$'].map(c=>`<option${c===(nat==='jap'?'¥':nat==='kor'?'₩':'$')?' selected':''}>${c}</option>`).join('')}</select>
+          / week <b>(w/o commission)</b> <span style="color:var(--dim);font-size:11px">KOR 60,000${T('원','₩')} · JAP 10,000¥ — ${T('커미션은 수업비만','commission on tuition only')}</span><br>
         <label class="smi-r"><input type="checkbox" id="smiEtCom"> <b>22,000 ¥</b> / week <b>(w commission)</b></label> <span style="color:var(--accent-ink);font-size:11px;font-weight:700">${T('→ 기숙사비도 커미션 기준에 포함','→ dormitory fee also in the commission base')}</span>
           <span style="color:var(--dim);font-size:11px">${T('커미션을 원하는 일본 에이전시 — 호텔 금액에도 학생과 같은 커미션율','JP agencies wanting commission — same commission rate applied to the hotel')}</span><br>
           HOTEL <select id="smiEtHotel" class="smi-i" style="max-width:130px"><option>S-HOTEL</option><option>AMETHYST</option><option>CANBERRY</option></select> &nbsp; WEEKS <input id="smiEtWk" class="smi-i" style="max-width:60px" value="${wk}">
@@ -9043,7 +9045,8 @@ function openStudentEdit(row,act){
   {
     const q=s=>ov.querySelector(s);
     const eEtcFee=q('#smiEtcFee'), ePrePay=q('#smiPrePay'), eEtcCom=q('#smiEtcCom');
-    const eEtNo=q('#smiEtNo'), eEtCom=q('#smiEtCom'), eEtAmt=q('#smiEtAmt'), eEtWk=q('#smiEtWk');
+    const eEtNo=q('#smiEtNo'), eEtCom=q('#smiEtCom'), eEtAmt=q('#smiEtAmt'), eEtWk=q('#smiEtWk'), eEtCu=q('#smiEtCu');
+    let etCuBad=false;
     const num=(el,dflt)=>{const v=parseFloat(String(el&&el.value||'').replace(/[^0-9.\-]/g,''));return isFinite(v)?v:(dflt||0);};
     const set=(sel,txt)=>{const e=q(sel);if(e)e.textContent=txt;};
     const eUhak=q('#smiUhak');
@@ -9058,7 +9061,9 @@ function openStudentEdit(row,act){
       commBase=tuition+(withCom?dormTot:0);
       _cm=commOf(eUhak?eUhak.value:row[0]);  // AGENCY ID 변경 시 계약율·입학금 커미션 즉시 재계산
       curEt=null;
-      if(withCom||noCom){
+      // 호텔 금액 통화(정상금액): 선택값. 학생 청구 통화(cu)와 다르면 TOTAL·인보이스에 넣지 않는다(통화 혼합 방지)
+      const etCu=withCom?'¥':((eEtCu&&eEtCu.value)||cu); etCuBad=(withCom||noCom)&&etCu!==cu;
+      if((withCom||noCom)&&!etCuBad){
         const perWk=withCom?22000:num(eEtAmt,0), amt=perWk*etWk;
         curEt={mode:withCom?'w':'wo',cu:cu,perWk:perWk,wk:etWk,amt:amt,pct:_cm.pct,
                hotel:(q('#smiEtHotel')||{}).value||'',
@@ -9080,7 +9085,10 @@ function openStudentEdit(row,act){
       set('#smiComReg',F(_cm.registCom));
       set('#smiComRegTxt',smiRegTxt());
       set('#smiTotal',F(curGrand)+' '+cu);
-      set('#smiEtSum',!curEt?T('미선택 — 인보이스에 반영되지 않음','Not selected — not on the invoice')
+      if(etCuBad){const s=q('#smiEtSum');if(s)s.innerHTML='<span style="color:var(--return);font-weight:700">'
+        +T(`호텔 금액 통화(${esc((eEtCu&&eEtCu.value)||'')})가 학생 청구 통화(${cu})와 달라 TOTAL·인보이스에 넣지 않았습니다 — ${cu} 로 입력하세요.`,
+           `Hotel currency (${esc((eEtCu&&eEtCu.value)||'')}) differs from the student billing currency (${cu}) — not added to TOTAL/invoice. Enter it in ${cu}.`)+'</span>';}
+      else set('#smiEtSum',!curEt?T('미선택 — 인보이스에 반영되지 않음','Not selected — not on the invoice')
         :`Hotel Stay (${curEt.hotel}) 1bed ${curEt.wk}weeks (${F(curEt.perWk)}x${curEt.wk}) = ${F(curEt.amt)} ${cu} → TOTAL ${T('합산','included')} · `
           +(curEt.mode==='w'?`${T('커미션','commission')} ${curEt.pct}% = ${F(curEt.com)} ${cu}`:T('커미션 없음','no commission')));
       set('#smiEtComEcho',F(hotelCom));
@@ -9105,11 +9113,15 @@ function openStudentEdit(row,act){
       if(L.tuition.detail)set('#smiTuiTxt',L.tuition.detail);
       if(L.dorm&&L.dorm.detail)set('#smiDormTxt',L.dorm.detail);
       commBase=tuition; _cm=commOf(eUhak?eUhak.value:row[0]);
+      if(eEtCu&&!eEtCu.dataset.touched&&[...eEtCu.options].some(o=>o.value===cu))eEtCu.value=cu;   // 기본 = 학생 청구 통화
       if(eEtAmt&&!eEtAmt.dataset.touched)eEtAmt.value=cu==='¥'?10000:cu==='₩'?60000:'';
       set('#smiFeeSrc',T('등록 비용','Registered fees')+' · '+(j.fee_src||'')+(disc?' · DISCOUNT −'+disc.toLocaleString()+' '+cu:''));
       feeLoaded=true; return true;
     };
     if(eEtAmt)eEtAmt.addEventListener('input',()=>{eEtAmt.dataset.touched='1';});
+    if(eEtCu)eEtCu.addEventListener('change',()=>{eEtCu.dataset.touched='1';
+      if(eEtAmt&&!eEtAmt.dataset.touched){const c=eEtCu.value;eEtAmt.value=c==='¥'?10000:c==='₩'?60000:'';}
+      recalc();});
     // 정상금액(w/o) ↔ 22,000¥(w) 상호 배타
     if(eEtNo&&eEtCom){eEtNo.addEventListener('change',()=>{if(eEtNo.checked)eEtCom.checked=false;});
       eEtCom.addEventListener('change',()=>{if(eEtCom.checked)eEtNo.checked=false;});}
