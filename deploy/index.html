@@ -8927,10 +8927,10 @@ function openStudentEdit(row,act){
       ${rw('PRE PAY<br><i>('+T('커미션제외','excl. commission')+')</i>',`<input id="smiPrePay" class="smi-i" value="${prePay}"> <span class="smi-cu">${cu}</span> <span style="color:var(--dim);font-size:11px">tuition/dorm ${T('조정분 · 커미션 기준학비에서 차감하지 않음','adjustment · not deducted from the commission base')}</span>`,'TOTAL',`<b id="smiTotal" style="color:var(--accent-ink);font-size:15px">${grand.toLocaleString()} ${cu}</b><div id="smiFeeSrc" style="font-size:11px;color:var(--dim)">${T('등록 비용 불러오는 중…','Loading registered fees…')}</div>`)}
       ${rwW('ETC FEE 2<br><i>HOTEL STAY ('+T('외부호텔 · 1bed 1인 · 주당','external hotel · 1bed · per week')+')</i>',`<div style="font-size:12px;line-height:2">
         <label class="smi-r"><input type="checkbox" id="smiEtNo"> ${T('정상금액','Standard')}</label>
-          <input id="smiEtAmt" class="smi-i" style="max-width:90px" value="${nat==='kor'?60000:nat==='jap'?10000:''}">
+          <input id="smiEtAmt" class="smi-i" style="max-width:90px" value="${nat==='kor'?60000:nat==='jap'?10000:60}">
           <select id="smiEtCu" class="smi-i" style="width:auto;display:inline-block;padding:3px 6px" title="${esc(T('호텔 금액 통화 — 일본 ¥ · 한국 ₩ · 그 외 $ 자동','Hotel amount currency — auto: JP ¥ · KR ₩ · others $'))}">
             ${['₩','¥','$'].map(c=>`<option${c===(nat==='jap'?'¥':nat==='kor'?'₩':'$')?' selected':''}>${c}</option>`).join('')}</select>
-          / week <b>(w/o commission)</b> <span style="color:var(--dim);font-size:11px">KOR 60,000${T('원','₩')} · JAP 10,000¥ — ${T('커미션은 수업비만','commission on tuition only')}</span><br>
+          / week <b>(w/o commission)</b> <span style="color:var(--dim);font-size:11px">KOR 60,000${T('원','₩')} · JAP 10,000¥ · ${T('그 외','Others')} $60 — ${T('커미션은 수업비만','commission on tuition only')}</span><br>
         <label class="smi-r"><input type="checkbox" id="smiEtCom"> <b>22,000 ¥</b> / week <b>(w commission)</b></label> <span style="color:var(--accent-ink);font-size:11px;font-weight:700">${T('→ 기숙사비도 커미션 기준에 포함','→ dormitory fee also in the commission base')}</span>
           <span style="color:var(--dim);font-size:11px">${T('커미션을 원하는 일본 에이전시 — 호텔 금액에도 학생과 같은 커미션율','JP agencies wanting commission — same commission rate applied to the hotel')}</span><br>
           HOTEL <select id="smiEtHotel" class="smi-i" style="max-width:130px"><option>S-HOTEL</option><option>AMETHYST</option><option>CANBERRY</option></select> &nbsp; WEEKS <input id="smiEtWk" class="smi-i" style="max-width:60px" value="${wk}">
@@ -9114,13 +9114,13 @@ function openStudentEdit(row,act){
       if(L.dorm&&L.dorm.detail)set('#smiDormTxt',L.dorm.detail);
       commBase=tuition; _cm=commOf(eUhak?eUhak.value:row[0]);
       if(eEtCu&&!eEtCu.dataset.touched&&[...eEtCu.options].some(o=>o.value===cu))eEtCu.value=cu;   // 기본 = 학생 청구 통화
-      if(eEtAmt&&!eEtAmt.dataset.touched)eEtAmt.value=cu==='¥'?10000:cu==='₩'?60000:'';
+      if(eEtAmt&&!eEtAmt.dataset.touched)eEtAmt.value=cu==='¥'?10000:cu==='₩'?60000:60;
       set('#smiFeeSrc',T('등록 비용','Registered fees')+' · '+(j.fee_src||'')+(disc?' · DISCOUNT −'+disc.toLocaleString()+' '+cu:''));
       feeLoaded=true; return true;
     };
     if(eEtAmt)eEtAmt.addEventListener('input',()=>{eEtAmt.dataset.touched='1';});
     if(eEtCu)eEtCu.addEventListener('change',()=>{eEtCu.dataset.touched='1';
-      if(eEtAmt&&!eEtAmt.dataset.touched){const c=eEtCu.value;eEtAmt.value=c==='¥'?10000:c==='₩'?60000:'';}
+      if(eEtAmt&&!eEtAmt.dataset.touched){const c=eEtCu.value;eEtAmt.value=c==='¥'?10000:c==='₩'?60000:60;}
       recalc();});
     // 정상금액(w/o) ↔ 22,000¥(w) 상호 배타
     if(eEtNo&&eEtCom){eEtNo.addEventListener('change',()=>{if(eEtNo.checked)eEtCom.checked=false;});
