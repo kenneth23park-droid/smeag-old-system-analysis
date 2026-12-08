@@ -87,6 +87,9 @@ declare
   v_prev_out timestamptz;
   v_cnt     integer;
   v_occupants jsonb := '[]'::jsonb;
+  v_notes   jsonb := '[]'::jsonb;
+  v_rt      integer;
+  v_rt_src  text := 'requested';
 begin
   -- ── 대상 침대 ──────────────────────────────────────────────────────────
   select * into v_bed from app.v_bed where r_idx = p_to_r_idx;
@@ -258,14 +261,20 @@ begin
     end if;
   end if;
 
-  -- ── V7 룸타입 ───────────────────────────────────────────────────────────
-  if v_stu.requested_room_type is null then
-    v_info := v_info || jsonb_build_object('code','ROOM_TYPE',
-      'message', format('%s 학생의 신청 룸타입이 확인되지 않았습니다.', v_stu.name));
-  elsif v_stu.requested_room_type <> coalesce(v_bed.i_limit, 0) then
+  -- ── V7 룸타입 (2026-12-08 변경) ─────────────────────────────────────────
+  --  신청 룸타입은 확정을 막지 않는다. 담당자가 저장한 값(stay_facts)이 없으면
+  --  학생이 지금 쓰는 방의 인실 수를 기준으로 삼고, 다를 때만 넘길 수 있는 경고.
+  --  기준이 없으면(입실 전·값 없음) 검사하지 않는다.
+  v_rt := v_stu.requested_room_type;
+  if v_rt is null and v_cur.r_idx is not null then
+    select vb.i_limit into v_rt from app.v_bed vb where vb.r_idx = v_cur.r_idx;
+    v_rt_src := 'current_room';
+  end if;
+  if v_rt is not null and coalesce(v_bed.i_limit, 0) > 0 and v_rt <> v_bed.i_limit then
     v_warns := v_warns || jsonb_build_object('code','ROOM_TYPE_MISMATCH',
-      'message', format('신청 %s인실 ≠ 배정 %s인실 (%s).',
-                        v_stu.requested_room_type, v_bed.i_limit, v_bed.room_no));
+      'message', format('%s %s인실 ≠ 배정 %s인실 (%s).',
+                        case when v_rt_src = 'current_room' then '현재 방' else '신청' end,
+                        v_rt, v_bed.i_limit, v_bed.room_no));
   end if;
 
   -- ── V10 같은 학생의 다른 미완료 이동 ────────────────────────────────────
@@ -280,8 +289,9 @@ begin
   end if;
 
   -- ── V3 신규 입실 예정자 도착시각(정보) ──────────────────────────────────
+  --  2026-12-08: 확정을 막지 않는 참고 안내(notes)로 내림.
   if v_stu.arrival_at is null and v_cur.r_idx is null then
-    v_info := v_info || jsonb_build_object('code','ARRIVAL_TIME',
+    v_notes := v_notes || jsonb_build_object('code','ARRIVAL_TIME',
       'message', format('%s 학생의 도착 예정 시각이 확인되지 않았습니다.', v_stu.name));
   end if;
 
@@ -290,6 +300,7 @@ begin
     'blocks', v_blocks,
     'warnings', v_warns,
     'info_required', v_info,
+    'notes', v_notes,
     'confirmable', jsonb_array_length(v_blocks) = 0 and jsonb_array_length(v_info) = 0,
     'info', jsonb_build_object(
       'student', jsonb_build_object('s_idx', p_s_idx, 'name', v_stu.name,

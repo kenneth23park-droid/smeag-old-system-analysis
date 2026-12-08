@@ -2197,6 +2197,7 @@ R.moveboard=()=>{
     <span class="actions" style="margin-left:auto">
       <button class="btn primary" id="mvNew">＋ ${T('이동 등록','New move')}</button>
       <button class="btn" id="mvReload">↻ ${T('새로고침','Reload')}</button>
+      <a class="btn" href="/room-move-stayfacts-infographic" target="_blank" rel="noopener">📖 ${T('체류 확정정보 안내','Stay facts guide')}</a>
     </span></div>
   <div class="filters">
     <div class="field"><label>${T('이동 예정일 FROM','Planned FROM')}</label><input id="mvFrom" type="date" value="${esc(MV.f.from)}"></div>
@@ -2333,16 +2334,6 @@ function mvOpenForm(prefill,after){
         <div style="grid-column:1/-1"><label class="mv-lb">${T('메모','Note')}</label><input id="mvNote" class="rs-ctrl" style="width:100%" maxlength="500"></div>
       </div>
 
-      <div class="mv-sec" style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
-        <div class="mv-lb" style="margin-bottom:6px">${T('체류 확정정보 — 비어 있으면 확정할 수 없습니다 (§13)','Stay facts — a move cannot be confirmed while these are blank')}</div>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px 12px">
-          <div><label class="mv-lb2">${T('실제 퇴실일','Actual checkout')}</label><input id="mvFCo" type="date" class="rs-ctrl" style="width:100%"></div>
-          <div><label class="mv-lb2">${T('퇴실 시각','Checkout time')}</label><input id="mvFCt" type="time" class="rs-ctrl" style="width:100%"></div>
-          <div><label class="mv-lb2">${T('신청 룸타입(인실)','Requested type')}</label><input id="mvFRt" type="number" min="1" max="12" class="rs-ctrl" style="width:100%"></div>
-          <div><label class="mv-lb2">${T('도착 예정','Arrival')}</label><input id="mvFAr" type="datetime-local" class="rs-ctrl" style="width:100%"></div>
-        </div>
-      </div>
-
       <div id="mvChk" class="mv-chk" style="margin-top:12px"></div>
       <div id="mvExWrap" style="display:none;margin-top:8px">
         <label class="mv-lb">${T('예외 사유 (필수)','Exception reason (required)')}</label>
@@ -2385,10 +2376,6 @@ function mvOpenForm(prefill,after){
     p.innerHTML=T('불러오는 중…','Loading…');
     const j=await mvGet('op=facts&s_idx='+sid);
     const f=(j&&j.facts)||{};
-    if(f.checkout_date&&!$('mvFCo').value)$('mvFCo').value=(''+f.checkout_date).slice(0,10);
-    if(f.checkout_time)$('mvFCt').value=(''+f.checkout_time).slice(0,5);
-    if(f.requested_room_type)$('mvFRt').value=f.requested_room_type;
-    if(f.arrival_at)$('mvFAr').value=(''+f.arrival_at).slice(0,16);
     p.innerHTML=`<b>${esc(f.name||stu.name||'')}</b> · ${esc((f.gender_raw||'').toUpperCase()||'?')} · ${esc((f.s_nation||'').toUpperCase())}
       · ${T('퇴실','Checkout')} <b>${esc((''+(f.checkout_date||'')).slice(0,10)||T('미확인','unknown'))}</b>
       ${f.checkout_confirmed?'<span class="chip" style="color:var(--good);border-color:var(--good)">'+T('확정','confirmed')+'</span>':''}`;
@@ -2430,8 +2417,6 @@ function mvOpenForm(prefill,after){
     const pick=bs.find(b=>b.rid===keep)||bs.find(b=>free(b)&&!part(b))||bs.find(free)||bs[0];
     if(pick)$('mvBed').value=String(pick.rid);
     $('mvBed').disabled=!bs.length;
-    // 신청 룸타입이 비어 있으면 대상 방 인실로 제안(화면에 보이고 고칠 수 있다 — 확정에 필요한 칸)
-    if(!$('mvFRt').value&&bs[0]){const n=parseInt(bs[0].per);if(n)$('mvFRt').value=n;}
   };
   $('mvRoom').onchange=()=>{fillBeds();check();};
   $('mvBed').onchange=check;
@@ -2441,14 +2426,6 @@ function mvOpenForm(prefill,after){
   function plannedAt(){
     const d=$('mvDate').value,t=$('mvTime').value||'09:30';
     return d?`${d}T${t}:00+08:00`:'';
-  }
-  function factsPatch(){
-    const p={};
-    if($('mvFCo').value)p.actual_checkout_date=$('mvFCo').value;
-    if($('mvFCt').value)p.checkout_time=$('mvFCt').value;
-    if($('mvFRt').value)p.requested_room_type=$('mvFRt').value;
-    if($('mvFAr').value)p.arrival_at=new Date($('mvFAr').value).toISOString();
-    return p;
   }
   async function check(){
     const box=$('mvChk');
@@ -2468,7 +2445,8 @@ function mvOpenForm(prefill,after){
       +(nw?`<div class="mv-box warn">${li(lastVal.warnings,'#ca8a04','⚠')}</div>`:'')
       +(ni?`<div class="mv-box info">${li(lastVal.info_required,'var(--return)','❓')}
             <div class="note" style="margin:6px 0 0">${T('등록은 되지만 <b>확정</b>은 위 항목을 채워야 가능합니다.','You can register, but <b>confirming</b> requires filling these in.')}</div></div>`:'')
-      +(!nb&&!nw&&!ni?`<div class="mv-box ok" style="color:var(--good)">✔ ${T('충돌 없음 — 바로 확정할 수 있습니다.','No conflicts — ready to confirm.')}</div>`:'');
+      +(!nb&&!nw&&!ni?`<div class="mv-box ok" style="color:var(--good)">✔ ${T('충돌 없음 — 바로 확정할 수 있습니다.','No conflicts — ready to confirm.')}</div>`:'')
+      +(lastVal.notes||[]).map(x=>`<div class="note" style="margin-top:6px">ℹ ${esc(x.message)} ${T('(참고 — 확정에는 영향 없음)','(note only — does not block)')}</div>`).join('');
     const occ=(lastVal.info&&lastVal.info.occupants)||[];
     if(occ.length)box.innerHTML+=`<div class="note" style="margin-top:6px">${T('기존 입실자','Current occupants')}: `
       +occ.map(o=>`<b>${esc(o.name||'')}</b> ~${esc(o.end_date||'')}${o.checkout_confirmed?'':' <span style="color:var(--return)">('+T('퇴실일 미확인','checkout unknown')+')</span>'}`).join(' · ')+'</div>';
@@ -2497,7 +2475,6 @@ function mvOpenForm(prefill,after){
       end_date:$('mvEnd').value||null,
       move_reason:$('mvReason').value.trim()||null,note:$('mvNote').value.trim()||null,
       staff:$('mvStaff').value.trim()||null,exception_reason:($('mvEx').value||'').trim()||null,
-      facts:factsPatch(),
       // 멱등키: 같은 학생·침대·시각의 재전송은 서버가 최초 결과를 재생한다(중복 등록 없음)
       idem:`mv:${stu.sid}:${$('mvBed').value}:${plannedAt()}:${$('mvEnd').value||''}`.replace(/[^\w:.-]/g,'')};
     const now=$('mvNow').checked, day=$('mvDate').value, today=mvToday();

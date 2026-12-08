@@ -1354,8 +1354,7 @@ function mvMoveOpen(o){
     +'<div class="mm-2"><div><label class="mm-l">'+T('이동일','Date')+'</label><input id="mmDate" type="date" class="mm-i" value="'+mmToday()+'"></div>'
       +'<div><label class="mm-l">'+T('시각','Time')+'</label><input id="mmTime" type="time" class="mm-i" value="09:30"></div></div>'
     +'<label class="mm-l">'+T('배정 종료일 (기간 나눠 배정 시 · 비우면 퇴실일까지)','Assignment end (split stay · blank = until checkout)')+'</label><input id="mmEnd" type="date" class="mm-i" value="'+E(/^\d{4}-\d{2}-\d{2}$/.test(o.end||'')?o.end:'')+'">'
-    +'<div class="mm-2"><div><label class="mm-l">'+T('신청 룸타입(인실)','Requested type')+'</label><input id="mmRt" type="number" min="1" max="12" class="mm-i"></div>'
-      +'<div><label class="mm-l">'+T('사유','Reason')+'</label><input id="mmReason" class="mm-i" maxlength="200"></div></div>'
+    +'<label class="mm-l">'+T('사유','Reason')+'</label><input id="mmReason" class="mm-i" maxlength="200">'
     +'<div id="mmChk" class="mm-chk"></div>'
     +'<div id="mmExW" style="display:none"><label class="mm-l">'+T('예외 사유 (경고를 넘기려면 필수)','Exception reason (required to override warnings)')+'</label><input id="mmEx" class="mm-i" maxlength="500"></div>'
     +'<label class="mm-ck"><input type="checkbox" id="mmNow" checked> <span>'+T('<b>바로 확정·완료</b> — 이동일이 오늘이면 실제 방이 즉시 바뀝니다(되돌릴 수 없음). 미래 날짜면 확정까지만.','<b>Confirm & complete now</b> — if the date is today the room changes immediately (irreversible). Future dates stop at Confirmed.')+'</span></label>'
@@ -1376,7 +1375,6 @@ function mvMoveOpen(o){
     const pick=bs.find(b=>b.rid===keep)||bs.find(b=>!mmOcc(b,day,sid))||bs[0];
     if(pick)$('mmBed').value=String(pick.rid);
     $('mmBed').disabled=!bs.length;
-    if(!$('mmRt').value&&bs[0]){const n=parseInt(bs[0].per);if(n)$('mmRt').value=n;}
   };
   $('mmGrp').onchange=()=>{
     const g=$('mmGrp').value;const rooms=[...new Set(beds.filter(b=>b.gname===g).map(b=>b.room))];
@@ -1399,7 +1397,6 @@ function mvMoveOpen(o){
     if(/^\d{4}-\d{2}-\d{2}$/.test(s0)&&$('mmDate').value<s0){$('mmDate').value=s0;if($('mmRoom').value)fillBeds();
       toast(T('이동일 조정','Date adjusted'),T('입학 전 학생이라 이동일을 시작일 '+s0+' 로 맞췄습니다.','Student starts on '+s0+'; move date set to the start date.'),true);check();}
     const j=await mmApi('GET','op=facts&s_idx='+stu.sid);const f=(j&&j.facts)||{};
-    if(f.requested_room_type&&!$('mmRt').value)$('mmRt').value=f.requested_room_type;
     $('mmFacts').innerHTML=E((f.gender_raw||'?').toUpperCase())+' · '+E((f.s_nation||'').toUpperCase())
       +' · '+T('퇴실','Checkout')+' <b>'+E(String(f.checkout_date||'').slice(0,10)||T('미확인','unknown'))+'</b>';
   }
@@ -1430,7 +1427,8 @@ function mvMoveOpen(o){
     const nb=(last.blocks||[]).length,nw=(last.warnings||[]).length,ni=(last.info_required||[]).length;
     box.innerHTML=li(last.blocks,'err','⛔')+li(last.warnings,'warn','⚠')+li(last.info_required,'info','❓')
       +(!nb&&!nw&&!ni?'<div class="mm-msg ok">✔ '+T('충돌 없음','No conflicts')+'</div>':'')
-      +(ni?'<div class="mm-note">'+T('등록은 되지만 확정은 위 정보를 채워야 합니다(룸타입은 위 칸에 입력).','Registration works, but confirming needs the info above (enter room type above).')+'</div>':'');
+      +(ni?'<div class="mm-note">'+T('등록은 되지만 확정은 위 정보를 채워야 합니다.','Registration works, but confirming needs the info above.')+'</div>':'')
+      +(last.notes||[]).map(x=>'<div class="mm-note">ℹ '+E(x.message)+' '+T('(참고 — 확정에는 영향 없음)','(note only — does not block)')+'</div>').join('');
     $('mmExW').style.display=nw?'':'none';
     $('mmSave').disabled=nb>0;
   }
@@ -1442,12 +1440,10 @@ function mvMoveOpen(o){
     const now=$('mmNow').checked,day=$('mmDate').value,today=mmToday();
     if(now&&day<=today&&!confirm(T('오늘 이동으로 등록→확정→완료까지 처리해 실제 방을 바꿉니다. 되돌릴 수 없습니다. 진행할까요?','This registers, confirms and completes the move today, changing the actual room. It cannot be undone. Continue?')))return;
     busy=true;$('mmSave').disabled=true;$('mmSave').textContent=T('저장 중…','Saving…');
-    const facts={};if($('mmRt').value)facts.requested_room_type=$('mmRt').value;
     if($('mmEnd').value&&$('mmEnd').value<day){toast(T('기간 오류','Invalid period'),T('배정 종료일이 이동일보다 빠릅니다.','End date is before the move date.'),false);return;}
     const body={op:'create',s_idx:stu.sid,to_r_idx:+$('mmBed').value,planned_move_at:plannedAt(),
       end_date:$('mmEnd').value||null,
       move_reason:$('mmReason').value.trim()||null,exception_reason:$('mmEx').value.trim()||null,
-      facts:Object.keys(facts).length?facts:undefined,
       idem:('mv:'+stu.sid+':'+$('mmBed').value+':'+plannedAt()+':'+($('mmEnd').value||'')).replace(/[^\w:.-]/g,'')};
     const why=x=>E(x.message||x.error||'')+(()=>{const d=[].concat(x.blocks||[],x.info_required||[]).map(y=>y.message).join(' / ');return d?' — '+E(d):'';})();
     try{
