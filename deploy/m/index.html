@@ -463,6 +463,96 @@ function mvDL(pairs){return '<dl class="mv-dl">'+pairs.filter(p=>p&&p[1]!=null&&
 const MV_STU_COURSES=[[14,"ESL(CAPITAL)"],[46,"ESL 2(CAPITAL)"],[34,"ESL-CAE"],[16,"Pre-IELTS"],[17,"IELTS 5.5"],[18,"IELTS 6.0"],[31,"IELTS 6.5"],[32,"IELTS 7.0"],[42,"Pre-TOEIC"],[25,"TOEIC 600"],[26,"TOEIC 700"],[27,"TOEIC 800"],[47,"TOEIC 900"],[48,"Pre-TOEFL"],[49,"TOEFL 3.5(60)"],[50,"TOEFL 4.0(80)"],[51,"TOEFL 4.5(90)"],[57,"TOEFL 5.0(100)"],[52,"Business"],[169,"ESL Junior (CAPITAL)"],[170,"ESL 2 Junior (CAPITAL)"],[67,"Capital Family Program(Parents)"],[68,"Capital Family Program(Child)"],[58,"Busybee(Nursery)"],[61,"Intensive IELTS(Vietnam)"],[65,"Encanto Summer camp(Vietnam)"],[56,"No Class"],[55,"4th campus intensive ielts"],[59,"Family course(parents)예전것1차"],[60,"Family course(child)예전것1차"],[43,"Pre-PTE"],[44,"PTE 50"],[45,"PTE 57"],[22,"PTE 64"],[37,"PTE 70"],[41,"GAC PREP"],[38,"GAC Level 1"],[28,"AQF course1"],[39,"GAC Level 2"],[29,"AQF course2"],[40,"GAC Level 3"],[33,"ESL russia group"],[62,"AG business"],[66,"Thai english camp"],[63,"Premium family course(child)"],[64,"Premium family course(parents)"],[69,"Thai camp"],[149,"Thai camp"],[72,"TOEFL FOUNDATION"],[70,"CEBU RESIDENT TOEFL SPECIAL CLASS(WEEKDAY)"],[73,"AG GROUP TOEFL(Junior)"],[90,"CEBU RESIDENT TOEFL SPECIAL CLASS(WEEKEND)"],[71,"SPEAKING MASTER"],[91,"Residence busybee(Filipino program)"],[53,"Business master 2"],[92,"TARLAC CLASS"],[54,"Business master 3"],[94,"Encanto family camp"],[93,"Encanto family camp(play school 2~4years)"],[95,"ENCANTO ESL"],[96,"ENCANTO ESL 2"],[171,"(supporter)Encanto play school(2~4year)"],[97,"(supporter)familycamp-child"],[98,"(supporter)parents-No class"],[99,"(supporter)familycamp-parents"],[168,"(supporter)familycamp-No class 2~3 year child"],[100,"ENCANTO Thai camp"],[164,"Thai junior camp"],[101,"China Encanto junior camp"],[102,"ENCANTO Russian camp"],[167,"Working holiday(Encanto)"]];
 const MV_STU_DRAFT='smeag-stunew-draft';
 function mvT(ko,en){return LANG==='en'?en:ko;}
+
+/* ===== 모바일 인보이스 회차 발행 · 이력 — 데스크톱 NEW INVOICE PUBLISH 와 같은 서버 경로 (2026-12-08) =====
+   GET  /api/edit?op=invoices&sidx=N  → 이력(구전산 + 신전산 누적)
+   GET  /api/edit?op=feebase&sidx=N   → 등록 비용(이력이 없을 때 TOTAL 기본값)
+   POST /api/edit {op:'invoice', sidx, idem, detail:{total,com,net,unit,name}} → app.invoice_publish_next
+   · TOTAL·COMMISSION 기본값 = 마지막 인보이스(없으면 등록 비용 합계) — 직원이 확인·수정 후 발행
+   · 중복 방지: 발행 중 버튼 잠금 + 시트당 멱등키(같은 키 재전송 = 최초 결과 재생, 회차 증가 없음)
+                + 서버 advisory lock·UNIQUE(target_key,seq). 발행 성공 후에만 새 키. */
+function mvOpenInvoice(o){
+  const T=mvT,sidx=+o.sidx;if(!sidx)return;
+  const SYM={won:'₩',yen:'¥',$:'$',peso:'₱'};
+  const newIdem=()=>'inv:sidx:'+sidx+':'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  let idem=newIdem(),hist=[],histOk=false,unit='$',busy=false;
+  const F=n=>n==null||!isFinite(n)?'—':Math.round(n).toLocaleString('en-US');
+  const ord=n=>n+'th';
+  const bd=openSheet(T('인보이스 · ','Invoice · ')+(o.name||''),
+    '<div id="ivHist" style="font-size:13px;color:var(--dim)">'+T('이력 불러오는 중…','Loading history…')+'</div>'
+    +'<div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface-2)">'
+      +'<div style="font-weight:800;margin-bottom:8px" id="ivNextT">NEW INVOICE PUBLISH</div>'
+      +'<label style="display:block;font-size:12px;color:var(--dim)">TOTAL (<span class="ivCu">$</span>)</label>'
+      +'<input id="ivTotal" inputmode="decimal" style="width:100%;min-height:44px;box-sizing:border-box;font-size:16px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)">'
+      +'<label style="display:block;font-size:12px;color:var(--dim);margin-top:8px">COMMISSION (<span class="ivCu">$</span>)</label>'
+      +'<input id="ivCom" inputmode="decimal" style="width:100%;min-height:44px;box-sizing:border-box;font-size:16px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)">'
+      +'<div id="ivNet" style="margin-top:8px;font-size:13px"></div>'
+      +'<div id="ivSrc" style="margin-top:4px;font-size:11.5px;color:var(--faint)"></div>'
+      +'<div id="ivMsg" style="margin-top:8px;font-size:13px"></div>'
+      +'<button id="ivPub" disabled style="width:100%;min-height:48px;margin-top:10px;border:none;border-radius:var(--r);background:var(--accent);color:var(--accent-ink);font-size:15px;font-weight:800;font-family:inherit;opacity:.6">🧾 '+T('인보이스 발행','Publish invoice')+'</button>'
+    +'</div>');
+  if(!bd)return;
+  const $=id=>bd.querySelector('#'+id);
+  const num=el=>{const v=parseFloat(String(el.value||'').replace(/[^0-9.\-]/g,''));return isFinite(v)?v:null;};
+  const msg=(h,bad)=>{$('ivMsg').innerHTML=h;$('ivMsg').style.color=bad?'var(--bad,#c0392b)':'var(--dim)';};
+  const upd=()=>{const t=num($('ivTotal')),c=num($('ivCom'))||0;
+    $('ivNet').innerHTML=t==null?'':'NET (AGENCY) <b>'+F(t-c)+' '+esc(unit)+'</b>';
+    $('ivNextT').textContent='NEW INVOICE PUBLISH · '+ord(hist.length+1);};
+  const renderHist=()=>{
+    if(!hist.length){$('ivHist').innerHTML=histOk?T('발행된 인보이스가 없습니다.','No invoices issued yet.'):'';return;}
+    $('ivHist').innerHTML='<div style="font-weight:700;color:var(--text);margin-bottom:6px">'+T('발행 이력','History')+' · '+hist.length+'</div>'
+      +hist.map((h,i)=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid var(--border)">'
+        +'<span><b style="color:var(--text)">'+ord(i+1)+'</b> · <span style="font-family:ui-monospace,monospace">'+esc(h.invoice_no||'')+'</span><br><span style="font-size:11.5px">'+esc(h.date||'')+(h.by?' · '+esc(h.by):'')+(h.src==='legacy'?' · '+T('구전산','legacy'):'')+'</span></span>'
+        +'<span style="text-align:right;color:var(--text)">'+F(h.total)+(h.unit?' '+esc(SYM[h.unit]||h.unit):'')+'<br><span style="font-size:11.5px;color:var(--dim)">COM '+F(h.com)+'</span></span></div>').join('');};
+  const setUnit=u=>{unit=SYM[u]||u||'$';bd.querySelectorAll('.ivCu').forEach(e=>e.textContent=unit);};
+  const get=async q=>{try{const r=await fetch('/api/edit?'+q,{credentials:'same-origin'});
+      if(r.status===401&&typeof mvSessionExpired==='function'){try{mvSessionExpired();}catch(e){}}
+      return await r.json().catch(()=>({ok:false}));}catch(e){return {ok:false,error:'network'};}};
+  (async()=>{
+    const [h,fb]=await Promise.all([get('op=invoices&sidx='+sidx),get('op=feebase&sidx='+sidx)]);
+    if(h&&h.ok){hist=h.items||[];histOk=true;}
+    else $('ivHist').innerHTML='<span style="color:var(--bad,#c0392b)">'+esc((h&&h.message)||T('이력을 불러오지 못했습니다.','Could not load history.'))+'</span>';
+    if(histOk)renderHist();
+    const pl=fb&&fb.ok&&fb.price_list;setUnit(pl&&pl.unit||'$');
+    const last=[...hist].reverse().find(x=>x.total!=null);
+    if(last){$('ivTotal').value=Math.round(last.total);$('ivCom').value=last.com!=null?Math.round(last.com):'';
+      if(last.unit)setUnit(last.unit);
+      $('ivSrc').textContent=T('기본값 = 마지막 인보이스 ('+(last.invoice_no||'')+') — 확인 후 수정하세요.','Default = last invoice ('+(last.invoice_no||'')+') — check and edit.');}
+    else if(fb&&fb.ok&&fb.lines){
+      const ls=fb.lines.filter(l=>l.group==='tuition');const t=ls.reduce((s,l)=>s+(+l.registered||0),0);
+      if(ls[0]&&ls[0].unit)setUnit(ls[0].unit);
+      $('ivTotal').value=t?Math.round(t):'';
+      $('ivSrc').textContent=T('기본값 = 등록 비용 합계(입학금·수업료·기숙사·할인·ETC). 커미션은 직접 입력하세요.','Default = registered fees total. Enter the commission.');}
+    else $('ivSrc').textContent=T('등록 비용을 불러오지 못했습니다 — 금액을 직접 입력하세요.','Could not load fees — enter amounts.');
+    const b=$('ivPub');b.disabled=false;b.style.opacity='';upd();
+  })();
+  $('ivTotal').addEventListener('input',upd);$('ivCom').addEventListener('input',upd);
+  $('ivPub').onclick=async()=>{
+    if(busy)return;
+    if(!navigator.onLine){msg(T('오프라인 상태에서는 발행할 수 없습니다.','Cannot publish while offline.'),true);return;}
+    const t=num($('ivTotal')),c=num($('ivCom'))||0;
+    if(t==null||t<=0){msg(T('TOTAL 금액을 입력하세요.','Enter the TOTAL amount.'),true);return;}
+    if(c<0||c>t){msg(T('COMMISSION 이 올바르지 않습니다.','Invalid COMMISSION.'),true);return;}
+    if(!histOk&&!confirm(T('발행 이력을 확인하지 못했습니다. 그래도 발행할까요?','History could not be loaded. Publish anyway?')))return;
+    if(!confirm(T(`${ord(hist.length+1)} 인보이스를 발행할까요?\nTOTAL ${F(t)} · COM ${F(c)} · NET ${F(t-c)} ${unit}`,
+        `Publish the ${ord(hist.length+1)} invoice?\nTOTAL ${F(t)} · COM ${F(c)} · NET ${F(t-c)} ${unit}`)))return;
+    busy=true;const b=$('ivPub'),orig=b.innerHTML;b.disabled=true;b.style.opacity='.6';b.textContent=T('발행 중…','Publishing…');
+    let r;
+    try{const res=await fetch('/api/edit',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({op:'invoice',sidx,idem,detail:{total:t,com:c,net:t-c,unit,name:o.name||''}})});
+      r=await res.json().catch(()=>({ok:false,message:T('응답 해석 실패','Bad response')}));
+      if(res.status===401){r={ok:false,message:T('로그인 세션이 만료되었습니다. 다시 로그인하세요.','Session expired. Please log in again.')};
+        if(typeof mvSessionExpired==='function')try{mvSessionExpired();}catch(e){}}
+    }catch(e){r={ok:false,message:T('네트워크 오류 — 연결 후 다시 누르세요(중복 발행되지 않습니다).','Network error — retry (no duplicate will be created).')};}
+    busy=false;b.disabled=false;b.style.opacity='';b.innerHTML=orig;
+    if(r&&r.ok){
+      if(!r.replay){hist.push({src:'new',invoice_no:r.invoice_no,seq:r.seq,date:String(r.issued_at||'').slice(0,10),by:r.issued_by||'',total:t,com:c,net:t-c,unit});}
+      renderHist();idem=newIdem();upd();
+      msg('✓ '+esc(r.invoice_no)+(r.replay?T(' (이미 처리된 요청)',' (already processed)'):T(' 발행 완료',' published')));
+      toast(T('인보이스 발행 완료','Invoice published'),' '+(r.invoice_no||''),true);return;}
+    msg(esc((r&&(r.message||r.error))||T('발행 실패','Publish failed'))+(r&&r.detail?'<br><span style="font-size:11px">'+esc(String(r.detail))+'</span>':''),true);
+  };
+}
 function mvOpenStudentNew(){
   const T=mvT;
   const idem='stunew:'+new Date().toISOString().slice(0,10).replace(/-/g,'')+':'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1208,6 +1298,7 @@ window.M_students=(function(){
     g+='</div>';
     if(r[18]){
       g+='<button class="mv-move" data-mvmove="'+esc(r[18])+'" style="margin-top:12px">↔ '+mvT('방이동 · 방배정','Move · assign room')+'</button>';
+      g+='<button data-mvinv="'+esc(r[18])+'" style="width:100%;min-height:46px;margin-top:8px;border:1px solid var(--accent);border-radius:var(--r);background:var(--surface);color:var(--accent-ink);font-size:15px;font-weight:700;font-family:inherit;cursor:pointer">🧾 '+mvT('인보이스 발행 · 이력','Invoice publish · history')+'</button>';
     }
     if(state.mode==='manage'){
       g+='<div class="mv-acts">'
@@ -1226,6 +1317,8 @@ window.M_students=(function(){
     if(sr){sr.onclick=function(e){
       var mvb=e.target.closest('[data-mvmove]');
       if(mvb){mvMoveOpen({sid:+mvb.getAttribute('data-mvmove'),name:nm,title:mvT('방이동 · ','Move · ')+nm});return;}
+      var ivb=e.target.closest('[data-mvinv]');
+      if(ivb){mvOpenInvoice({sidx:+ivb.getAttribute('data-mvinv'),name:nm});return;}
       var b=e.target.closest('[data-act]');if(!b)return;toast('준비',nm+' '+b.getAttribute('data-act'),true);};}
   }
 
