@@ -9210,6 +9210,7 @@ function openStudentEdit(row,act){
   //  ※ 아래 값은 화면을 먼저 그리기 위한 추정치. 모달이 열린 뒤 /api/edit?op=feebase 로 학생 등록 비용
   //    (student_info → 없으면 최신 인보이스)과 국적 통화(KOR 원 · JAP 엔 · 그 외 $)를 받아 교체한다(applyFeeBase).
   let regist=100, tuition=tuiWk*wk, dormTot=dormFee*wk;
+  let tuitionReg=tuition, registReg=regist;   // 등록 수업료·입학금 원값 — GAC Part 2 보장 연장(GURANTEE EXTENSION)이면 표시·합계 수업료는 0
   const c1fee=tuiWk, c2fee=220, etcFee=0, prePay=450;
   let cu='$';                                         // 화면·인보이스 금액 단위 기호($ / ¥ / ₩)
   const grand=regist+tuition+dormTot+etcFee-prePay;
@@ -9234,7 +9235,11 @@ function openStudentEdit(row,act){
       <span class="smi-first">First Applier : ${g(2)||g(3)} (${g(0)})</span><button class="modal-x" id="smiClose">✕</button></div>
     <div class="smi-body"><table class="smi-t">
       ${sec('AGENCY INFORMATION')}
-      ${rw('AGENCY ID',`<input id="smiUhak" list="smiUhakList" class="smi-i" autocomplete="off" value="${g(0)}"><datalist id="smiUhakList">${stuAgencyList()}</datalist><div id="smiUhakNm" style="font-size:12px;font-weight:700;margin-top:3px"></div>`+' <button class="btn xs">계좌변경</button>','COUNTRY',`<div class="smi-rg">${ctryR}</div>`)}
+      ${rw('AGENCY ID<br><label class="smi-r" style="font-weight:600;margin-top:4px">GAC Part 2 <input type="checkbox" id="smiGac2"></label>',`<input id="smiUhak" list="smiUhakList" class="smi-i" autocomplete="off" value="${g(0)}"><datalist id="smiUhakList">${stuAgencyList()}</datalist><div id="smiUhakNm" style="font-size:12px;font-weight:700;margin-top:3px"></div>`+' <button class="btn xs">계좌변경</button>'
+        +`<div id="smiGac2Opt" style="display:none;margin-top:6px;font-size:12px;line-height:1.8">
+            <label class="smi-r"><input type="radio" name="smiGac2R" value="philja_gn" checked> philja_gn (${T('필자닷컴','Philja.com')})</label><br>
+            <label class="smi-r"><input type="radio" name="smiGac2R" value="guarantee"> IELTS&amp;TOEIC... GURANTEE EXTENSION</label>
+            <div id="smiGac2Note" style="display:none;color:var(--return);font-weight:700;font-size:11.5px">${T('12주 보장반 연장 — 입학금·수업료(코스)·커미션 0, 기숙사비만 청구','12-week guarantee extension — registration, tuition & commission 0, dormitory only')}</div></div>`,'COUNTRY',`<div class="smi-rg">${ctryR}</div>`)}
       ${rw('BANK NAME',ipt('CHINABANK USD ACCOUNT'),'ACCOUNT',ipt('5687-0010-16 (swift: CHBKPHMM) SME-AG'))}
       ${rw('CONSULTANT<br><i>(수속담당자)</i>',ipt(''),'OFFICE PHONE<br><i>(담당자연락처)</i>',ipt(''))}
       ${sec('STUDENT INFORMATION')}
@@ -9399,9 +9404,16 @@ function openStudentEdit(row,act){
         eEtCom.title=yen?'':T('엔화(일본) 학생만 선택 가능','Yen (Japanese) students only');}
       const etWk=Math.max(0,Math.round(num(eEtWk,wk)));
       const withCom=!!(eEtCom&&eEtCom.checked), noCom=!withCom&&!!(eEtNo&&eEtNo.checked);
+      // GAC Part 2 — GURANTEE EXTENSION(12주 보장반 연장): 수업료 0 · 커미션 0, 기숙사비·현지비만
+      const gac2=q('#smiGac2'), gacOpt=q('#smiGac2Opt'), gacR=q('input[name=smiGac2R]:checked');
+      const guar=!!(gac2&&gac2.checked&&gacR&&gacR.value==='guarantee');
+      if(gacOpt)gacOpt.style.display=gac2&&gac2.checked?'':'none';
+      {const n=q('#smiGac2Note');if(n)n.style.display=guar?'':'none';}
+      tuition=guar?0:tuitionReg; regist=guar?0:registReg;   // 보장 연장 = 연장 개념 → 입학금도 0
       // 커미션 기준 = 수업료. 외부호텔 22,000¥/week(w commission) 에이전시는 기숙사비도 커미션 기준에 포함
       commBase=tuition+(withCom?dormTot:0);
       _cm=commOf(eUhak?eUhak.value:row[0]);  // AGENCY ID 변경 시 계약율·입학금 커미션 즉시 재계산
+      if(guar)_cm=Object.assign({},_cm,{ratePart:0,courseAmt:0,bldgAmt:0,registCom:0,total:0});
       curEt=null;
       // 호텔 금액 통화(정상금액): 선택값. 학생 청구 통화(cu)와 다르면 TOTAL·인보이스에 넣지 않는다(통화 혼합 방지)
       const etCu=withCom?'¥':((eEtCu&&eEtCu.value)||cu); etCuBad=(withCom||noCom)&&etCu!==cu;
@@ -9409,7 +9421,7 @@ function openStudentEdit(row,act){
         const perWk=withCom?22000:num(eEtAmt,0), amt=perWk*etWk;
         curEt={mode:withCom?'w':'wo',cu:cu,perWk:perWk,wk:etWk,amt:amt,pct:_cm.pct,
                hotel:(q('#smiEtHotel')||{}).value||'',
-               com:withCom?Math.round(amt*_cm.pct/100):0};   // 커미션율 = 학생과 같은 정율%(유학원 계약율)
+               com:withCom&&!guar?Math.round(amt*_cm.pct/100):0};   // 커미션율 = 학생과 같은 정율%(유학원 계약율)
       }
       const hotel=curEt?curEt.amt:0, hotelCom=curEt?curEt.com:0;
       curGrand=regist+tuition+dormTot-disc+etcF+hotel-pp;
@@ -9448,7 +9460,7 @@ function openStudentEdit(row,act){
       const L={};(j.lines||[]).forEach(l=>{L[l.key]=l;});
       if(!L.tuition||!(+L.tuition.registered||+(L.dorm&&L.dorm.registered)))return false;
       cu=UNIT_SYM[String(j.main_unit||'$').toLowerCase()]||'$';
-      regist=+(L.regist&&L.regist.registered)||0; tuition=+L.tuition.registered||0; dormTot=+(L.dorm&&L.dorm.registered)||0;
+      registReg=regist=+(L.regist&&L.regist.registered)||0; tuitionReg=tuition=+L.tuition.registered||0; dormTot=+(L.dorm&&L.dorm.registered)||0;
       disc=Math.abs(+(L.discount&&L.discount.registered)||0);
       if(eEtcFee)eEtcFee.value=Math.abs(+(L.etc&&L.etc.registered)||0);
       if(ePrePay)ePrePay.value=Math.abs(+(L.prepay&&L.prepay.registered)||0);
@@ -9461,6 +9473,7 @@ function openStudentEdit(row,act){
       feeLoaded=true; return true;
     };
     if(eEtAmt)eEtAmt.addEventListener('input',()=>{eEtAmt.dataset.touched='1';});
+    ov.querySelectorAll('#smiGac2,input[name=smiGac2R]').forEach(e=>e.addEventListener('change',()=>recalc()));   // GAC Part 2 보장 연장 → 수업료·커미션 0
     if(eEtCu)eEtCu.addEventListener('change',()=>{eEtCu.dataset.touched='1';
       if(eEtAmt&&!eEtAmt.dataset.touched){const c=eEtCu.value;eEtAmt.value=c==='¥'?10000:c==='₩'?60000:60;}
       recalc();});
