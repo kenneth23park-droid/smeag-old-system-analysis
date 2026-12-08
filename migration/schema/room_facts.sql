@@ -112,7 +112,9 @@ select
   f.arrival_at,
   f.pickup_confirmed,
   coalesce(f.gender_confirmed, false)                       as gender_confirmed,
-  f.requested_room_type,
+  -- 신청 룸타입: 담당자 확정값 > 구전산 신청서(student_info.r_limit, 예: 2=2인실)
+  coalesce(f.requested_room_type,
+           case when st.r_limit between 1 and 12 then st.r_limit::smallint end) as requested_room_type,
   f.note                                                    as facts_note,
   st.s_flight                                               as pickup_text
 from legacy.student_info st
