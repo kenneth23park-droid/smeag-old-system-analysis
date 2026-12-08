@@ -6943,6 +6943,26 @@ const DOC_CO=['SME-AG GLOBAL EDUCATION INC.','(formerly SME NETWORKS PHILIPPINES
   'Datag Baybayon, Maribago, Lapu-Lapu City, 6015 Cebu, Philippines','TEL NUMBER: +63) 931-070-0508 / 63-32-232-7343'];
 const DOC_SIGN='<img src="'+DOCIMG['admis_sign.gif']+'" alt="Atty. Emmeline Sacay-Hwang"><br><strong>Atty. Emmeline Sacay-Hwang</strong><br>Academic Director';
 const DOC_CAMPUS_TEL='1st. Campus +63-32-520-9208 / 2nd. Campus +63-32-520-9208';
+// 해외 송금 계좌(BANK DETAILS FOR PAYMENT) — 레거시 영문 에이전시 인보이스 원문 그대로.
+//   한국 외 국적 유학원 인보이스 + 학교 계좌로 직접 송금하는 국적(사우디·러시아)의 학생 인보이스에 표시
+const DOC_BANK_INTL=[
+  {title:'1. Capital Campus',bg:'#ff0000',rows:[['ACCOUNT NAME','SME-AG GLOBAL EDUCATION INC.'],['ACCOUNT NUMBER','5687-0010-16'],
+    ["Account holder's address:",'EMILIO OSMEÑA ST., COR. BATAAN ST., BRGY. GUADALUPE, CEBU CITY, CEBU, PHILIPPINES, 6000'],
+    ['BANK NAME','CHINABANKING CORPORATION'],['SWIFT CODE','CHBKPHMM'],['BANK ADDRESS','G/F LINK BLDG. IT PARK APAS CEBU CITY']]},
+  {title:'2. Encanto Campus',bg:'#000080',rows:[['ACCOUNT NAME','SME-AG GLOBAL SCHOOL INC.'],['ACCOUNT NUMBER','102420212548'],
+    ['BANK NAME','BANCO DE ORO(BDO)'],['SWIFT CODE','BNORPHMM'],
+    ['BANK ADDRESS','Cebu-Ayala Business Park Branch, Cebu Tower Mindanao cor Bohol Ave Cebu Business Park, Cebu City, Cebu, Philippines']]}];
+const DOC_DIRECT_PAY_NATS=['sa','rus'];   // 유학원 대신 학교 계좌로 직접 송금하는 경우가 있는 국적 → 학생용 인보이스에도 계좌 표시
+function docBankIntl(){
+  return '<div style="margin:6px 0 4px;font-family:Calibri,Arial,sans-serif;font-size:15px;font-weight:bold">'
+    +'<span style="display:inline-block;width:11px;height:11px;background:#7b5ea7;border-radius:2px;margin-right:5px"></span>BANK DETAILS FOR PAYMENT</div>'
+    +DOC_BANK_INTL.map(function(b){
+      return '<div style="margin:0 0 14px 16px;font-family:Calibri,Arial,sans-serif">'
+        +'<div style="display:inline-block;background:'+b.bg+';color:#fff;font-size:15px;padding:1px 70px 1px 4px;margin-bottom:8px">'+b.title+'</div>'
+        +'<div style="margin-left:14px;font-size:13px;line-height:1.45;color:#444">'
+        +b.rows.map(function(r){return '<b>'+r[0]+(/:$/.test(r[0])?'':':')+'</b> '+r[1];}).join('<br>')+'</div></div>';
+    }).join('');
+}
 // 현지납부비용 안내 — 캠퍼스별 동일 문구(레거시 원문 4행)
 const DOC_LOCALFEE=[
  'SSP발급비용(7,800페소/ 등록기간에따라 최대 6개월), SSP I-CARD발급비(4,300페소/ 1년), 비자 연장비(회차당 약 8만원-14만원),',
@@ -7134,7 +7154,9 @@ function docInvoice(d,kind){
     +'<div><img src="'+DOCIMG[ag?'invoice1_top.jpg':'invoice1_top2.jpg']+'" alt="INVOICE"></div>'
     +docInfoBox(rows,80,'tblue','t13',KF)
     +'<div class="gap"></div>'+tbl+'<div class="gap"></div>'
-    +(ag?secBank:'')+secLocal+secRefund
+    // 계좌: 한국 유학원 → 우리은행(기존) · 그 외 국적 유학원 → 해외 송금 계좌 · 사우디·러시아 학생용 → 해외 송금 계좌
+    +(ag?(d.nat==='kor'?secBank:docBankIntl()+'<br>'):(DOC_DIRECT_PAY_NATS.indexOf(d.nat)>=0?docBankIntl()+'<br>':''))
+    +secLocal+secRefund
     +'<div class="gap"></div><hr>'
     +'<div style="font-family:Calibri,Arial;font-size:10px;font-weight:bold;padding-left:20px">'+DOC_CAMPUS_TEL+'</div>'
     +'</div>');
@@ -9185,6 +9207,7 @@ function openStudentEdit(row,act){
       dormTxt:esc(row[20]||(wk+' Weeks- '+persons+' Persons/room-'+cp.toUpperCase()+' ,')),
       campus:esc(cp.toUpperCase()),
       campusTitle:esc(cp?cp.charAt(0).toUpperCase()+cp.slice(1).toLowerCase():''),
+      nat:String(row[1]||'').toLowerCase(),                   // 계좌 안내 분기(한국=우리은행 · 그 외=해외 송금 계좌)
       agency:esc(row[0]||''), wk:wk, persons:persons,
       from:esc(row[8]||''), to:esc(row[9]||''), departure:esc(dep),
       regDate:esc(row[6]||''), regDot:esc(String(row[6]||'').replace(/-/g,'.')),
