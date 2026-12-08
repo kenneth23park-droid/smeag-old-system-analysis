@@ -7087,8 +7087,23 @@ function docReceipt(d){
     +'<div style="float:right">'+DOC_SIGN+'</div><div style="clear:both"></div></div>');
 }
 // ③④ INVOICE — invoice_agency2.html(kind=agency) / invoice_student2.html(kind=student) 재현
+// 영문 인보이스 안내 섹션 — 레거시 영문(해외 유학원) 인보이스 원문 그대로
+const DOC_EN_PAY_SCHOOL='SSP fee – P 7,800(Depends on period_maximum 6 month) / SSP I-card fee – P 4,500(1 year) / Visa extension fee(Depends on Period) / VISA I-card fee – P 4,500(1 year) (Only students who stay over 59days) / Deposit – P 2,000 (Room P 1,500 + Key P 300 + E-money card P 200) / Airport pick-up - P 1,200 / Utilities - P 3,000 (Every 4 Weeks) / E- bill &amp; Water - P 2,400 (Every 4 Weeks / pay extra for the excess) / Book (P 200 ~ 700)';
+const DOC_EN_REFUND=['※ Encanto Campus is non-refundable deposit 1. Registration fee is $100. After registration, no more refund.',
+  '2. If you cancel 21 days before departure, we will refund 100% of your money except the registration fee 4~20 days before departure we will refund except the registration fee and 2weeks dormitory fee. 3days before departure, we will refund except the registration fee, 1week tuition fee and 4weeks dormitory fee.',
+  "3. If you won't attend your classes for 3weeks without informing the office, we won't give refund.",
+  '4. If you want refund, it will be given within 3weeks after you report through Korean office.',
+  '5. Telephone number.'];
+const DOC_EN_ADDRESS=['SME-AG GLOBAL EDUCATION INC.','(formerly SME NETWORKS PHILIPPINES TRAINING CENTER INC.)','Emillio Osmena cor., Bataan St., Guadalupe, Cebu City, Cebu 6000, Philippines'];
+function docEnSec(title,body){
+  return '<div style="margin:10px 0 2px;font-family:Arial,sans-serif;font-size:17px;color:#444">'
+    +'<span style="display:inline-block;width:13px;height:13px;background:#7b5ea7;border-radius:2px;margin-right:5px;vertical-align:-1px"></span>'+title+'</div>'
+    +'<div style="margin:0 10px 6px 18px;font-family:Calibri,Arial,sans-serif;font-size:13px;font-weight:bold;color:#444;line-height:1.85">'+body+'</div>';
+}
 function docInvoice(d,kind){
   const ag=(kind==='agency');
+  // 한국 외 국적 = 영문 인보이스(레거시 해외 유학원 서식). 국적 미상은 기존 한국어 그대로
+  if(d.nat&&d.nat!=='kor')return docInvoiceEn(d,kind);
   const KF='font-family:"Malgun Gothic","Apple SD Gothic Neo",AppleGothic,Dotum,sans-serif;font-size:10pt;font-weight:bold';
   const rows=[['번호',d.invYear+'&nbsp;-&nbsp;'+d.invNo],['등록일',d.regDot],
     ['학생이름',d.nameKo+'&nbsp;&nbsp;&nbsp;( '+d.nameEn+') , <font color="blue">&nbsp;※'+d.sex+' </font>'],
@@ -7157,6 +7172,58 @@ function docInvoice(d,kind){
     // 계좌: 한국 유학원 → 우리은행(기존) · 그 외 국적 유학원 → 해외 송금 계좌 · 사우디·러시아 학생용 → 해외 송금 계좌
     +(ag?(d.nat==='kor'?secBank:docBankIntl()+'<br>'):(DOC_DIRECT_PAY_NATS.indexOf(d.nat)>=0?docBankIntl()+'<br>':''))
     +secLocal+secRefund
+    +'<div class="gap"></div><hr>'
+    +'<div style="font-family:Calibri,Arial;font-size:10px;font-weight:bold;padding-left:20px">'+DOC_CAMPUS_TEL+'</div>'
+    +'</div>');
+}
+// 영문 인보이스(한국 외 국적) — 레거시 해외 유학원 인보이스 서식: List/Details/Amount, Total Amount(파랑→빨강),
+//   BANK DETAILS FOR PAYMENT · Payment in School · Refund Rules · School Address
+function docInvoiceEn(d,kind){
+  const ag=(kind==='agency');
+  const KF='font-family:Calibri,Arial,sans-serif;font-size:11pt;font-weight:bold;color:#444';
+  const rows=[['No',d.invYear+'&nbsp;-&nbsp;&nbsp;'+d.invNo],['Registration date',d.regDot],
+    ['Student Name',d.nameEn+'&nbsp;&nbsp;( '+d.nameKo+' ) , &nbsp;<font color="red">※'+d.sex+'</font>'],
+    ['Date of birth',d.birth],['Departure',d.departure],
+    ['Study Period',d.from+'&nbsp;~&nbsp;&nbsp;'+d.to+'&nbsp;( '+d.wk+' weeks)'],
+    ['Pay Date','<font color="red">until '+d.due+'※ (Please attach proof of payment)</font>']];
+  if(ag)rows.push(['Agency',d.agency]);
+  const amtU=function(c,u){u=u||d.unit;return u+'&nbsp;&nbsp;'+c;};          // 레거시 영문: '$ 100' · '¥ 15,000'
+  const r3=function(a,b,c){return '<tr class="rw" style="'+KF+'"><td>&nbsp;'+a+'</td><td>&nbsp;'+b+'</td>'
+    +'<td align="right">'+amtU(c)+'&nbsp;&nbsp;</td></tr>';};
+  const et=d.et||null, etN=function(n){return Math.round(+n||0).toLocaleString();};
+  const etRow=et&&et.mode?r3('ETC Fee 2','Hotel Stay'+(et.hotel?' ('+esc(et.hotel)+')':'')+' 1bed '+et.wk+'weeks ('+etN(et.perWk)+'x'+et.wk+')'
+      +(et.mode==='w'?' (w commission)':' (w/o commission)'),etN(et.amt)):'';
+  const comEx=d.comEx!=null?d.comEx:d.comm, nComEx=d.nComEx!=null?d.nComEx:d.nComm;
+  const comTxt=et&&et.mode==='w'&&et.com?'ESL+DORM '+etN(comEx-et.com)+' + HOTEL '+etN(et.com)+' ('+et.pct+'% × '+etN(et.amt)+')':amtU(nComEx);
+  const sum=function(v,color){return '<tr><td colspan="3" class="sumrow" style="padding:0"><table class="irow"><tbody><tr style="font-family:Calibri,Arial,sans-serif;font-size:14pt;font-weight:bold;color:#444">'
+    +'<td style="width:70%" align="center">Total Amount</td>'
+    +'<td style="width:30%;color:'+color+'" align="right">'+amtU(v)+'&nbsp;&nbsp;</td></tr></tbody></table></td></tr>';};
+  let tbl='<table class="ftbl"><tbody><tr class="hd" style="font-family:Calibri,Arial,sans-serif;font-size:14pt;font-weight:bold;color:#444">'
+    +'<td style="width:23%" align="center">List</td><td style="width:51%" align="center">Details</td><td style="width:26%" align="center">Amount</td></tr>'
+    +r3('Admission Fee','1st payment',d.nRegist)
+    +r3('Tuition Fee',d.courseTxt,d.nTuition)
+    +r3('Dormitory Fee',d.dormTxt,d.nDorm)
+    +(d.disc?r3('Discount','DISCOUNT','-'+d.nDisc):'')
+    +(d.etc?r3('ETC Fee','ETC FEE',d.nEtc):'')
+    +etRow
+    +(d.prePay?r3('Pre Pay','PRE PAY (deducted)','-'+d.nPrePay):'')
+    +sum(d.nTotal,'blue');
+  if(ag)tbl+=(d.nRegCom!=null?r3('Admission Commission',d.regTxt?esc(d.regTxt):amtU(d.nRegCom),d.nRegCom)
+      :r3('Admission Fee',amtU(d.nRegist),d.nRegist))
+    +r3('Commission',comTxt,nComEx)
+    +sum(d.nAgencyNet,'red');
+  tbl+='</tbody></table>';
+  // 계좌: 영문 유학원용 = 항상 해외 송금 계좌 · 학생용 = 학교 계좌로 직접 송금하는 국적(사우디·러시아)만
+  const bank=(ag||DOC_DIRECT_PAY_NATS.indexOf(d.nat)>=0)?docBankIntl()+'<br>':'';
+  openLegacyDoc('INVOICE ('+(ag?'For agency':'For student')+')',
+    '<div class="ldoc">'
+    +'<div><img src="'+DOCIMG[ag?'invoice1_top.jpg':'invoice1_top2.jpg']+'" alt="INVOICE"></div>'
+    +docInfoBox(rows,170,'tblue','t13',KF)
+    +'<div class="gap"></div>'+tbl+'<div class="gap"></div>'
+    +bank
+    +docEnSec('Payment in School',DOC_EN_PAY_SCHOOL)
+    +docEnSec('Refund Rules',DOC_EN_REFUND.join('<br>'))
+    +docEnSec('School Address',DOC_EN_ADDRESS.join('<br>'))
     +'<div class="gap"></div><hr>'
     +'<div style="font-family:Calibri,Arial;font-size:10px;font-weight:bold;padding-left:20px">'+DOC_CAMPUS_TEL+'</div>'
     +'</div>');
