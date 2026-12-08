@@ -8959,15 +8959,15 @@ function openStudentEdit(row,act){
           <div class="smi-cpchk" id="smiCpSum"></div>
         </div>`)}
       ${rw('STUDENT CONDITION',sel(['NOMAL(정상)','EXTEND(연장)','REFUND(환불)','HOLDING(홀딩)','OUT(퇴교)'], (row[11]||'').toLowerCase()==='normal'?'NOMAL(정상)':'NOMAL(정상)'),'AMOUNT<br><i>(REFUND & CANCEL)</i>',`${ipt('0')} won($) <button class="btn xs" id="smiCrfRefund" title="${esc(T('기존 등록 교육비·로컬·비자비용 기준 환불 계산','Refund calculated from registered tuition, local & visa costs'))}">↩ ${T('환불 신청서','Refund form')}</button> <button class="btn xs" id="smiCrfChange" title="${esc(T('기존 등록 비용 기준 코스변경 차액 계산','Course change difference from registered costs'))}">↔ ${T('코스변경 신청서','Course change form')}</button>`)}
-      ${rw('STAFF COMMENT<br><i>[ONLY ENGLISH!]</i>',`<textarea class="smi-ta" rows=2></textarea>`,
-        'LIVE FX<br><i>(Wise '+T('실시간 환율','live rate')+')</i>',`<div id="smiFx" style="font-size:12px;line-height:1.7">
+      ${rwW('STAFF COMMENT<br><i>[ONLY ENGLISH!]</i>',`<textarea class="smi-ta" rows=2></textarea>`)}
+      ${rwW('LIVE FX<br><i>(Wise '+T('실시간 환율','live rate')+')</i>',`<div id="smiFx" style="font-size:12px;line-height:1.7;display:flex;gap:6px 18px;align-items:center;flex-wrap:wrap">
           <div id="smiFxRates" style="color:var(--dim)">${T('불러오는 중…','Loading…')}</div>
-          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
             <button class="btn xs" id="smiFxRe" title="${esc(T('Wise 환율 다시 조회','Reload Wise rates'))}">🔄 ${T('새로고침','Refresh')}</button>
             <button class="btn xs" id="smiFxUse" disabled title="${esc(T('USD→PHP 환율·오늘 날짜를 CENTER PAY INFO 의 EXCHANGE RATE 칸에 넣기','Put the USD→PHP rate and today into CENTER PAY INFO EXCHANGE RATE'))}">⬆ ${T('EXCHANGE RATE 에 넣기','Use as EXCHANGE RATE')}</button>
             <span id="smiFxTime" style="color:var(--faint);font-size:11px"></span></div></div>`)}
       ${sec('COMMISSION INFO')}
-      ${rw('COMMISSION<br><i>'+T('정율%(유학원 계약율 우선) + 코스 정액 + 빌딩 정액 + 입학금 커미션','Rate %% (agency contract first) + Course fixed + Building fixed + Registration commission')+'</i>',`<div style="font-size:12px;line-height:1.6">
+      ${rwW('COMMISSION<br><i>'+T('정율%(유학원 계약율 우선) + 코스 정액 + 빌딩 정액 + 입학금 커미션','Rate %% (agency contract first) + Course fixed + Building fixed + Registration commission')+'</i>',`<div style="font-size:12px;line-height:1.6">
         <b>${(row[1]||'ETC').toUpperCase()}</b> <span id="smiComAg" style="color:var(--accent-ink);font-weight:700"></span> <span id="smiComPct">${_cm.pct}</span>% × <span id="smiComBaseLbl">${T('학비','tuition')}</span> <span id="smiComBase">${commBase.toLocaleString()}</span> = <b id="smiComRate">${_cm.ratePart.toLocaleString()}</b>
         <span style="color:var(--dim);font-size:11px">(PRE PAY <b id="smiPpNote">${prePay.toLocaleString()}</b><span class="smi-cu">${cu}</span> ${T('커미션 미반영','excluded from commission')})</span>
         &nbsp;+&nbsp; ${T('코스','Course')}(${esc(row[12]||'-')}) <b>${_cm.courseAmt.toLocaleString()}</b>
@@ -8976,7 +8976,8 @@ function openStudentEdit(row,act){
         &nbsp;+&nbsp; ETC <b id="smiEtcComEcho">0</b>
         &nbsp;+&nbsp; HOTEL <b id="smiEtComEcho">0</b>
         <span style="color:var(--good);font-weight:800">= COMMISSION <span id="smiCom">${comAmt.toLocaleString()}</span> <span class="smi-cu">${cu}</span></span>
-        <div id="smiEtComLine" style="color:var(--dim);font-size:11px"></div></div>`,'ETC COMMISSION',`<input id="smiEtcCom" class="smi-i" value="0"> <span class="smi-cu">${cu}</span> <span style="color:var(--dim);font-size:11px">program ${T('조정분','adjustment')}</span>`)}
+        <div id="smiEtComLine" style="color:var(--dim);font-size:11px"></div></div>`)}
+      ${rwW('ETC COMMISSION',`<input id="smiEtcCom" class="smi-i" value="0" style="width:160px"> <span class="smi-cu">${cu}</span> <span style="color:var(--dim);font-size:11px">program ${T('조정분','adjustment')}</span>`)}
       <tr class="smi-dc"><th>INVOICE</th><th>AGENCY / STUDENT</th><th>DATE</th><th>TOTAL · COM · NET</th></tr>
       ${invRows}
       <tr class="smi-dc" id="smiFinRow"><td style="font-weight:800;color:var(--good)">FINANCIAL</td><td colspan="3" class="mono" style="color:var(--good);font-weight:800" id="smiFin">TOTAL ${grand.toLocaleString()} · COM ${comAmt.toLocaleString()} · NET ${netAmt.toLocaleString()}</td></tr>
