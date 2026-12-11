@@ -8220,7 +8220,7 @@ function openStudentNew(){
    +Array.from({length:7},(_,i)=>'<tr class="sn-crow"'+(i?' style="display:none"':'')+'><th>COURSE CHOICE</th><td><div class="smi-fl">'+sel('snC'+i,stuCourseOpts())
        +sel('snCw'+i,wkOpts,'width:76px;flex:none')+'<span style="white-space:nowrap">'+T('주','wk')+'</span></div></td><th>COURSE TUITION FEE</th><td><span id="snCf'+i+'" style="color:var(--dim)">—</span></td></tr>').join('')
    +rw('SHORT-TERM RATE<br><i>(단기 요금)</i>','<label class="smi-r"><input type="checkbox" id="snShort" checked> '+T('1~3주 단기 요금 적용','Apply 1–3 week short-term rate')+'</label>'
-       +'<div style="font-size:11.5px;color:var(--dim);margin-top:3px">'+T('4주 금액의 1주 45% · 2주 65% · 3주 85%','of the 4-week price: 1wk 45% · 2wk 65% · 3wk 85%')+'</div>',
+       +'<div style="font-size:11.5px;color:var(--dim);margin-top:3px">'+T('4주 금액의 1주 45% · 2주 65% · 3주 85% — 4주 이상 수강생과의 형평성 때문에 주당 단가를 그대로 곱하지 않습니다','of the 4-week price: 1wk 45% · 2wk 65% · 3wk 85% — for fairness with 4-week+ students, the weekly rate is not simply multiplied')+'</div>',
        'ESTIMATED COST<br><i>(예상 비용 · 저장 안 됨)</i>','<div id="snEst" style="font-size:12px;line-height:1.55;color:var(--dim)">—</div>')
    +rw('COURSE MODULE<br><i>(Only for IELTS)</i>',rad('snModR',[['GENERAL','GENERAL'],['ACADEMIC','ACADEMIC']])+'<input type="hidden" id="snModule">',null)
    +sec('PAY INFORMATION')
@@ -8335,7 +8335,8 @@ function openStudentNew(){
   const estimate=async()=>{
     const seq=++estSeq,box=$('snEst');if(!box)return;
     const y=+(($('snRegDate').value||todayS).slice(0,4)),nat=($('snNation').value||'').toLowerCase(),cu=cuOf(nat),n=cateN();
-    const W=+$('snWeeks').value||(n===1?+$('snCw0').value||0:0);
+    // 1코스면 코스 주 수(snCw0) 우선 — PERIOD 주 수와 달라도 단기 요금이 코스 기간 기준으로 적용되게
+    const W=n===1?(+$('snCw0').value||+$('snWeeks').value||0):(+$('snWeeks').value||0);
     const clearCells=t=>{for(let i=0;i<7;i++)$('snCf'+i).innerHTML=dimS(t);$('snDormFee').innerHTML=dimS(t);};
     const rows=await getPrices(y);
     if(seq!==estSeq||!document.body.contains(box))return;
@@ -9164,7 +9165,7 @@ function validatePassport(v){
 function openStudentActions(row){
   row=row||[];const name=row[2]||row[3]||'학생';
   const EN=(typeof LANG!=='undefined'&&LANG==='en');
-  const ACTS=[[EN?'Edit':'수정','edit','var(--accent)'],[EN?'Move':'변경','move','var(--return)'],[EN?'Extend':'연장','extend','var(--good)'],[EN?'Consult':'상담','counsel','#0ea5e9'],[EN?'Brief':'약식','brief','var(--neutral)']];
+  const ACTS=[[EN?'Edit':'수정','edit','var(--accent)'],[EN?'Move':'변경','move','var(--return)'],[EN?'Extend':'연장','extend','var(--good)'],[EN?'Consult':'상담','counsel','#0ea5e9'],[EN?'Brief':'약식','brief','var(--neutral)'],['I-CARD','icard','#7c3aed']];
   const ov=el('div','modal-ov');ov.id='stdActModal';
   ov.innerHTML=`<div class="modal" style="max-width:380px">
     <div class="modal-h"><b>${esc(name)}</b><span style="color:var(--dim);font-size:12px;margin-left:8px">${esc((row[14]||'').toUpperCase())} ${esc(row[13]||'')}</span><button class="modal-x" id="saX">✕</button></div>
@@ -9178,9 +9179,101 @@ function openStudentActions(row){
   ov.querySelector('#saX').onclick=close;ov.onclick=e=>{if(e.target===ov)close();};
   ov.querySelectorAll('.sa-act').forEach(b=>b.onclick=()=>{const act=b.dataset.act;close();
     if(act==='move')openRoomReplace(null,row[13]||'',name,row[7]||'');
+    else if(act==='icard')openStudentICard(row);
     else openStudentEdit(row,act);
     if(window.adminAuthLog)try{window.adminAuthLog('student_'+act,{name},(act==='counsel'||act==='brief')?'read':'update');}catch(_){}
   });
+}
+// ─── 학생 I-CARD — 학생 카드 + 목테스트 점수(IELTS·TOEFL 자동 동기화 + 수동 입력) ───
+//   API: /api/icard (deploy/api/icard.js) · DB: app.student_mock_score (migration/schema/student_mock_score.sql)
+function openStudentICard(row){
+  row=row||[];
+  const sidx=/^\d+$/.test(String(row[18]||'').trim())?String(row[18]).trim():'';
+  const ov=el('div','modal-ov');ov.id='icModal';
+  ov.innerHTML=`<div class="modal" style="max-width:980px;width:96vw">
+    <div class="modal-h"><b>STUDENT I-CARD</b><span style="color:var(--dim);font-size:12px;margin-left:8px">${esc(row[2]||row[3]||'')}</span><button class="modal-x" id="icX">✕</button></div>
+    <div class="modal-body" id="icBody" style="max-height:78vh;overflow:auto">${T('불러오는 중…','Loading…')}</div></div>`;
+  document.body.appendChild(ov);
+  const close=()=>ov.remove();
+  ov.querySelector('#icX').onclick=close;ov.onclick=e=>{if(e.target===ov)close();};
+  const body=ov.querySelector('#icBody');
+  if(!sidx){body.innerHTML=`<div style="color:var(--return)">${T('학생번호(SID)가 없어 카드를 열 수 없습니다.','No student ID (SID).')}</div>`;return;}
+  let D=null, editId=null, showHidden=false;
+  const api=async(method,arg)=>{
+    const r=method==='GET'?await fetch('/api/icard?op=card&sidx='+encodeURIComponent(sidx)+(arg?'&sync='+arg:''),{credentials:'same-origin'})
+      :await fetch('/api/icard',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({sidx:+sidx,...arg})});
+    const j=await r.json().catch(()=>({ok:false,message:'HTTP '+r.status}));
+    if(!j.ok)throw new Error(j.message||j.error||('HTTP '+r.status));
+    return j;
+  };
+  const run=async(p)=>{try{D=await p;editId=null;render();}catch(e){alert(T('오류: ','Error: ')+e.message);if(!D)body.innerHTML=`<div style="color:var(--return)">${esc(e.message)}</div>`;}};
+  const SRC={manual:[T('수동','Manual'),'var(--neutral)'],ielts:['IELTS e-Test','#0ea5e9'],toefl:['TOEFL Mock','#7c3aed']};
+  const EXAMS=['IELTS','TOEFL','TOEIC','ESL','ETC'];
+  const inp=(k,v,ph,w)=>`<input class="smi-i ic-f" data-k="${k}" value="${escA(v||'')}" placeholder="${ph||''}" style="width:${w||70}px">`;
+  const formRow=(s)=>{s=s||{};const syn=s.source&&s.source!=='manual';
+    if(syn)return `<tr class="ic-edit" style="background:var(--surface-2)"><td colspan="9">${T('동기화 점수는 원본 시험사이트가 기준이라 메모만 수정합니다.','Synced scores follow the exam site — memo only.')}</td>
+      <td>${inp('memo',s.memo,T('메모','memo'),160)}</td><td style="white-space:nowrap"><button class="btn xs" id="icSave">${T('저장','Save')}</button> <button class="btn xs" id="icCancel">${T('취소','Cancel')}</button></td></tr>`;
+    return `<tr class="ic-edit" style="background:var(--surface-2)">
+      <td><input class="smi-i ic-f" data-k="test_date" type="date" value="${escA(s.test_date||new Date().toISOString().slice(0,10))}" style="width:130px"></td>
+      <td><select class="smi-i ic-f" data-k="exam">${EXAMS.map(x=>`<option${x===(s.exam||'IELTS')?' selected':''}>${x}</option>`).join('')}</select></td>
+      <td>${inp('test_name',s.test_name,T('예: ACADEMIC 18','e.g. SET5'),120)}</td>
+      <td>${inp('listening',s.listening,'L')}</td><td>${inp('reading',s.reading,'R')}</td>
+      <td>${inp('writing',s.writing,'W')}</td><td>${inp('speaking',s.speaking,'S')}</td>
+      <td>${inp('overall',s.overall,T('종합','Total'))}</td><td>${T('수동','Manual')}</td>
+      <td>${inp('memo',s.memo,T('메모','memo'),160)}</td>
+      <td style="white-space:nowrap"><button class="btn xs" id="icSave" style="border-color:var(--good);color:var(--good)">${T('저장','Save')}</button> <button class="btn xs" id="icCancel">${T('취소','Cancel')}</button></td></tr>`;};
+  function render(){
+    const st=D.student||{}, sy=D.sync||{}, rs=(sy.result||{});
+    const info=(l,v)=>`<div style="min-width:120px"><div style="color:var(--dim);font-size:11px">${l}</div><div style="font-weight:700">${esc(v==null||v===''?'—':String(v))}</div></div>`;
+    const srcMsg=(n,x)=>!x?'':x.error?`${n}: <span style="color:var(--return)">${esc(x.error)}</span>`:x.skipped?`${n}: <span style="color:var(--dim)">${esc(x.skipped)}</span>`:`${n}: ${x.found}${T('건','')}`;
+    const list=(D.scores||[]).filter(s=>showHidden||!s.hidden);
+    const nHidden=(D.scores||[]).filter(s=>s.hidden).length;
+    const cell=v=>`<td class="mono">${esc(v||'—')}</td>`;
+    const rowsHtml=list.map(s=>s.id===editId?formRow(s):`<tr style="${s.hidden?'opacity:.45':''}">
+      <td class="mono">${esc(s.test_date||'—')}</td><td><b>${esc(s.exam)}</b></td><td>${esc(s.test_name||'')}</td>
+      ${cell(s.listening)}${cell(s.reading)}${cell(s.writing)}${cell(s.speaking)}<td class="mono"><b>${esc(s.overall||'—')}</b></td>
+      <td><span style="font-size:11px;font-weight:700;color:${(SRC[s.source]||SRC.manual)[1]}">${(SRC[s.source]||SRC.manual)[0]}</span></td>
+      <td style="font-size:12px;max-width:200px">${esc(s.memo||'')}</td>
+      <td style="white-space:nowrap"><button class="btn xs ic-ed" data-id="${s.id}">${T('수정','Edit')}</button>
+        ${s.source==='manual'?`<button class="btn xs ic-del" data-id="${s.id}" style="color:var(--return)">${T('삭제','Del')}</button>`
+          :`<button class="btn xs ic-hide" data-id="${s.id}" data-h="${s.hidden?0:1}">${s.hidden?T('복원','Show'):T('숨김','Hide')}</button>`}</td></tr>`).join('');
+    body.innerHTML=`
+      <div style="display:flex;flex-wrap:wrap;gap:14px 22px;padding:12px;border:1px solid var(--line,#ddd);border-radius:10px;margin-bottom:14px">
+        ${info('NAME',st.e_name)}${info('KOR',st.k_name)}${info('SID',st.s_idx)}${info('NAT',(st.nation||'').toUpperCase())}
+        ${info('SEX / AGE',(st.gender||'—')+' / '+(st.age||'—'))}${info('CAMPUS',(st.campus||'').toUpperCase())}${info('COURSE',st.course)}
+        ${info('ROOM',st.room)}${info('PERIOD',(st.sdate||'?')+' ~ '+(st.edate||'?'))}${info('STATUS',st.status)}${info('AGENCY',st.agency)}
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <b style="font-size:15px">${T('목테스트 점수','Mock test scores')}</b>
+        <button class="btn xs" id="icAdd" style="border-color:var(--good);color:var(--good);font-weight:800">＋ ${T('수동 입력','Add manually')}</button>
+        <button class="btn xs" id="icSync">🔄 ${T('지금 동기화','Sync now')}</button>
+        ${nHidden?`<label style="font-size:12px"><input type="checkbox" id="icShowH"${showHidden?' checked':''}> ${T('숨김 보기','Show hidden')} (${nHidden})</label>`:''}
+        <span style="margin-left:auto;color:var(--dim);font-size:11.5px">${T('마지막 동기화','Last sync')}: ${esc(sy.synced_at||'—')} · ${[srcMsg('IELTS',rs.ielts),srcMsg('TOEFL',rs.toefl)].filter(Boolean).join(' · ')}${rs.message?' · '+esc(rs.message):''}</span>
+      </div>
+      <div style="overflow:auto"><table class="grid" style="width:100%;font-size:12.5px">
+        <thead><tr><th>${T('응시일','Date')}</th><th>${T('시험','Exam')}</th><th>${T('세트/회차','Test')}</th><th>L</th><th>R</th><th>W</th><th>S</th><th>${T('종합','Overall')}</th><th>${T('출처','Source')}</th><th>${T('메모','Memo')}</th><th></th></tr></thead>
+        <tbody>${editId==='new'?formRow(null):''}${rowsHtml||(editId==='new'?'':`<tr><td colspan="11" style="color:var(--dim);padding:14px">${T('점수가 없습니다. 자동 매칭이 안 되면 아래 「시험 이름(별칭)」을 추가하거나 수동 입력하세요.','No scores. Add an exam-site name alias below or enter manually.')}</td></tr>`)}</tbody>
+      </table></div>
+      <div style="margin-top:14px;padding:10px 12px;border:1px dashed var(--line,#ccc);border-radius:8px;font-size:12px">
+        <b>${T('자동 매칭','Auto-match')}</b> — ${T('영문이름','English name')} <b>${esc(st.e_name||'—')}</b> ${T('+ 별칭으로 IELTS e-Test / TOEFL 모의고사 응시기록을 찾습니다 (재학기간 ±14일). 점수 표기: 밴드 (원점수/만점). TOEFL R·L 밴드는 정답률 기준 환산(studyground 규칙).','+ aliases are matched against IELTS e-Test / TOEFL mock records within the stay (±14 days). Format: band (raw/max).')}
+        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${T('시험 이름(별칭)','Exam-site names')}:
+          ${(D.aliases||[]).map(a=>`<span class="chip" style="padding:2px 8px;border:1px solid var(--line,#ccc);border-radius:12px">${esc(a)} <a href="#" class="ic-adel" data-a="${escA(a)}" style="color:var(--return);text-decoration:none">✕</a></span>`).join('')||`<span style="color:var(--dim)">${T('없음','none')}</span>`}
+          <input class="smi-i" id="icAlias" placeholder="${T('예: Tom Kim','e.g. Tom Kim')}" style="width:160px"><button class="btn xs" id="icAliasAdd">${T('추가','Add')}</button></div>
+      </div>`;
+    const q=s=>body.querySelector(s);
+    q('#icAdd').onclick=()=>{editId='new';render();};
+    q('#icSync').onclick=()=>{q('#icSync').disabled=true;q('#icSync').textContent=T('동기화 중…','Syncing…');run(api('POST',{op:'sync'}));};
+    if(q('#icShowH'))q('#icShowH').onchange=e=>{showHidden=e.target.checked;render();};
+    body.querySelectorAll('.ic-ed').forEach(b=>b.onclick=()=>{editId=+b.dataset.id;render();});
+    body.querySelectorAll('.ic-del').forEach(b=>b.onclick=()=>{if(confirm(T('이 점수를 삭제할까요?','Delete this score?')))run(api('POST',{op:'delete',id:+b.dataset.id}));});
+    body.querySelectorAll('.ic-hide').forEach(b=>b.onclick=()=>run(api('POST',{op:'hide',id:+b.dataset.id,hidden:b.dataset.h==='1'})));
+    body.querySelectorAll('.ic-adel').forEach(a=>a.onclick=e=>{e.preventDefault();run(api('POST',{op:'alias',alias:a.dataset.a,del:true}));});
+    q('#icAliasAdd').onclick=()=>{const v=q('#icAlias').value.trim();if(v)run(api('POST',{op:'alias',alias:v}));};
+    if(q('#icCancel'))q('#icCancel').onclick=()=>{editId=null;render();};
+    if(q('#icSave'))q('#icSave').onclick=()=>{const r={};body.querySelectorAll('.ic-edit .ic-f').forEach(f=>r[f.dataset.k]=f.value);
+      q('#icSave').disabled=true;run(api('POST',{op:'save',id:editId==='new'?null:editId,row:r}));};
+  }
+  run(api('GET'));
 }
 // ─── STUDENT MANAGEMENT INFORMATION (수정/연장/상담/약식) — 레거시 상세폼 재현 ───
 function openStudentEdit(row,act){
