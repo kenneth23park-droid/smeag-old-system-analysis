@@ -11,6 +11,7 @@ import crypto from "node:crypto";
 
 export const maxDuration = 60;   // 화면 실시간 조회는 페이지 수가 많아 동시 4페이지로 읽는다
 const BASE = "http://smeadmin.com/gnuboard4";
+let ROOMCATS = null;   // 기숙사 현황판 방구분(g_idx) 목록 캐시(1시간)
 const PG = {
   host: process.env.PG_HOST, port: Number(process.env.PG_PORT || 5432), database: process.env.PG_DB || "postgres",
   user: process.env.PG_USER, password: process.env.PG_PASS, ssl: { rejectUnauthorized: false },
@@ -289,6 +290,31 @@ function safeTable(T) {
   const keep = T.H.map((h, i) => (h && !PII.test(h) ? i : -1)).filter((i) => i >= 0);
   return { cols: keep.map((i) => T.H[i]), rows: T.rows.slice(0, 40).map((r) => keep.map((i) => r[i] || "")) };
 }
+// room_stat3.php 표 → { days:[YYYY-MM-DD…], rows:[{group, room, cap, gtype, names:[{sidx,name}], cells:[{t,ri,rm}|null]}] }
+// 날짜 칸: (그달 1일 + i-1)일, 1 ~ 말일+10. X 칸 onclick=open_move('날짜','reserve_idx','S|E|R|I','room_idx').
+function parseBoard(html, y, m) {
+  const days = []; const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  for (let i = 0; i < last + 10; i++) days.push(new Date(Date.UTC(y, m - 1, 1 + i)).toISOString().slice(0, 10));
+  html = String(html).replace(/<!--[\s\S]*?-->/g, "");
+  const rows = []; let group = "", room = "";
+  for (const tr of html.matchAll(/<tr\b[^>]*>([\s\S]*?)(?=<tr\b|<\/table>)/gi)) {
+    const cells = [...tr[1].matchAll(/<td\b([^>]*)>([\s\S]*?)(?=<td\b|<\/tr>|$)/gi)].map((c) => ({ a: c[1], h: c[2], t: cellText(c[2]) }));
+    const ci = cells.findIndex((c) => /^\d+\s*인실$/.test(c.t));
+    if (ci < 0 || cells.length < ci + 2) continue;
+    const pre = cells.slice(0, ci);
+    // 건물 첫 줄 = [구분, 방번호], 방의 첫 침대 줄 = [방번호], 같은 방 다음 침대 줄 = []
+    if (pre.length >= 2) { group = pre[pre.length - 2].t; room = pre[pre.length - 1].t; }
+    else if (pre.length === 1) room = pre[0].t;
+    const cap = cells[ci].t, gtype = /5b05f9/i.test(cells[ci].a) ? "M" : /f90505/i.test(cells[ci].a) ? "F" : "C";
+    const names = [...cells[ci + 1].h.matchAll(/open_student\(['"]?(\d+)['"]?\)[^>]*>([\s\S]*?)<\/a>/gi)].map((n) => ({ sidx: +n[1], name: cellText(n[2]) }));
+    const dc = cells.slice(ci + 2, ci + 2 + days.length).map((c) => {
+      const mm = c.a.match(/open_move\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'/);
+      return mm ? { t: mm[3], ri: mm[2], rm: mm[4] } : null;
+    });
+    rows.push({ group, room, cap, gtype, names, cells: dc });
+  }
+  return { year: y, month: m, days, rows };
+}
 async function liveStudent(nm) {
   const jar = {}; await login(jar);
   const q = encodeURIComponent(nm);
@@ -303,6 +329,35 @@ export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
   const url = new URL(req.url, "http://x");
+  if (url.searchParams.get("mode") === "roomcats") {           // 기숙사 현황판(room_stat3) 방구분 목록 — g_idx ↔ 건물명(구전산 드롭다운 그대로)
+    const ses = sessionOf(req);
+    if (!ses) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: "no_session" })); }
+    if (ses.role !== "ops_schedule" && Number(ses.mb_level || 0) < 8) { res.statusCode = 403; return res.end(JSON.stringify({ ok: false, error: "forbidden" })); }
+    try {
+      if (!ROOMCATS || Date.now() - ROOMCATS.at > 3600e3) {
+        const jar = {}; await login(jar);
+        const html = await getPage(jar, "/adm/room_stat3.php?center_gubun=all&gender=all&room_gubun=all");
+        const sel = (html.match(/<select[^>]*name=["']?room_gubun[\s\S]*?<\/select>/i) || [""])[0];
+        const cats = [...sel.matchAll(/<option[^>]*value=["']?(\d+)["']?[^>]*>([\s\S]*?)<\/option>/gi)]
+          .map((m) => ({ id: +m[1], name: cellText(m[2]) })).filter((c) => c.id && c.name);
+        if (!cats.length) throw new Error("NO_ROOM_CATEGORIES");
+        ROOMCATS = { at: Date.now(), cats };
+      }
+      return res.end(JSON.stringify({ ok: true, cats: ROOMCATS.cats, base: BASE + "/adm/room_stat3.php" }));
+    } catch (e) { res.statusCode = 502; return res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) })); }
+  }
+  if (url.searchParams.get("mode") === "board") {              // 기숙사 현황판(room_stat3) 한 건물·한 달 — 읽기만, 화면에서 학생 블록 선택용
+    const ses = sessionOf(req);
+    if (!ses) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: "no_session" })); }
+    if (ses.role !== "ops_schedule" && Number(ses.mb_level || 0) < 8) { res.statusCode = 403; return res.end(JSON.stringify({ ok: false, error: "forbidden" })); }
+    const g = Number(url.searchParams.get("g")), y = Number(url.searchParams.get("y")), m = Number(url.searchParams.get("m"));
+    if (!(g > 0 && g < 1e6) || !(y >= 2000 && y <= 2100) || !(m >= 1 && m <= 12)) { res.statusCode = 400; return res.end(JSON.stringify({ ok: false, error: "bad_request" })); }
+    try {
+      const jar = {}; await login(jar);
+      const html = await getPage(jar, `/adm/room_stat3.php?year=${y}&month=${m}&center_gubun=all&gender=all&room_gubun=${g}`);
+      return res.end(JSON.stringify({ ok: true, ...parseBoard(html, y, m), url: `${BASE}/adm/room_stat3.php?year=${y}&month=${m}&center_gubun=all&gender=all&room_gubun=${g}`, base: BASE + "/adm/" }));
+    } catch (e) { res.statusCode = 502; return res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) })); }
+  }
   if (url.searchParams.get("mode") === "stu") {                // 학생 수강정보(이름) — smeadmin 수강등록관리·ROOM M-LIST 읽기만
     const ses = sessionOf(req);
     if (!ses) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: "no_session" })); }

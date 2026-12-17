@@ -1146,3 +1146,12 @@
 - 2026-12-17 (이어서) 이름 클릭 팝업 smeadmin 우선 확인: 이미 다른 세션 커밋 9abdf0d 로 smeadmin 실시간만 읽음(라이브 반영). 추가로 숫자 클릭 팝업과 맞춤 — 방 이력 BEFORE/AFTER → ROOM 한 칸(IN/OUT=방, MOVE=이전 → 이후, 구전산 IN 행은 방이 BEFORE 칸에 있어 AFTER 가 '-' 로 보이던 문제), 등록=시작일·방 이력=D-DAY 순 정렬. 작업트리의 다른 세션 미완성 엑셀 내보내기 변경은 빼고 HEAD+이 수정만 배포(alias). Playwright: LEE JUNGGIL 등록 2건·방 이력 4건 정상.
 - 2026-12-17 (이어서) **/ops/ 엑셀 = 화면 그대로(.xlsx)**: HTML→.xls 방식은 엑셀이 '형식/확장자 불일치' 확인창을 띄우고 CSS 색·글꼴을 대부분 무시 → 화면 계산 스타일(글꼴·크기·굵기·기울임·글자색·배경·정렬·테두리)·병합칸·열폭을 옮기는 OOXML+무압축 ZIP 생성기로 교체(외부 라이브러리 없음). 화면 전용 항공 실시간 문구 제외, 제목 줄 가로 병합, 날짜는 글자 서식. 로컬에서 3종 내보내기→zip/openpyxl 검증·Quick Look 미리보기로 색 확인 후 배포.
 - 2026-12-17 (이어서) **Weekly Report CHECK OUT 가져오기**: 'Next Week's Graduates' 양식(NO·NAT·NAME·ROOM·CHECK OUT [+메모]) .xlsx/.csv 업로드(📥 버튼, 브라우저 내장 압축해제로 xlsx 읽기) → 이름 매칭으로 졸업자 DEP. TIME 채움, will review 등 메모 빨강, 명단에 없는 이름 별도 표시. 저장 app.ops_checkout(주·캠퍼스 단위 교체, migration/schema/ops_checkout.sql 라이브 적용) · API /api/watch?mode=checkout(GET/POST, 세션). 로컬 시험 10줄 중 8 매칭 확인 후 시험 행 삭제. 배포.
+- 2026-12-17 (이어서) **/ops/ 방 클릭 → 구전산 기숙사 현황판**: Weekly(졸업 Room·연장 Room/After·ROOM CHANGE)·Setup(BEFORE/AFTER)·Pick-up(ROOM·연장·방변경·캠퍼스이동)·숫자 클릭 명단의 방 번호를 클릭하면 새 탭으로 `smeadmin.com/gnuboard4/adm/room_stat3.php?year&month(그 행 날짜의 월)&center_gubun=all&gender=all&room_gubun=<g_idx>`.
+  · g_idx 는 `GET /api/watch?mode=roomcats` 가 smeadmin 현황판 '방구분' 드롭다운을 읽어 1시간 캐시(구전산 데이터만). 같은 건물이 남/여로 나뉨(CAPITAL1/남자=68·/여자=71) → 학생 성별로 선택, 없으면 공용·첫 번째, 못 찾으면 전체 리스트 + 안내.
+  · 표시: 점선 밑줄(인쇄 시 없음), 엑셀 내보내기는 칸 스타일만 써서 영향 없음. 새 탭은 그 브라우저에 smeadmin 로그인이 돼 있어야 열림.
+  · 검증: 라이브 방 링크 46개, CAPITAL4·M·2026-12-18 → room_gubun=73 → 실제 Chrome 에서 '기숙사 현황 2026년 12월 CAPITAL4 425~' 표시 확인.
+- 2026-12-17 (이어서) **방 클릭 → 학생 마지막 블록에 커서·드래그 선택**: 구전산 탭(다른 도메인)은 스크립트로 커서·선택을 줄 수 없어서, 방 클릭 시 **구전산 기숙사 현황판을 화면 안에 그대로** 띄움.
+  · 서버 `GET /api/watch?mode=board&g=<g_idx>&y&m` — smeadmin room_stat3.php(그 건물·그 달, 1일~다음달 10일) 읽기만 → 줄마다 구분·방번호·인실(성별색)·이름(s_idx)·날짜칸(S 입실/E 퇴실/R 이동/I 사용, reserve_idx·room_idx).
+  · 화면: 같은 방 번호 + 학생 이름(영문/한글) 줄에서 날짜로 블록 선택(퇴실·이전 방 = 그날 끝나는 블록, 입실·이후 방 = 그날 시작하는 블록). 블록이 창 끝까지 이어지면 다음 달로 넘어가 진짜 마지막 블록(최대 6개월). 블록 전체를 실제 선택 영역(드래그한 것처럼)+파란 음영, 마지막 칸에 포커스(커서)·가운데로 스크롤.
+  · X 클릭 = 구전산 reserve_move.php 팝업, 이름 클릭 = student_room.php 팝업(기존 현황판과 같은 동작, 그 브라우저 smeadmin 로그인 필요). ◀ ▶ 달 이동, 'smeadmin에서 열기 ↗' 원본 탭.
+  · 검증(Playwright 라이브): 졸업 X-101 이정길 → 12월 18칸 선택·마지막 12-18 E 포커스 / 신입 424 LIU XINYI(12-20 입실) → 2027-01 로 넘어가 01-16 E 포커스·16칸 선택.

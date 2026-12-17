@@ -83,6 +83,26 @@ td.c{text-align:center}.red{color:#ff0000;font-weight:700}.navy{color:#1f3864;fo
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#17242b;color:#fff;padding:10px 16px;border-radius:9px;font-size:13px;opacity:0;transition:.2s;pointer-events:none;z-index:20}
 .toast.on{opacity:1}
 .empty{color:var(--faint);text-align:center;padding:14px}
+.bd-ov{position:fixed;inset:0;background:rgba(15,25,30,.45);display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;z-index:40}
+.bd{background:#fff;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.25);width:min(1600px,100%);max-height:calc(100vh - 48px);display:flex;flex-direction:column}
+.bd-h{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}.bd-h>*{flex:0 0 auto}.bd-h>.sp{flex:1 1 auto}
+#bdAct{display:flex;gap:6px;align-items:center}.bd-h .btn{width:auto!important;margin:0!important;display:inline-flex;align-items:center;text-decoration:none;color:var(--text)}
+.bd-b{padding:10px 14px 14px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.bd-scroll{overflow:auto;border:1px solid #999;max-height:calc(100vh - 190px)}
+table.bdt{border-collapse:separate;border-spacing:0;font:12px Arial,sans-serif}
+table.bdt th,table.bdt td{border-right:1px solid #ccc;border-bottom:1px solid #ccc;padding:2px 4px;text-align:center;white-space:nowrap}
+table.bdt thead th{position:sticky;top:0;background:#ccf7db;z-index:2}table.bdt th.nx{background:#e3f2ff}table.bdt th.sun{color:#d00}table.bdt th.sat{color:#05c}
+table.bdt .s0,table.bdt .s1,table.bdt .s2,table.bdt .s3{position:sticky;background:#fff;z-index:1}
+table.bdt thead .s0,table.bdt thead .s1,table.bdt thead .s2,table.bdt thead .s3{z-index:3;background:#ccf7db}
+table.bdt .s0{left:0;min-width:90px}table.bdt .s1{left:90px;min-width:56px}table.bdt .s2{left:146px;min-width:46px}table.bdt .s3{left:192px;min-width:220px;max-width:260px;text-align:left;overflow:hidden;text-overflow:ellipsis}
+table.bdt .gM{background:#5b05f9!important;color:#fff}table.bdt .gF{background:#f90505!important;color:#fff}table.bdt .gC{background:#f9f005!important;color:red}
+table.bdt td.d{min-width:20px}table.bdt td.x{cursor:pointer}table.bdt td.S{background:red;color:#fff}table.bdt td.E{background:#CC99FF}table.bdt td.R{background:#008000;color:#fff}
+table.bdt tr.hit td.s3{background:#fff8db}
+table.bdt td.sel{box-shadow:inset 0 0 0 999px rgba(11,87,208,.28);outline:1px solid #0b57d0}
+table.bdt td.last{outline:3px solid #0b57d0;outline-offset:-3px;font-weight:700}table.bdt td.last:focus{outline-color:#e11d48}
+table.bdt a{color:#0b57d0}
+.rmk{cursor:pointer;color:inherit;text-decoration:underline dotted;text-underline-offset:2px}.rmk:hover{color:#0b57d0;text-decoration:underline}
+@media print{.rmk{text-decoration:none}}
 /* Students' status 드릴다운 */
 table.x td.num{padding:0}
 table.x td.num button{all:unset;display:block;width:100%;text-align:center;padding:3px 7px;cursor:pointer;color:#0b57d0;font-weight:700;text-decoration:underline;box-sizing:border-box}
@@ -267,9 +287,9 @@ const empty=n=>`<tr><td colspan="${n}" class="empty">${LOADING?'…':t('No rows'
 function vWeekly(){const d=DATA||{status:[],graduates:[],extend:[],roomChange:[]};
  const nb=(r,i,k)=>{const n=+r[k]||0;return n&&r.lists?`<td class="c num"><button data-st="${i}" data-k="${k}" title="${t('Show students','학생 보기')}">${n}</button></td>`:`<td class="c${n?'':' num zero'}">${n}</td>`;};
  const st=d.status.map((r,i)=>`<tr><td class="g"></td><td class="g"></td><td class="c">${r.date}</td>${nb(r,i,'new')}${nb(r,i,'extension')}${nb(r,i,'graduation')}</tr>`).join('');
- const gr=d.graduates.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${x.date}</td><td class="c">${esc(x.nat)}</td><td class="c">${nm(x)}</td><td class="c">${esc(roomOnly(x.before))}</td>${coCell(x)}<td class="c${minor(x.age)?' ylw':''}">${esc(+x.age>0?x.age:'')}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(9);
- const ex=d.extend.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${x.date}</td><td class="c">${esc(x.nat)}</td><td class="c">${nm(x)}</td><td class="c">${esc(roomOnly(x.before))}</td><td class="c">${esc(x.after)}</td><td class="c">${esc(x.course)}</td><td class="c">${esc(x.weeks)}</td></tr>`).join('')||empty(8);
- const mv=d.roomChange.map(x=>`<tr><td class="c">${nm(x)}</td><td class="c">${esc(roomOnly(x.before))}</td><td class="c">${esc(roomOnly(x.after))}</td></tr>`).join('')||empty(3);
+ const gr=d.graduates.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${x.date}</td><td class="c">${esc(x.nat)}</td><td class="c">${nm(x)}</td><td class="c">${rmA(x.before,x)}</td>${coCell(x)}<td class="c${minor(x.age)?' ylw':''}">${esc(+x.age>0?x.age:'')}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(9);
+ const ex=d.extend.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${x.date}</td><td class="c">${esc(x.nat)}</td><td class="c">${nm(x)}</td><td class="c">${rmA(x.before,x)}</td><td class="c">${rmA(x.after,x,1)}</td><td class="c">${esc(x.course)}</td><td class="c">${esc(x.weeks)}</td></tr>`).join('')||empty(8);
+ const mv=d.roomChange.map(x=>`<tr><td class="c">${nm(x)}</td><td class="c">${rmA(x.before,x)}</td><td class="c">${rmA(x.after,x)}</td></tr>`).join('')||empty(3);
  return head('Weekly Report',t('Same layout as the hand-made WEEKLY REPORT.xlsx','수기 WEEKLY REPORT.xlsx 와 같은 양식'),`${FROM.replace(/-/g,'.')} WEEKLY REPORT`)+
  `<div class="xsheet wr" id="sheet"><div class="xtitle">${rangeTitle()}</div>
  <div class="xsec">■ Students' status</div><table class="x" style="width:auto;min-width:520px"><thead><tr><th style="width:50px">NO.</th><th style="width:60px"></th><th style="width:170px">date</th><th>New</th><th>Extension</th><th>Graduation</th></tr></thead><tbody>${st||empty(6)}</tbody></table>
@@ -280,11 +300,11 @@ function vWeekly(){const d=DATA||{status:[],graduates:[],extend:[],roomChange:[]
 
 const SUH='<tr><th>NO</th><th>NAT</th><th>NAME</th><th>AGE</th><th>SEX</th><th>D-DAY</th><th>BEFORE</th><th>AFTER</th><th>SETUP TIME</th><th>PICKUP</th><th>STUDY PERIOD</th><th>WEEKS</th><th>COURSE</th></tr>';
 function suRows(list,kind){if(!list.length)return empty(13);return list.map((x,i)=>{const p=kind==='new'?pk(x):kind==='ext'?'EXTEND(연장)':kind==='trf'?'transfer campus':'';
- return `<tr class="${i%2?'':'z'}"><td class="c"><b>${i+1}</b></td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td><td class="c">${x.date}</td><td class="c">${esc(kind==='new'?'-':roomOnly(x.before))}</td><td class="c navy">${esc(kind==='trf'?x.after:roomOnly(x.after))}</td><td class="c"></td><td style="color:${pkCol(p)}">${esc(p)}</td><td class="c">${esc(x.period)}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`;}).join('');}
+ return `<tr class="${i%2?'':'z'}"><td class="c"><b>${i+1}</b></td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td><td class="c">${x.date}</td><td class="c">${(kind==='new'?'-':rmA(x.before,x))}</td><td class="c navy">${(kind==='trf'?rmA(x.after,x,1):rmA(x.after,x))}</td><td class="c"></td><td style="color:${pkCol(p)}">${esc(p)}</td><td class="c">${esc(x.period)}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`;}).join('');}
 function vSetup(){const d=DATA||{newIn:[],extend:[],transfer:[],roomChange:[],checking:[]};
  const sec=s=>`<tr><td colspan="13" class="sec">${s}</td></tr>`,gap='<tr class="gap"><td colspan="13"></td></tr>';
  const rcRows=d.roomChange.length?suRows(d.roomChange,'mv'):[1,2,3].map(n=>`<tr><td class="c">${n}</td>${'<td></td>'.repeat(12)}</tr>`).join('');
- const chk=(d.checking||[]).length?`<div class="src">${t('Also on the M-LIST but not listed above (status “관리” or no room yet)','M-LIST 에 있지만 위 목록에서 뺀 기록(상태 “관리” 또는 방 없음)')}: ${d.checking.map(x=>esc(x.name)+' ('+esc(roomOnly(x.after))+')').join(', ')}</div>`:'';
+ const chk=(d.checking||[]).length?`<div class="src">${t('Also on the M-LIST but not listed above (status “관리” or no room yet)','M-LIST 에 있지만 위 목록에서 뺀 기록(상태 “관리” 또는 방 없음)')}: ${d.checking.map(x=>esc(x.name)+' ('+rmA(x.after,x)+')').join(', ')}</div>`:'';
  return head(t('Setup Schedule','셋업 스케줄'),t('Same layout as “Capital setup” xlsx','“Capital setup” 엑셀과 같은 양식'),`${CAMPUS==='ALL'?'All':CAMPUS.charAt(0)+CAMPUS.slice(1).toLowerCase()} setup ${TO.slice(0,4)}${mon(FROM).charAt(0)+mon(FROM).slice(1).toLowerCase()}${FROM.slice(8)}`)+
  `<div class="xsheet" id="sheet"><div class="sutitle">SMEAG ${CAMPUS==='ALL'?'ALL CAMPUSES':CAMPUS}&nbsp; SETUP SCHEDULE&nbsp; ${mon(FROM)}${FROM.slice(8)} ~ ${mon(TO)}${TO.slice(8)}</div>
  <div class="super">Period: ${FROM} (${DOW(FROM).charAt(0)+DOW(FROM).slice(1).toLowerCase()}) ~ ${TO} (${DOW(TO).charAt(0)+DOW(TO).slice(1).toLowerCase()})</div>
@@ -300,10 +320,10 @@ function vPickup(){const d=DATA||{newIn:[],extend:[],roomChange:[],transfer:[]};
   let span=1;if(first)while(i+span<rows.length&&rows[i+span].ad===x.ad&&isTBA(rows[i+span])===tb)span++;
   const same=j=>j>=0&&j<rows.length&&!tb&&!isTBA(rows[j])&&rows[j].ad===x.ad&&flCode(rows[j].p)&&flCode(rows[j].p)===flCode(x.p)&&!/no need/i.test(x.p);
   let pkc='';if(!same(i-1)){let n=1;while(same(i+n))n++;pkc=`<td class="c" rowspan="${n}" style="color:${pkCol(x.p)};font-weight:600">${esc(x.p)}${n>1?` (${n}p)`:''}${liveTag(x)}</td><td rowspan="${n}"></td><td rowspan="${n}"></td><td rowspan="${n}"></td>`;}
-  body+=`<tr class="${first&&i>0?'grpline':''}"><td class="c"><b>${i+1}</b></td>${first?`<td class="c dep" rowspan="${span}"><b>${x.ad.slice(5)}<br>(${DOW(x.ad)})</b></td>`:''}<td class="c red">${esc(campOf(x))}</td><td class="c">${esc(roomOnly(x.after))}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td>${pkc}<td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`;});
- const ex=d.extend.map((x,i)=>`<tr><td class="c"><b>${i+1}</b></td><td class="c"><b>${x.date.slice(5)} (${DOW(x.date)})</b></td><td class="c red">${esc(campOf(x))}</td><td class="c">${esc(roomOnly(x.after))}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td><td class="c" style="color:#00b050">EXTEND(연장)</td><td></td><td></td><td></td><td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(16);
- const rc=d.roomChange.map((x,i)=>`<tr><td class="c">${i+1}</td><td>${nm(x)}</td><td class="c">${esc(roomOnly(x.before))}</td><td class="c">${esc(roomOnly(x.after))}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(5);
- const tr=d.transfer.map(x=>`<tr><td>${nm(x)}</td><td class="c">${esc(roomOnly(x.before))}</td><td class="c">${esc(x.after)}</td><td class="c">${x.date.slice(5)}</td></tr>`).join('')||empty(4);
+  body+=`<tr class="${first&&i>0?'grpline':''}"><td class="c"><b>${i+1}</b></td>${first?`<td class="c dep" rowspan="${span}"><b>${x.ad.slice(5)}<br>(${DOW(x.ad)})</b></td>`:''}<td class="c red">${esc(campOf(x))}</td><td class="c">${rmA(x.after,x)}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td>${pkc}<td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`;});
+ const ex=d.extend.map((x,i)=>`<tr><td class="c"><b>${i+1}</b></td><td class="c"><b>${x.date.slice(5)} (${DOW(x.date)})</b></td><td class="c red">${esc(campOf(x))}</td><td class="c">${rmA(x.after,x)}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td><td class="c" style="color:#00b050">EXTEND(연장)</td><td></td><td></td><td></td><td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(16);
+ const rc=d.roomChange.map((x,i)=>`<tr><td class="c">${i+1}</td><td>${nm(x)}</td><td class="c">${rmA(x.before,x)}</td><td class="c">${rmA(x.after,x)}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(5);
+ const tr=d.transfer.map(x=>`<tr><td>${nm(x)}</td><td class="c">${rmA(x.before,x)}</td><td class="c">${rmA(x.after,x,1)}</td><td class="c">${x.date.slice(5)}</td></tr>`).join('')||empty(4);
  return head(t('Pick-up Schedule','픽업 스케줄'),t('Same layout as “pick up Capital” xlsx','“pick up Capital” 엑셀과 같은 양식'),`pick up ${CAMPUS==='ALL'?'All':CAMPUS.charAt(0)+CAMPUS.slice(1).toLowerCase()} ${mon(FROM).charAt(0)+mon(FROM).slice(1).toLowerCase()}${FROM.slice(8)}`)+
  `<div class="xsheet" id="sheet"><div class="putop"><span class="newst">New students</span><span class="putitle">SMEAG ${mon(FROM).charAt(0)+mon(FROM).slice(1).toLowerCase()}${FROM.slice(8)} PICK-UP SHEDULE</span></div>
  <table class="pu"><thead><tr><th>NO</th><th>DEPARTURE</th><th>CAMPUS</th><th>ROOM</th><th>NAT</th><th>NAME</th><th>KOREAN NAME</th><th>AGE</th><th>SEX</th><th>pick up</th><th>MANAGER</th><th>GO TO AIRPORT</th><th>DRIVER</th><th>PERIOD</th><th>weeks</th><th>w-COURSE</th></tr></thead><tbody>${body||empty(16)}</tbody></table>
@@ -374,6 +394,81 @@ function render(){const v=$('view');if(!v||!ME)return;
  const x=v.querySelector('[data-xls]');if(x)x.onclick=()=>exportXls(x.dataset.xls);
  v.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>openList(+b.dataset.st,b.dataset.k));}
 
+// ── 방 클릭 → 구전산 기숙사 현황판(room_stat3.php) 해당 건물·해당 월 — 화면 안에 그대로 띄우고
+//    그 학생의 블록(입실~마지막 날)을 드래그한 것처럼 선택, 마지막 블록에 커서(포커스). X·이름 클릭 = 구전산 팝업 그대로.
+const rmA=(full,x,showFull)=>{const date=x&&x.date||'',sex=x&&x.sex||'';const f=String(full||'').trim(),txt=showFull?f:roomOnly(f);const g=f.split(/\s*\/\s*/)[0];
+ if(!/\//.test(f)||!g||!txt||txt==='-')return esc(txt);
+ const w=x&&f===String(x.before||'').trim()&&f!==String(x.after||'').trim()?'b':'a';
+ return `<span class="rmk" data-rmg="${esc(g)}" data-rmr="${esc(roomOnly(f))}" data-rmd="${esc(date)}" data-rms="${esc(sex)}" data-rmw="${w}" data-rmn="${esc([x&&x.name,x&&x.kor].filter(Boolean).join('|'))}" title="${t('Open dorm status at this student','기숙사 현황판에서 이 학생 블록 보기')}">${esc(txt)}</span>`;};
+let RCATS=null;
+const rcKey=s=>String(s||'').toUpperCase().replace(/\s+/g,'');
+const nmKey=s=>String(s||'').toLowerCase().replace(/^for\s+/,'').replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim();
+const addM=(y,m,k)=>{const d=new Date(Date.UTC(y,m-1+k,1));return [d.getUTCFullYear(),d.getUTCMonth()+1];};
+const dDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5);
+let BD=null; // {g,gname,y,m,data,tgt,sel}
+async function boardFetch(g,y,m){const r=await fetch(`/api/watch?mode=board&g=${g}&y=${y}&m=${m}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+ const j=await r.json().catch(()=>null);if(!r.ok||!j||!j.ok)throw new Error((j&&j.error)||('HTTP '+r.status));return j;}
+// 줄의 연속 블록: S·R 에서 시작(또는 창 시작), E 에서 끝(또는 빈 칸 직전·창 끝)
+function runsOf(row){const out=[];let cur=null;row.cells.forEach((c,i)=>{
+  if(!c){if(cur){out.push(cur);cur=null;}return;}
+  if(cur&&(c.t==='S'||c.t==='R')){out.push(cur);cur=null;}
+  if(!cur)cur={a:i,b:i};cur.b=i;if(c.t==='E'){out.push(cur);cur=null;}});if(cur)out.push(cur);return out;}
+// 대상 찾기: 같은 방 번호 줄 중 학생 이름이 있는 줄 → 날짜 기준 블록(w='b' 그 날 끝나는 블록 / 'a' 그 날 시작하는 블록)
+function findRun(data,tg){const rk=s=>String(s||'').toUpperCase().replace(/\s+/g,'');
+ let rows=data.rows.map((r,i)=>({r,i})).filter(o=>rk(o.r.room)===rk(tg.room));
+ if(!rows.length)rows=data.rows.map((r,i)=>({r,i})).filter(o=>rk(o.r.room).split('-')[0]===rk(tg.room).split('-')[0]);
+ const named=rows.filter(o=>o.r.names.some(n=>tg.names.includes(nmKey(n.name))));
+ const pool=named.length?named:rows;let best=null;
+ for(const o of pool){for(const run of runsOf(o.r)){const a=data.days[run.a],b=data.days[run.b];
+   const sc=tg.cont?(run.a===0?0:99):tg.w==='b'?Math.min(Math.abs(dDiff(b,tg.date)),Math.abs(dDiff(b,tg.date)+1)):Math.abs(dDiff(a,tg.date));
+   if(!best||sc<best.sc)best={sc,i:o.i,run,named:!!named.length};}}
+ return best&&best.sc<=(tg.cont?0:3)?best:null;}
+async function openDorm(el){const g=el.dataset.rmg,date=/^\d{4}-\d{2}-\d{2}$/.test(el.dataset.rmd||'')?el.dataset.rmd:todayPH();
+ const sx=(el.dataset.rms||'').toUpperCase(),sex=sx.startsWith('F')?'F':sx?'M':'';
+ const tg={room:el.dataset.rmr,date,w:el.dataset.rmw||'a',names:(el.dataset.rmn||'').split('|').map(nmKey).filter(Boolean)};
+ bdShell(`${esc(g)} · ${esc(tg.room)}`,`<div class="empty">⏳ ${t('Reading smeadmin dorm status…','구전산 기숙사 현황판 읽는 중…')}</div>`);
+ try{if(!RCATS){const r=await fetch('/api/watch?mode=roomcats',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});const j=await r.json();
+   if(!j.ok)throw new Error(j.error||('HTTP '+r.status));RCATS=j;}
+  const base=n=>rcKey(String(n).split('/')[0]),gen=n=>/남자/.test(n)?'M':/여자/.test(n)?'F':'C';
+  const cand=RCATS.cats.filter(c=>base(c.name)===rcKey(g));
+  const c=cand.find(c=>gen(c.name)===sex)||cand.find(c=>gen(c.name)==='C')||cand[0];
+  if(!c)throw new Error(t(`“${g}” is not in the smeadmin dorm list`,`구전산 방구분에 “${g}” 건물이 없습니다`));
+  let y=+date.slice(0,4),m=+date.slice(5,7);let data=await boardFetch(c.id,y,m);let hit=findRun(data,tg),first=hit;
+  // 블록이 현황판 창 끝까지 이어지면 다음 달로 넘어가 마지막 블록을 찾는다(최대 6개월)
+  for(let k=0;hit&&k<6;k++){const cell=data.rows[hit.i].cells[hit.run.b];if(hit.run.b<data.days.length-1||(cell&&cell.t==='E'))break;
+   const [y2,m2]=addM(y,m,1);const d2=await boardFetch(c.id,y2,m2);const h2=findRun(d2,{...tg,cont:true,names:tg.names.length?tg.names:data.rows[hit.i].names.map(n=>nmKey(n.name))});
+   if(!h2)break;y=y2;m=m2;data=d2;hit=h2;}
+  BD={g:c.id,gname:c.name,y,m,data,hit,tg,first};bdRender();}
+ catch(e){bdShell(esc(g),`<div class="err">⚠ ${t('Could not read dorm status','기숙사 현황판을 읽지 못했습니다')}: ${esc(e.message||e)}</div>`);}}
+function bdShell(title,body){let o=$('bdOv');if(!o){o=document.createElement('div');o.id='bdOv';o.className='bd-ov';document.body.appendChild(o);
+  o.addEventListener('click',e=>{if(e.target===o||e.target.closest('[data-bdx]'))o.remove();});}
+ o.innerHTML=`<div class="bd"><div class="bd-h"><b>${title}</b><span class="sp"></span><span id="bdAct"></span><button class="btn sm" data-bdx>✕ ${t('Close','닫기')}</button></div><div class="bd-b" id="bdB">${body}</div></div>`;}
+async function bdMove(k){if(!BD)return;const [y,m]=addM(BD.y,BD.m,k);$('bdB').innerHTML=`<div class="empty">⏳ ${t('Loading…','불러오는 중…')}</div>`;
+ try{BD.data=await boardFetch(BD.g,y,m);BD.y=y;BD.m=m;BD.hit=null;bdRender();}catch(e){$('bdB').innerHTML=`<div class="err">⚠ ${esc(e.message||e)}</div>`;}}
+function bdRender(){const {data,hit}=BD;const D=data.days;
+ bdShell(`${t('Dorm status','기숙사 현황')} · ${esc(BD.gname)} · ${BD.y}-${String(BD.m).padStart(2,'0')}`,'');
+ $('bdAct').innerHTML=`<button class="btn sm" data-bdm="-1">◀</button> <button class="btn sm" data-bdm="1">▶</button> <a class="btn sm" href="${esc(data.url)}" target="_blank" rel="noopener">${t('Open in smeadmin','smeadmin에서 열기')} ↗</a> `;
+ const hd=`<tr><th class="s0">${t('Bldg','구분')}</th><th class="s1">${t('Room','방번호')}</th><th class="s2">${t('Beds','인실')}</th><th class="s3">${t('Name','이름')}</th>${D.map((d,i)=>{const w=new Date(d+'T00:00:00Z').getUTCDay();return `<th class="${i>=D.length-10?'nx':''}${w===0?' sun':w===6?' sat':''}">${+d.slice(8)}</th>`;}).join('')}</tr>`;
+ let prev='';const body=data.rows.map((r,ri)=>{const same=r.group+'|'+r.room===prev;prev=r.group+'|'+r.room;
+  const nm=r.names.map(n=>`<a href="#" data-sx="${n.sidx}">${esc(n.name)}</a>`).join(' - ');
+  const cells=r.cells.map((c,ci)=>{const sel=hit&&hit.i===ri&&ci>=hit.run.a&&ci<=hit.run.b,last=sel&&ci===hit.run.b;
+   if(!c)return `<td class="d${sel?' sel':''}"></td>`;
+   return `<td class="d x ${c.t}${sel?' sel':''}${last?' last':''}" data-ci="${ci}" data-ri="${ri}"${last?' id="bdLast" tabindex="0"':''} title="${D[ci]} · ${c.t}">X</td>`;}).join('');
+  return `<tr class="${hit&&hit.i===ri?'hit':''}"><td class="s0">${same?'':esc(r.group)}</td><td class="s1">${same?'':esc(r.room)}</td><td class="s2 g${r.gtype}">${esc(r.cap)}</td><td class="s3">${nm||'&nbsp;'}</td>${cells}</tr>`;}).join('');
+ const note=hit?'':`<div class="stale">⚠ ${t('Could not find this student’s block on this board (name or date did not match). Showing the building as is.','이 현황판에서 학생 블록을 찾지 못했습니다(이름·날짜 불일치). 건물 전체를 그대로 보여줍니다.')}</div>`;
+ $('bdB').innerHTML=note+`<div class="bd-scroll" id="bdS"><table class="bdt"><thead>${hd}</thead><tbody>${body}</tbody></table></div>
+  <div class="src">${t('Red = start · purple = end · green = room move · X = in use. Click an X or a name to open the smeadmin popup (same as the old board).','빨강=입실 · 보라=퇴실 · 초록=방이동 · X=사용. X·이름을 누르면 구전산 팝업(기존 현황판과 동일)이 열립니다.')} ${t('Source: smeadmin live, read only.','출처: smeadmin 실시간, 읽기 전용.')}</div>`;
+ const B=$('bdB'),base=data.base;
+ B.querySelectorAll('[data-sx]').forEach(a=>a.onclick=e=>{e.preventDefault();window.open(`${base}student_room.php?s_idx=${a.dataset.sx}`,'room_form','scrollbars=yes,resizable=no,width=600,height=500,left=0,top=0');});
+ B.querySelectorAll('td.x').forEach(td=>td.onclick=()=>{const c=data.rows[+td.dataset.ri].cells[+td.dataset.ci];
+  window.open(`${base}reserve_move.php?start_date=${D[+td.dataset.ci]}&reserve_idx=${c.ri}&reserve_type=${c.t}&room_idx=${c.rm}`,'reserve_form','scrollbars=yes,resizable=no,width=1200,height=650,left=0,top=0');});
+ $('bdOv').querySelectorAll('[data-bdm]').forEach(b=>b.onclick=()=>bdMove(+b.dataset.bdm));
+ const L2=$('bdLast');if(L2){requestAnimationFrame(()=>{L2.scrollIntoView({block:'center',inline:'center'});L2.focus({preventScroll:true});
+  // 드래그한 것처럼: 블록 첫 칸 ~ 마지막 칸을 실제 선택 영역으로
+  try{const row=L2.parentElement,firstTd=row.querySelector('td.sel.x')||L2;const rg=document.createRange();rg.setStart(firstTd,0);rg.setEnd(L2,L2.childNodes.length);const s=getSelection();s.removeAllRanges();s.addRange(rg);}catch(_){}});}}
+document.addEventListener('click',e=>{const r=e.target.closest('.rmk');if(!r)return;e.stopPropagation();openDorm(r);},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const o=$('bdOv');if(o)o.remove();}});
+
 // ── Students' status 드릴다운: 숫자 → 명단 → 학생 수강정보 ──
 const KL={new:['New','신입'],extension:['Extension','연장'],graduation:['Graduation','졸업']};
 let MD=null; // {i,k}
@@ -383,7 +478,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&MD)closeM();});
 function mShow(html){$('mbox').innerHTML=html;$('mdl').classList.add('on');const c=$('mclose');if(c)c.onclick=closeM;}
 function openList(i,k){const r=DATA&&DATA.status&&DATA.status[i];if(!r||!r.lists)return;MD={i,k};const L2=r.lists[k]||[];
  const roomCol=k==='graduation'?t('Room (out)','퇴실 방'):t('Room','방');
- const rows=L2.map((x,j)=>`<tr><td class="c">${j+1}</td><td class="c">${esc(x.date)}</td><td class="c">${esc(x.nat)}</td><td class="nm"><button data-j="${j}">${esc(x.name)}</button>${x.kor&&x.kor!==x.name?` <span style="color:#666">(${esc(x.kor)})</span>`:''}</td><td class="c${minor(x.age)?' ylw':''}">${esc(+x.age>0?x.age:'')}</td><td class="c">${esc(x.sex)}</td><td class="c">${esc(roomOnly(k==='graduation'?x.before:x.after))}</td><td>${esc(x.course)}</td><td class="c">${esc(x.period)}</td><td class="c">${esc(x.weeks)}</td><td class="c">${esc(x.agency)}</td></tr>`).join('')||empty(11);
+ const rows=L2.map((x,j)=>`<tr><td class="c">${j+1}</td><td class="c">${esc(x.date)}</td><td class="c">${esc(x.nat)}</td><td class="nm"><button data-j="${j}">${esc(x.name)}</button>${x.kor&&x.kor!==x.name?` <span style="color:#666">(${esc(x.kor)})</span>`:''}</td><td class="c${minor(x.age)?' ylw':''}">${esc(+x.age>0?x.age:'')}</td><td class="c">${esc(x.sex)}</td><td class="c">${rmA(k==='graduation'?x.before:x.after,x)}</td><td>${esc(x.course)}</td><td class="c">${esc(x.period)}</td><td class="c">${esc(x.weeks)}</td><td class="c">${esc(x.agency)}</td></tr>`).join('')||empty(11);
  mShow(`<div class="mhd"><h2>${t(KL[k][0],KL[k][1])} · ${esc(r.from||'')} ~ ${esc(r.date)} <span style="color:var(--dim);font-weight:500">(${L2.length}${t(' students','명')})</span></h2><div class="sp"></div><button class="btn sm" id="mclose">✕ ${t('Close','닫기')}</button></div>
  <div class="tw"><table class="x"><thead><tr><th>NO.</th><th>Date</th><th>Nat</th><th>Name</th><th>Age</th><th>Sex</th><th>${roomCol}</th><th>Course</th><th>Period</th><th>Weeks</th><th>Agency</th></tr></thead><tbody>${rows}</tbody></table></div>
  <div class="src">${t('Click a student name to see their course information.','학생 이름을 누르면 수강정보를 볼 수 있습니다.')}</div>`);
