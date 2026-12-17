@@ -652,6 +652,8 @@
   /* STUDENT MANAGEMENT INFORMATION 상세폼(레거시 재현) */
   .modal.smi{width:min(1020px,96vw);max-height:92vh;display:flex;flex-direction:column;padding:0}
   .modal.smi .modal-h{border-bottom:1px solid var(--border)}
+  .sn-guide{margin-top:12px;padding:10px 12px;border:1px solid var(--accent-weak);border-left:4px solid var(--accent-ink);border-radius:8px;background:var(--surface-2);font-size:12px;line-height:1.6}
+  .sn-guide ul{margin:4px 0 0;padding-left:18px}.sn-guide .ok{color:var(--accent-ink);font-weight:700}.sn-guide .warn{color:var(--return)}
   .smi-badge{margin-left:10px;font-size:11px;font-weight:750;padding:2px 9px;border-radius:20px;background:var(--accent-weak);color:var(--accent-ink)}
   .smi-first{margin-left:auto;margin-right:12px;font-size:12px;color:var(--dim);font-weight:600}
   .smi-link{color:var(--female);font-weight:700;font-size:11.5px;text-decoration:underline;margin-right:2px}
@@ -8729,6 +8731,9 @@ function openStudentNew(){
    +rw('CONSULTANT<br><i>(수속담당자)</i>',ipt('snConsult'),'OFFICE PHONE<br><i>(담당자연락처)</i>',ipt('snUPhone'))
    +sec('STUDENT INFORMATION')
    +rw('NAME',ipt('snKName'),'NAME(eng)'+rq,ipt('snEName','HONG GILDONG'))
+   +rw('RE-REGISTRATION<br><i>(재등록)</i>','<label class="smi-r"><input type="checkbox" id="snRet"> '+T('재등록 학생 — 입학금 면제','Returning student — registration fee waived')+'</label>'
+       +' <button type="button" class="btn xs" id="snRetChk">🔎 '+T('지난 등록 찾기','Find past registrations')+'</button>'
+       +'<div id="snRetInfo" style="font-size:11.5px;color:var(--dim);margin-top:3px">'+T('이름을 넣으면 지난 등록을 자동으로 찾습니다.','Past registrations are looked up automatically from the name.')+'</div>',null)
    +rw('Apply Date',ipt('snRegDate','','date')+'<div style="color:var(--return);font-size:11.5px;margin-top:2px">'+T('주의! 꼭 필요한 경우만 수정!','Caution! Edit only if really needed!')+'</div>',
        'Group/University',sel('snGroup','<option value="">Select a Group</option>'))
    +rw('BIRTHDAY (여권 생년월일)<br><i>(citizen number) ※Enter the required · 출발일 기준 만나이 자동계산</i>',ipt('snBirth','','date'),
@@ -8762,7 +8767,8 @@ function openStudentNew(){
    +rw('PAY CHECK<br><i>(납부확인)</i>',lock('::PAY CHECK(납부체크)::'),'PAY CHANNEL<br><i>(납부방법)</i>',sel('snPayCh','<option value="account">ACCOUNT(계좌수금)</option><option value="center">CENTER(센터수금)</option>'))
    +rw('STAFF COMMENT<br><i>[ONLY ENGLISH!]</i>','<textarea id="snComment" class="smi-ta" rows=2></textarea>',null)
    +'</table>'
-   +'<div style="margin-top:10px;font-size:11.5px;color:var(--dim)">'+T('DORMITORY · DETAIL COST · COMMISSION · INVOICE 는 등록 후 수정 화면(STUDENT MANAGEMENT INFORMATION)에서 관리합니다.','DORMITORY · DETAIL COST · COMMISSION · INVOICE are managed in the edit screen after registration.')+'</div>'
+   +'<div style="margin-top:10px;font-size:11.5px;color:var(--dim)">'+T('입학금·수업료·기숙사비·환율은 아래 조건대로 계산되어 등록 시 함께 저장됩니다. DORMITORY 배정 · COMMISSION · INVOICE 는 등록 후 수정 화면(STUDENT MANAGEMENT INFORMATION)에서 관리합니다.','Registration fee, tuition, dormitory fee and exchange rate are calculated by the conditions below and saved on registration. Dorm assignment · COMMISSION · INVOICE are managed in the edit screen after registration.')+'</div>'
+   +'<div id="snGuide" class="sn-guide"></div>'
    +'<div id="snMsg" style="margin-top:10px"></div></div>'
    +'<div class="modal-foot"><button class="btn" data-x>LIST</button><button class="btn primary" id="snSave">SUBMIT</button></div></div>';
   document.body.appendChild(ov);
@@ -8857,6 +8863,50 @@ function openStudentNew(){
   const SHORT_PCT={1:45,2:65,3:85};
   const NATC={kor:'p_kor',jap:'p_jap',chi:'p_chi',twa:'p_twa',vtn:'p_vtn',rus:'p_rus',sa:'p_sa',mgl:'p_mgl'};
   const REGF={kor:100000,jap:15000};                     // 입학금(Reg Fee) — 가격표: ₩100,000 · ¥15,000 · $100
+  // 나라별 조건(자동 대입) — 통화·입학금·센터납부 환율. 일본 = ¥→₱ 0.4 고정(구전산 기록 0.38 근처),
+  //   그 외 $ 국가는 납부일 환율(수정 화면에서 Wise 로 입력) → 등록 시엔 비워 둔다.
+  const NATFX={jap:{rate:0.4,txt:'¥ → ₱'}};
+  // 재등록(지난 등록 이력 있음) → 입학금 면제.  ret = null(미확인) | {idx,list} | false(다른 사람으로 확인)
+  let ret=null,retFor='',lastEst=null;
+  const retPaint=()=>{const box=$('snRetInfo');if(!box)return;
+    if(ret&&ret.list){box.innerHTML='<span style="color:var(--accent-ink);font-weight:700">'+T('재등록 확인됨','Returning student confirmed')+'</span> — '
+      +ret.list.slice(0,3).map(x=>'#'+x.sidx+' '+esc(x.campus||'')+' '+esc(x.sdate||'')+'~'+esc(x.edate||'')+' ('+esc(x.status||'')+')').join(' · ');}
+    else if(ret===false)box.innerHTML=T('지난 등록이 있지만 다른 사람(동명이인)으로 확인 → 입학금 적용','Past record found but marked as a different person → registration fee applies');
+    else if($('snRet').checked)box.innerHTML=T('직접 체크 — 지난 등록 번호는 STAFF COMMENT 에 남겨 주세요','Checked manually — note the previous registration in STAFF COMMENT');
+    else box.innerHTML=T('이름을 넣으면 지난 등록을 자동으로 찾습니다.','Past registrations are looked up automatically from the name.');};
+  const retPopup=(list)=>new Promise(res=>{
+    const pv=el('div','modal-ov');pv.style.zIndex='80';
+    pv.innerHTML='<div class="modal" style="max-width:860px;width:94vw;display:flex;flex-direction:column"><div class="modal-h"><b>🔁 '+T('재등록 학생 확인','Returning student check')+'</b><button class="modal-x" data-n>✕</button></div>'
+      +'<div class="modal-body" style="display:block;font-size:13px;line-height:1.7;max-height:70vh;overflow:auto">'
+      +'<div>'+T('같은 이름으로 <b>지난 등록 '+list.length+'건</b>이 있습니다. 같은 학생이면 <b>재등록</b>으로 처리되어 <b>입학금이 면제</b>됩니다.','Found <b>'+list.length+' past registration(s)</b> with this name. If this is the same person it is a <b>re-registration</b> and the <b>registration fee is waived</b>.')+'</div>'
+      +'<div style="overflow-x:auto;margin:8px 0"><table class="grid" style="font-size:12px;width:100%"><thead><tr><th>#</th><th>NAME</th><th>NAT</th><th>SEX</th><th>AGE</th><th>CAMPUS</th><th>PERIOD</th><th>STATUS</th><th>AGENCY</th></tr></thead><tbody>'
+      +list.map(x=>'<tr><td class="mono">'+x.sidx+'</td><td>'+esc(x.name||'')+(x.kor?' ('+esc(x.kor)+')':'')+'</td><td>'+esc(x.nat||'')+'</td><td>'+esc(x.sex||'')+'</td><td>'+esc(x.age||'')+'</td><td>'+esc(x.campus||'')+'</td><td class="mono">'+esc(x.sdate||'')+' ~ '+esc(x.edate||'')+'</td><td>'+esc(x.status||'')+'</td><td>'+esc(x.agency||'')+'</td></tr>').join('')
+      +'</tbody></table></div>'
+      +'<div class="sn-guide" style="margin:0"><b>📘 '+T('직원 가이드','Staff guide')+'</b><ul>'
+      +'<li>'+T('국적·성별·나이(생년)·유학원이 지난 등록과 맞는지 확인하세요. 이름만 같고 다르면 <b>동명이인</b>입니다.','Check nationality, sex, age (birth year) and agency match the past record. Same name but different details = <b>a different person</b>.')+'</li>'
+      +'<li>'+T('취소(cancel·paycancel)된 등록은 재등록 근거가 아닙니다 — 목록에서 이미 뺐습니다.','Cancelled registrations (cancel · paycancel) do not count — already excluded from this list.')+'</li>'
+      +'<li>'+T('재등록이면 입학금(₩100,000 · ¥15,000 · $100)이 0 으로 계산되고, STAFF COMMENT 에 이전 등록 번호가 자동으로 남습니다.','For a re-registration the registration fee (₩100,000 · ¥15,000 · $100) becomes 0 and the previous registration number is added to STAFF COMMENT automatically.')+'</li>'
+      +'</ul></div></div>'
+      +'<div class="modal-foot"><button class="btn" data-n>'+T('다른 사람 (입학금 적용)','Different person (fee applies)')+'</button><button class="btn primary" data-y>'+T('같은 학생 — 재등록 · 입학금 면제','Same student — waive registration fee')+'</button></div></div>';
+    document.body.appendChild(pv);
+    const done=v=>{pv.remove();res(v);};
+    pv.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>done(false));pv.querySelector('[data-y]').onclick=()=>done(true);});
+  const retLookup=async(force)=>{
+    const names=[$('snEName').value.trim(),$('snKName').value.trim()].filter(v=>v.length>=2);
+    const key=names.join('|').toLowerCase();if(!key){if(force)msg(T('이름을 먼저 넣어 주세요.','Enter a name first.'),true);return;}
+    if(!force&&key===retFor)return;retFor=key;
+    $('snRetInfo').innerHTML='<span class="spin"></span> '+T('지난 등록 찾는 중…','Looking up past registrations…');
+    const seen=new Map();
+    for(const nm of names){try{const r=await fetch('/api/data?stucourse='+encodeURIComponent(nm),{credentials:'same-origin'});
+      const j=r.ok?await r.json():null;(j&&j.regs||[]).forEach(x=>{if(!/^(cancel|paycancel)$/i.test(x.status||''))seen.set(x.sidx,x);});}catch(e){}}
+    if(retFor!==key)return;
+    const list=[...seen.values()].sort((a,b)=>String(b.sdate).localeCompare(String(a.sdate)));
+    if(!list.length){if(!$('snRet').checked)ret=null;retPaint();if(force)msg(T('지난 등록이 없습니다 — 신규 학생으로 입학금이 적용됩니다.','No past registrations — new student, registration fee applies.'));estimate();return;}
+    const same=await retPopup(list);
+    ret=same?{idx:list[0].sidx,list}:false;$('snRet').checked=!!same;retPaint();estimate();};
+  $('snEName').addEventListener('change',()=>retLookup(false));$('snKName').addEventListener('change',()=>retLookup(false));
+  $('snRetChk').onclick=()=>retLookup(true);
+  $('snRet').addEventListener('change',()=>{if(!$('snRet').checked&&ret&&ret.list)ret=false;retPaint();});
   const priceCache={};
   const getPrices=y=>priceCache[y]||(priceCache[y]=fetch('/api/edit?op=prices&year='+y,{credentials:'same-origin'})
     .then(r=>r.json()).then(j=>j&&j.ok?(+j.year===y?(j.rows||[]):[]):null).catch(()=>null)
@@ -8875,6 +8925,7 @@ function openStudentNew(){
     const clearCells=t=>{for(let i=0;i<7;i++)$('snCf'+i).innerHTML=dimS(t);$('snDormFee').innerHTML=dimS(t);};
     const rows=await getPrices(y);
     if(seq!==estSeq||!document.body.contains(box))return;
+    if(rows===null||!rows.length)lastEst=null;
     if(rows===null){clearCells('—');box.innerHTML=warnS(T('학비표를 불러오지 못했습니다.','Could not load the price list.'));return;}
     if(!rows.length){clearCells('—');box.innerHTML=warnS(T(y+'년 학비표가 없습니다 — 「2.1.학비표 (연도별)」에서 입력하세요.','No '+y+' price list — enter it in «2.1 Tuition Prices».'));return;}
     const short=$('snShort').checked&&W>=1&&W<=3, pct=short?SHORT_PCT[W]:0, k=short?4*pct/100/W:1;
@@ -8894,13 +8945,29 @@ function openStudentNew(){
       if(!dwk)$('snDormFee').innerHTML=warnS(T(y+'년 학비표에 '+occ+'인실 단가 없음','No '+y+' price for '+occ+'-person room'));
       else{dorm=Math.round(dwk*W*k);dormOk=true;
         $('snDormFee').innerHTML='<b>'+money(dorm,cu)+'</b> '+dimS(short?W+T('주 = 4주 ','wk = 4wk ')+money(dwk*4,cu)+' × '+pct+'%':money(dwk,cu)+' × '+W+T('주','wk'));}}
-    const reg=REGF[nat]||100;
+    const regStd=REGF[nat]||100, isRet=$('snRet').checked, reg=isRet?0:regStd, fx=NATFX[nat]||null;
+    lastEst={reg,tui,tuiOk,dorm,dormOk,fx};
+    guidePaint({y,nat,cu,W,short,pct,reg,regStd,isRet,fx,tui,tuiOk,dorm,dormOk,occ});
     box.innerHTML='<b>'+y+T('년 학비표',' price list')+'</b> · '+(nat||'—').toUpperCase()+' '+cu
       +(short?' · <b style="color:var(--accent-ink)">'+T('단기 '+W+'주 '+pct+'% 적용','short-term '+W+'wk '+pct+'%')+'</b>':'')
-      +'<br>REGIST '+money(reg,cu)+' · TUITION '+(tuiOk?money(tui,cu):'—')+' · DORM '+(dormOk?money(dorm,cu):'—')
+      +'<br>REGIST '+(isRet?'<s>'+money(regStd,cu)+'</s> <b style="color:var(--accent-ink)">0</b> ('+T('재등록 면제','re-reg waived')+')':money(reg,cu))+' · TUITION '+(tuiOk?money(tui,cu):'—')+' · DORM '+(dormOk?money(dorm,cu):'—')
       +'<br><b style="color:var(--fg,inherit)">TOTAL '+(tuiOk&&dormOk?money(reg+tui+dorm,cu):'—')+'</b>'
-      +'<br>'+dimS(T('표시 전용 — 실제 금액은 등록 후 수정 화면 DETAIL COST 에서 입력','Display only — enter actual amounts in DETAIL COST after registration'));
+      +(fx&&tuiOk&&dormOk?'<br>'+dimS(T('센터 납부 환산','Center pay')+' ≈ ₱ '+Math.round((reg+tui+dorm)*fx.rate).toLocaleString()+' ('+fx.txt+' '+fx.rate+')'):'')
+      +'<br>'+dimS(T('등록 시 DETAIL COST(입학금·수업료·기숙사비)로 저장 — 수정 화면에서 바꿀 수 있음','Saved to DETAIL COST (registration · tuition · dorm) on registration — editable in the edit screen'));
   };
+  // ── 직원 가이드(운영하면서 배우기): 지금 이 학생에게 자동 적용된 조건과 그 이유 ──
+  const guidePaint=c=>{const g=$('snGuide');if(!g)return;const li=[];
+    const NATN={kor:T('한국','Korea'),jap:T('일본','Japan')};
+    li.push('<b>'+T('통화','Currency')+'</b> — '+(c.nat?(NATN[c.nat]||c.nat.toUpperCase())+' → '+c.cu:'—')+'. '+T('한국 ₩ · 일본 ¥ · 그 외 국가 $ (국적 선택으로 자동).','Korea ₩ · Japan ¥ · all other countries $ (set by COUNTRY).'));
+    li.push('<b>'+T('학비표 연도','Price-list year')+'</b> — '+c.y+'. '+T('Apply Date(신청일) 연도의 학비표를 씁니다. 환불도 이 금액 기준, 코스변경 차액은 입교 연도 학비표 기준입니다.','The price list of the Apply Date year is used. Refunds use this amount; course-change differences use the start-year price list.'));
+    li.push('<b>'+T('입학금','Registration fee')+'</b> — '+(c.isRet?'<span class="ok">'+T('재등록 → 0 (면제)','Re-registration → 0 (waived)')+'</span>. '+T('원래 금액','Normally')+' '+money(c.regStd,c.cu)+'. '+T('지난 등록(취소 제외)이 있는 같은 학생이면 면제합니다.','Waived when the same student has a past (non-cancelled) registration.')
+      :money(c.regStd,c.cu)+'. '+T('신규 학생은 입학금을 받고 등록 확정 후 환불하지 않습니다. 지난 등록이 있는 학생이면 [재등록]을 체크하세요.','New students pay it; non-refundable once confirmed. If the student studied here before, tick [RE-REGISTRATION].')));
+    li.push('<b>'+T('단기 요금','Short-term rate')+'</b> — '+(c.short?'<span class="ok">'+c.W+T('주 → 4주 금액의 ','wk → ')+c.pct+'%</span>':T('해당 없음','not applied'))+'. '+T('1·2·3주는 4주 금액의 45·65·85% (4주 이상 학생과 형평성).','1·2·3 weeks = 45·65·85% of the 4-week price (fairness with 4-week+ students).'));
+    li.push('<b>'+T('센터 납부 환율','Center-pay exchange rate')+'</b> — '+(c.fx?'<span class="ok">'+c.fx.txt+' '+c.fx.rate+'</span>. '+T('일본 학생은 엔 금액 × 0.4 = 페소로 고정 환산하며, 등록 시 EXCHANGE RATE 칸에 저장됩니다.','Japanese students: yen × 0.4 = pesos (fixed); saved to EXCHANGE RATE on registration.')
+      :T('납부일 환율','rate on the payment day')+'. '+T('$ 국가는 센터 납부일에 수정 화면 CENTER PAY INFO 에서 Wise 환율로 넣습니다 (한국 학생은 보통 계좌수금).','For $ countries enter the Wise rate in CENTER PAY INFO on the payment day (Korean students usually pay by account).')));
+    if(!c.occ)li.push('<span class="warn">'+T('ROOM(인실)을 고르면 기숙사비가 계산됩니다.','Pick ROOM to calculate the dormitory fee.')+'</span>');
+    if(!c.tuiOk)li.push('<span class="warn">'+T('코스와 주 수를 고르면 수업료가 계산됩니다.','Pick course and weeks to calculate tuition.')+'</span>');
+    g.innerHTML='<b>📘 '+T('적용 조건 가이드 (직원용)','Applied conditions guide (staff)')+'</b><ul>'+li.map(x=>'<li>'+x+'</li>').join('')+'</ul>';};
   ov.addEventListener('change',e=>{if(e.target.closest('.smi-t'))estimate();});
   estimate();
   const close=()=>ov.remove();
@@ -8913,6 +8980,11 @@ function openStudentNew(){
     if(!d.s_campus)miss.push(T('캠퍼스','Campus'));if(courseMissing())miss.push('COURSE CHOICE ('+T('코스·주 수','course · weeks')+')');if(!d.s_sdate)miss.push(T('시작일','Start date'));if(!d.s_edate)miss.push(T('종료일','End date'));
     if(miss.length){msg(T('필수 칸을 채워 주세요: ','Please fill in: ')+esc(miss.join(', ')),true);return;}
     if(d.s_edate<d.s_sdate){msg(T('종료일이 시작일보다 빠릅니다.','End date is before start date.'),true);return;}
+    // 자동 계산된 조건을 함께 저장(입학금·수업료·기숙사비·센터납부 환율·재등록 표시)
+    if(lastEst){d.fee_regist1=String(lastEst.reg);if(lastEst.tuiOk)d.fee_class1=String(lastEst.tui);if(lastEst.dormOk)d.fee_dorm1=String(lastEst.dorm);
+      if(lastEst.fx)d.exchange_rate=String(lastEst.fx.rate);}
+    if($('snRet').checked){const tag='RE-REGISTRATION'+(ret&&ret.idx?' (prev #'+ret.idx+')':'')+': registration fee waived';
+      if(!(d.comment||'').includes('RE-REGISTRATION'))d.comment=(d.comment?d.comment+'\n':'')+tag;}
     busy=true;const b=$('snSave'),orig=b.innerHTML;b.disabled=true;b.innerHTML='<span class="spin"></span> '+T('저장 중…','Saving…');
     try{localStorage.setItem(STU_DRAFT_KEY,JSON.stringify({at:Date.now(),data:d}));}catch(e){}
     const r=await editPost({op:'student',data:d,idem,force:!!force});
@@ -9925,7 +9997,7 @@ function openStudentEdit(row,act){
       ${rwW('<span id="smiCpLbl">CNETER PAY INFO</span><br><i>(센터납부대상정보)</i>',
         `<div class="smi-cp" id="smiCpBox">
           <div class="smi-cprow"><label>EXCHANGE RATE DATE</label><input class="smi-i" id="smiExDate" type="date" value="${g(25)}">
-            <label>EXCHANGE RATE</label><input class="smi-i smi-cpnum" id="smiExRate" value="${g(26)}"> <span class="smi-cpu">$ → ₱</span></div>
+            <label>EXCHANGE RATE</label><input class="smi-i smi-cpnum" id="smiExRate" value="${g(26)||(nat==='jap'?'0.4':'')}"> <span class="smi-cpu">${nat==='jap'?'¥ → ₱':'$ → ₱'}</span>${nat==='jap'?` <span style="font-size:11px;color:var(--accent-ink)" title="${esc(T('일본 학생: 엔 금액 × 0.4 = 페소 (나라별 조건)','Japanese students: yen × 0.4 = pesos (country rule)'))}">📘 ${T('일본 ¥→₱ 0.4 고정','JP ¥→₱ fixed 0.4')}</span>`:''}</div>
           <div class="smi-cprow"><label>CENTER PAY DATE</label><input class="smi-i" id="smiCpDate" type="date" value="${g(29)}">
             <label>CENTER PAY AMOUNT</label><input class="smi-i smi-cpnum" id="smiCpAmt" value="${g(27)}">
             <select class="smi-i smi-cpunit" id="smiCpUnit">${(function(){var cur=String(row[28]||'').toLowerCase()||'peso';

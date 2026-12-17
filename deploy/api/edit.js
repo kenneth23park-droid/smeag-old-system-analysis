@@ -131,7 +131,9 @@ const STUDENT_COLS = new Set(["k_name", "e_name", "s_gender", "s_age", "s_jumin"
   "course_info_week", "course_module", "s_sdate", "s_edate", "s_period", "s_departure", "s_flight",
   "r_limit", "room_info", "s_health", "pre_pay", "pay_channel", "s_info", "comment", "now_status",
   // 2026-12-06 레거시 폼 동일화
-  "group_id", "invoice_form", "course_info_detail", "bank_name", "bank_account", "s_regdate"]);
+  "group_id", "invoice_form", "course_info_detail", "bank_name", "bank_account", "s_regdate",
+  // 2026-12-17 등록 시 자동 계산 조건 저장(입학금·재등록 면제, 수업료, 기숙사비, 센터납부 환율 — 일본 ¥→₱ 0.4)
+  "fee_regist1", "fee_class1", "fee_dorm1", "exchange_rate"]);
 const MEMBER_COLS = new Set(["mb_level", "mb_name", "mb_nick", "mb_email", "mb_homepage",
   "mb_tel", "mb_hp", "mb_zip1", "mb_zip2", "mb_addr1", "mb_addr2", "mb_birth", "mb_sex",
   // 유학원 관리 수정(uhak_agency_form) 전용 칸 — SNS(Line/Skype) · City

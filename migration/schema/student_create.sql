@@ -47,7 +47,9 @@ declare
     's_sdate','s_edate','s_period','s_departure','s_flight',
     'r_limit','room_info','s_health','pre_pay','pay_channel','s_info','comment','now_status',
     -- 2026-12-06 레거시 폼 동일화: 그룹·인보이스양식·다중코스·계좌·신청일
-    'group_id','invoice_form','course_info_detail','bank_name','bank_account','s_regdate'];
+    'group_id','invoice_form','course_info_detail','bank_name','bank_account','s_regdate',
+    -- 2026-12-17 등록 시 자동 계산 조건: 입학금(재등록 면제 0)·수업료·기숙사비·센터납부 환율(일본 0.4)
+    'fee_regist1','fee_class1','fee_dorm1','exchange_rate'];
   v_k text; v_v text;
   v_row jsonb := '{}'::jsonb;
   v_idx bigint;
