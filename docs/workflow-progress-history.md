@@ -1130,3 +1130,16 @@
 - `deploy/ops/index.html`: 세 화면의 모든 이름 칸(졸업·연장·방변경 / 셋업 NEW·EXTEND·TRANSFER·ROOM CHANGE / 픽업 신입·연장·방변경·캠퍼스이동, 한글이름 칸 포함)을 클릭 가능(`.stu`)하게. 클릭 시 모달: 기본정보(국적·나이/성별·유학원·캠퍼스·객실) + 등록 내역(연수코스·시작~종료·주수·상태·납부·항공, 현재 수강 행 노란색) + 객실 이력.
 - 데이터: 기존 `GET /api/data?stucourse=<이름>&sidx=` (읽기 전용, 직원 Lv8+ 또는 ops_schedule 역할). DB 변경 0건. 인쇄 시 링크 스타일 제거, ESC/바깥 클릭으로 닫기.
 - 배포: smeag-bay 프로덕션 + `vercel alias set` 완료, 라이브 /ops/ 에 코드 반영 확인(비로그인 API 401 정상).
+- 2026-12-17 (이어서) /ops/ 모바일 확인(390px 틀): 넘침 없음·표는 칸 안 가로스크롤·콘솔 오류 0. 수정: 상단 한 줄(부제 숨김·로그아웃 줄바꿈 방지), 메뉴 3칸 그리드. 이름·상태 숫자 클릭 팝업은 다른 세션 커밋 e2703f6 기능(유지). 배포·alias.
+
+## 2026-12-17 /ops/ Weekly Report "Students' status" 숫자 클릭 → 명단 → 학생 수강정보
+- 요청: New·Extension·Graduation 숫자를 누르면 해당 학생을 표로, 학생을 누르면 수강정보.
+- 서버: `api/watch.js`(smeadmin 실시간)·`api/data.js`(DB 사본) 둘 다 status 각 주에 `from` + `lists{new,extension,graduation}` 추가 — 숫자와 같은 필터라 개수 일치(라이브 24/5/38·10/3/28·4/0/11·23/0/2 = 명단 길이 확인). data.js 응답 스키마 s6→s7.
+- 학생 수강정보: `GET /api/watch?mode=stu&name=` 신설(세션: ops_schedule 또는 Lv8+) — smeadmin 수강등록관리(student_list stx) + ROOM M-LIST(stx, 2020~2030) 읽기만, 연락처·여권·생년·메모·상담/진단서 칸 제외. 실패/없음 → `/api/data?stucourse=` (DB 사본) 폴백.
+  · 이유: 라이브 명단 144명 중 106명이 DB 사본(legacy.student_info)에 없음(동기화 지연) → DB만으로는 대부분 "없음".
+- 화면(`ops/index.html`): 숫자 = 밑줄 버튼 → 모달 표(NO·Date·Nat·Name·Age·Sex·Room·Course·Period·Weeks·Agency) → 이름 클릭 → 기본정보 + 등록 내역(전체 이력) + 방 이력(IN/OUT 은 방, MOVE 는 이전→이후) · "명단으로" 뒤로가기 · ESC/바깥 클릭 닫기.
+  · 다른 세션의 이름 클릭 팝업(`openStu`, .stu)과 함수명이 겹쳐 덮어쓰던 문제 → 이 기능은 `openDrillStu` 로 분리.
+- 배포: smeag-bay 프로덕션 + alias. Playwright 라이브 검증: 12-19 New 클릭 → 24행 → 학생 클릭 → 등록 3건·방 이력 7건(smeadmin) → 뒤로 24행.
+- 2026-12-17 (이어서) **1/2 주 신입 4명 표시 오류 수정**: ① smeadmin 페이지 번호가 '2~11, 19' 로 중간 생략 → 서버가 12~18쪽 누락. 최대 번호까지 빠짐없이 읽고 새로 보이는 번호로 확장(상한 80쪽). ② Students' status 주차를 (토-6, 토] → 그 토요일이 든 픽업 주간(목~수)으로(토·일·월 도착 신입 포함). data.js DB 경로도 동일. 결과: 12-19 주 12/4/42, 12-26 주 3/0/25, 01-02 주 92/1/8, 01-09 주 90/4/26. 12-31~01-06 조회: 신입 110(미배정 등록 포함)·과정명 92 채움, 응답 36초. 1시간 확인 NOCHANGE(39) 유지.
+- 2026-12-17 (이어서) 사용자 지시 '신전산 데이터 참고 금지·구전산 데이터로만': /ops/ 명단·학생 팝업 2곳에서 /api/data(신전산 DB) 폴백 제거 → smeadmin 실시간(/api/watch mode=live·stu)만. 실패 시 오류 표시(DB 대체 없음). 서버 DB 사용은 알림 기록·카카오 토큰만.
+- 2026-12-17 (이어서) **/ops/ 캠퍼스 선택**: 전체/CAPITAL/ENCANTO(smeadmin 값 SPARTA)/CLASSIC. 서버 liveSchedule(campus) — M-LIST s_campus·student_list campus_condition·방 판정 정규식 캠퍼스별, '전체'는 3캠퍼스 동시 조회 합산. 화면: 선택 저장(smeag-ops-campus), Setup 제목·Pick-up CAMPUS 칸·엑셀 파일명 캠퍼스 반영, 비교 기록 캠퍼스별. 12-31~01-06: CAPITAL 신입110·ENCANTO 117·CLASSIC 0·전체 227, 응답 11~21초. 1시간 알림은 CAPITAL 유지. 또: /ops/ 신전산 DB 폴백 제거(구전산 데이터만).

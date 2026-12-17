@@ -80,10 +80,13 @@ function pages(html) {
 async function readAll(jar, path, re, hk) {
   const d1 = await getPage(jar, path);
   let rows = table(d1, re, hk);
-  const rest = pages(d1);
-  for (let i = 0; i < rest.length; i += 4) {          // 4페이지씩 동시에(읽기만)
-    const got = await Promise.all(rest.slice(i, i + 4).map((p) => getPage(jar, `${path}&page=${p}`)));
-    got.forEach((h) => { rows = rows.concat(table(h, re, hk)); });
+  // 페이지 번호가 "2~11, 19" 처럼 중간이 생략돼 나오므로, 보이는 최대 번호까지 빠짐없이 읽고
+  // 읽은 페이지에서 더 큰 번호가 보이면 계속 늘린다. 4페이지씩 동시에(읽기만), 안전 상한 80쪽.
+  let max = Math.max(1, ...pages(d1)), next = 2;
+  while (next <= max && next <= 80) {
+    const batch = []; for (let k = 0; k < 4 && next <= max && next <= 80; k++) batch.push(next++);
+    const got = await Promise.all(batch.map((p) => getPage(jar, `${path}&page=${p}`)));
+    got.forEach((h) => { rows = rows.concat(table(h, re, hk)); max = Math.max(max, ...pages(h)); });
   }
   const H = rows.find((r) => r.includes(hk)) || [];
   return { H, rows: rows.filter((r) => !r.includes(hk)) };
@@ -169,15 +172,35 @@ function sessionOf(req) {
   } catch { return null; }
 }
 // Students' status 숫자 클릭 → 명단(화면 표시용 최소 필드)
-const stuPick = (x) => ({ date: x.date, kind: x.kind, name: x.name, kor: x.kor, nat: x.nat, age: x.age, sex: x.sex, depart: x.depart, flight: x.flight,
+const stuPick = (x) => ({ date: x.date, kind: x.kind, campus: x.campus, name: x.name, kor: x.kor, nat: x.nat, age: x.age, sex: x.sex, depart: x.depart, flight: x.flight,
   weeks: x.weeks, period: x.period, course: x.course, agency: x.agency, before: x.before, after: x.after, cond: x.cond || "", sidx: x.sidx || 0 });
 const isYmd = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || ""));
 const addDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
-async function liveSchedule(from, to) {
+// 캠퍼스: smeadmin 조회값(ENCANTO 는 SPARTA) · 방 이름으로 그 캠퍼스 방인지 판정
+const CAMP = {
+  CAPITAL: { q: "CAPITAL", re: /CAPITAL|Am-|X-|S-|S hotel|Amethyst|Canberry|Citadines|Nap hostel|미배정/i, not: /ENCANTO/i },
+  ENCANTO: { q: "SPARTA", re: /ENCANTO|SPARTA/i, not: /CAPITAL/i },
+  CLASSIC: { q: "CLASSIC", re: /CLASSIC/i, not: /CAPITAL|ENCANTO/i },
+};
+async function liveScheduleAll(from, to, campus) {
+  if (campus !== "ALL") return liveSchedule(from, to, campus);
+  const parts = await Promise.all(Object.keys(CAMP).map((c) => liveSchedule(from, to, c)));
+  const out = { ...parts[0], campus: "ALL", status: [] };
+  for (const k of ["newIn", "checking", "extend", "roomChange", "transfer", "graduates"]) out[k] = parts.flatMap((p) => p[k]);
+  out.status = parts[0].status.map((s0, i) => {
+    const ps = parts.map((p) => p.status[i]);
+    return { date: s0.date, from: s0.from, new: ps.reduce((a, p) => a + p.new, 0), extension: ps.reduce((a, p) => a + p.extension, 0),
+      graduation: ps.reduce((a, p) => a + p.graduation, 0),
+      lists: { new: ps.flatMap((p) => p.lists.new), extension: ps.flatMap((p) => p.lists.extension), graduation: ps.flatMap((p) => p.lists.graduation) } };
+  });
+  return out;
+}
+async function liveSchedule(from, to, campus = "CAPITAL") {
+  const CP = CAMP[campus] || CAMP.CAPITAL;
   const jar = {}; await login(jar);
   const sat = addDays(from, (6 - new Date(from + "T00:00:00Z").getUTCDay() + 7) % 7);
-  const mFrom = addDays(sat, -6) < from ? addDays(sat, -6) : from, mTo = addDays(sat, 21) > to ? addDays(sat, 21) : to;
-  const A = await readAll(jar, `/adm/room_move_list2.php?s_campus=CAPITAL&check_name=&now_status=&s_date=${mFrom}&e_date=${mTo}&uhak=&stx=`, /PICKUP/, "NAME");
+  const mFrom = addDays(sat, -2) < from ? addDays(sat, -2) : from, mTo = addDays(sat, 25) > to ? addDays(sat, 25) : to;
+  const A = await readAll(jar, `/adm/room_move_list2.php?s_campus=${CP.q}&check_name=&now_status=&s_date=${mFrom}&e_date=${mTo}&uhak=&stx=`, /PICKUP/, "NAME");
   const ix = (k) => A.H.findIndex((h) => h.replace(/0/g, "O").toUpperCase() === k);
   const fee = [];
   for (const [fn, kind] of [["student_tution_fee_list3.php", "reg"], ["student_tution_fee_list4.php", "ext"]]) {
@@ -187,7 +210,7 @@ async function liveSchedule(from, to) {
   }
   // 과정명·시작~종료일: 수강등록관리(student_list) — 출발일 범위(신입·연장) 우선, 그다음 CAPITAL 재학생(졸업자 등)
   const course = new Map();
-  for (const q of [`search_condition=departure&s_date=${from}&e_date=${to}&campus_condition=CAPITAL`, `search_condition=present&campus_condition=CAPITAL`]) {
+  for (const q of [`search_condition=departure&s_date=${from}&e_date=${to}&campus_condition=${CP.q}`, `search_condition=present&campus_condition=${CP.q}`]) {
     const C = await readAll(jar, `/adm/student_list.php?${q}`, /연수코스/, "연수코스");
     const ci = (f) => C.H.findIndex(f);
     const iEn = ci((h) => /^이름\(영문\)/.test(h)), iKo = ci((h) => h === "이름"), iC = ci((h) => h === "연수코스"),
@@ -197,7 +220,7 @@ async function liveSchedule(from, to) {
       for (const k of [r[iEn], r[iKo]]) { const kk = String(k || "").trim().toLowerCase(); if (kk && !course.has(kk)) course.set(kk, v); }
     });
   }
-  const okRoom = (x) => /CAPITAL|Am-|X-|S-|S hotel|Amethyst|미배정/i.test(x || "") && !/ENCANTO/i.test(x || "");
+  const okRoom = (x) => CP.re.test(x || "") && !CP.not.test(x || "");
   const norm = (x) => String(x || "").trim().toLowerCase();
   const feeBy = new Map(); fee.forEach((f) => { if (!feeBy.has(norm(f.name))) feeBy.set(norm(f.name), f); });
   const clean = (x) => (/^-+$/.test(String(x || "").trim()) ? "" : String(x || "").trim());
@@ -211,7 +234,7 @@ async function liveSchedule(from, to) {
     return { date: r[ix("D-DAY")], kind, name, kor, nat: (r[ix("NAT")] || "").toUpperCase(), age: r[ix("AGE")], sex: r[ix("SEX")],
       depart: r[ix("DEPA")], flight: clean(r[ix("PICKUP")]), weeks: r[ix("PERI")],
       period: (cs && cs.period) || (f ? `${f.dep}~${f.end}` : ""), course: (cs && cs.course) || "",
-      agency: r[ix("AGENCY")], before, after, cond, status: /EXTEND|연장/i.test(cond) ? "extend" : /관리|CHECK/i.test(cond) ? "checking" : "normal",
+      agency: r[ix("AGENCY")], campus: r[ix("CAMPUS")] || campus, before, after, cond, status: /EXTEND|연장/i.test(cond) ? "extend" : /관리|CHECK/i.test(cond) ? "checking" : "normal",
       toCapital: okRoom(after), fromCapital: okRoom(before) };
   });
   const inWin = all.filter((x) => x.date >= from && x.date <= to);
@@ -220,7 +243,7 @@ async function liveSchedule(from, to) {
   const extNames = new Set(all.filter((x) => x.kind === "IN" && ext(x)).map((x) => norm(x.name)));
   const grad = (x) => x.kind === "OUT" && !ext(x) && !extNames.has(norm(x.name));
   const out = {
-    source: "smeadmin", at: new Date().toISOString(), window: { from, to },
+    source: "smeadmin", campus, at: new Date().toISOString(), window: { from, to },
     newIn: inWin.filter((x) => x.kind === "IN" && !ext(x) && !chk(x) && hasRoom(x)),
     checking: inWin.filter((x) => x.kind === "IN" && (chk(x) || (!ext(x) && !hasRoom(x)))),
     extend: inWin.filter((x) => x.kind === "IN" && ext(x)),
@@ -230,9 +253,9 @@ async function liveSchedule(from, to) {
   };
   // M-LIST 에 없는 방 미배정(Outsider 등) 신규 등록 학생
   const seen = new Set(all.flatMap((x) => [norm(x.name), norm(x.kor)]));
-  fee.filter((f) => f.kind === "reg" && /미배정/.test(f.room || "") && !/취소|cancel/i.test(f.status || "") && !seen.has(norm(f.name)))
+  if (campus === "CAPITAL") fee.filter((f) => f.kind === "reg" && /미배정/.test(f.room || "") && !/취소|cancel/i.test(f.status || "") && !seen.has(norm(f.name)))
     .forEach((f) => out.newIn.push({ date: f.dep, kind: "IN", name: f.name, kor: f.name, nat: f.nat, age: f.age, sex: /여|F/i.test(f.sex || "") ? "F" : "M",
-      depart: f.dep, flight: "", weeks: f.weeks, period: `${f.dep}~${f.end}`, course: ((course.get(norm(f.name)) || {}).course) || "", before: "-", after: f.room, status: "normal", toCapital: true, fromCapital: false }));
+      depart: f.dep, flight: "", weeks: f.weeks, period: `${f.dep}~${f.end}`, course: ((course.get(norm(f.name)) || {}).course) || "", campus, before: "-", after: f.room, status: "normal", toCapital: true, fromCapital: false }));
   // 아직 과정명이 없는 학생은 이름 검색으로 보완(최대 12명, 동시 4건)
   const miss = [...new Set([...out.newIn, ...out.extend, ...out.transfer, ...out.graduates, ...out.roomChange]
     .filter((x) => !x.course).map((x) => String(x.name || "").replace(/^for\s+/i, "").trim()).filter(Boolean))].slice(0, 12);
@@ -251,7 +274,8 @@ async function liveSchedule(from, to) {
     if (x.course) return; const c = course.get(norm(String(x.name || "").replace(/^for\s+/i, ""))); if (c) { x.course = c.course; if (!x.period) x.period = c.period; }
   });
   for (let w = 0; w < 4; w++) {
-    const b = addDays(sat, w * 7), a = addDays(b, -6), wk = all.filter((x) => x.date >= a && x.date <= b);
+    // 토요일 주차 = 그 토요일이 든 픽업 주간(목~수): 토·일·월 도착 신입이 같은 주로 묶인다
+    const b = addDays(sat, w * 7), a = addDays(b, -2), e = addDays(b, 4), wk = all.filter((x) => x.date >= a && x.date <= e);
     const L = { new: wk.filter((x) => x.kind === "IN" && !ext(x) && !chk(x)), extension: wk.filter((x) => x.kind === "IN" && ext(x)), graduation: wk.filter(grad) };
     for (const arr of Object.values(L)) arr.forEach((x) => { if (x.course) return; const c = course.get(norm(String(x.name || "").replace(/^for\s+/i, ""))) || course.get(norm(x.kor)); if (c) { x.course = c.course; if (!x.period) x.period = c.period; } });
     out.status.push({ date: b, from: a, new: L.new.length, extension: L.extension.length, graduation: L.graduation.length, lists: { new: L.new.map(stuPick), extension: L.extension.map(stuPick), graduation: L.graduation.map(stuPick) } });
@@ -259,10 +283,36 @@ async function liveSchedule(from, to) {
   return out;
 }
 
+// 개인정보 칸(연락처·여권·생년·주소·메모 등)은 내보내지 않는다 — 수강·방 정보만
+const PII = /전화|휴대|연락|phone|tel|mail|여권|passport|주민|생년|birth|주소|address|메모|memo|비고|카톡|kakao|line|wechat|비밀|password|계좌|account|선택|체크|관리$|상담|진단서|동의서|성적표/i;
+function safeTable(T) {
+  const keep = T.H.map((h, i) => (h && !PII.test(h) ? i : -1)).filter((i) => i >= 0);
+  return { cols: keep.map((i) => T.H[i]), rows: T.rows.slice(0, 40).map((r) => keep.map((i) => r[i] || "")) };
+}
+async function liveStudent(nm) {
+  const jar = {}; await login(jar);
+  const q = encodeURIComponent(nm);
+  const [C, M] = await Promise.all([
+    readAll(jar, `/adm/student_list.php?stx=${q}`, /연수코스/, "연수코스"),
+    readAll(jar, `/adm/room_move_list2.php?s_campus=&check_name=&now_status=&s_date=2020-01-01&e_date=2030-12-31&uhak=&stx=${q}`, /PICKUP/, "NAME"),
+  ]);
+  return { name: nm, regs: safeTable(C), moves: safeTable(M) };
+}
+
 export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
   const url = new URL(req.url, "http://x");
+  if (url.searchParams.get("mode") === "stu") {                // 학생 수강정보(이름) — smeadmin 수강등록관리·ROOM M-LIST 읽기만
+    const ses = sessionOf(req);
+    if (!ses) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: "no_session" })); }
+    if (ses.role !== "ops_schedule" && Number(ses.mb_level || 0) < 8) { res.statusCode = 403; return res.end(JSON.stringify({ ok: false, error: "forbidden" })); }
+    const nm = String(url.searchParams.get("name") || "").replace(/^for\s+/i, "").replace(/\s*\(.*$/, "").trim().slice(0, 60);
+    if (nm.length < 2) { res.statusCode = 400; return res.end(JSON.stringify({ ok: false, error: "bad_name" })); }
+    DIAG.length = 0;
+    try { return res.end(JSON.stringify({ ok: true, source: "smeadmin", ...(await liveStudent(nm)) })); }
+    catch (e) { res.statusCode = 502; return res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) })); }
+  }
   if (url.searchParams.get("mode") === "live") {               // 화면용: 로그인 세션(스케줄 역할 또는 Lv8+)
     const bySecret = !!process.env.WATCH_SECRET && req.headers["x-watch-secret"] === process.env.WATCH_SECRET;
     const ses = bySecret ? { role: "ops_schedule" } : sessionOf(req);
@@ -271,7 +321,9 @@ export default async function handler(req, res) {
     const from = url.searchParams.get("from"), to = url.searchParams.get("to");
     if (!isYmd(from) || !isYmd(to) || to < from || Date.parse(to) - Date.parse(from) > 31 * 864e5) { res.statusCode = 400; return res.end(JSON.stringify({ ok: false, error: "bad_range" })); }
     DIAG.length = 0;
-    try { const sc = await liveSchedule(from, to); return res.end(JSON.stringify({ ok: true, schedule: sc, ...(bySecret && req.headers["x-watch-debug"] ? { diag: DIAG } : {}) })); }
+    const campus = String(url.searchParams.get("campus") || "CAPITAL").toUpperCase();
+    if (!["CAPITAL", "ENCANTO", "CLASSIC", "ALL"].includes(campus)) { res.statusCode = 400; return res.end(JSON.stringify({ ok: false, error: "bad_campus" })); }
+    try { const sc = await liveScheduleAll(from, to, campus); return res.end(JSON.stringify({ ok: true, schedule: sc, ...(bySecret && req.headers["x-watch-debug"] ? { diag: DIAG } : {}) })); }
     catch (e) { res.statusCode = 502; return res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) })); }
   }
   const secret = process.env.WATCH_SECRET;

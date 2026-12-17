@@ -39,7 +39,7 @@ main{padding:18px 22px;min-width:0}
 .ph h1{margin:0;font-size:20px}.ph .sub{color:var(--dim);font-size:13px}.ph .act{margin-left:auto;display:flex;gap:8px}
 .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:12px;margin-bottom:12px}
 .field label{display:block;font-size:11.5px;color:var(--dim);font-weight:600;margin-bottom:3px}
-.field input{padding:7px 9px;border:1px solid var(--border);border-radius:7px;font:inherit;background:#fff}
+.field input,.field select{padding:7px 9px;border:1px solid var(--border);border-radius:7px;font:inherit;background:#fff}
 .updinfo{font-size:12px;color:var(--dim);align-self:center;flex:1;min-width:240px}
 .diff{margin-top:4px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:6px;padding:5px 8px;white-space:pre-line}
 .diff.none{background:var(--surface-2);border-color:var(--border);color:var(--dim)}
@@ -101,6 +101,11 @@ table.x td.num.zero{color:#999}
   .lay{grid-template-columns:1fr}.side{display:flex;gap:6px;overflow:auto;padding:8px;border-right:0;border-bottom:1px solid var(--border)}
   .side .h{display:none}.nav{white-space:nowrap;padding:8px 10px}main{padding:12px}.who .nm{display:none}.pu2{grid-template-columns:1fr}
   .putitle{margin-left:0}
+  /* 휴대폰: 맨 위 줄 한 줄로, 메뉴 3개가 한 화면에 */
+  .top{padding:8px 10px;gap:8px}.brand small{display:none}.who .btn{white-space:nowrap;padding:4px 8px}
+  .side{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible}
+  .nav{justify-content:center;gap:4px;padding:8px 4px;font-size:12.5px;white-space:normal;text-align:center;line-height:1.2}
+  .ph .act{margin-left:0}.filters .field input{max-width:150px}
 }
 @media print{.top,.side,.filters,.ph .act,.stale{display:none!important}.lay{display:block}main{padding:0}.xsheet{border:0;padding:0}body{background:#fff}}
 .stu{color:#0b5bd3;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}.stu:hover{background:#e8f0fe}
@@ -169,6 +174,9 @@ const DOW=s=>['SUN','MON','TUE','WED','THU','FRI','SAT'][new Date(s+'T00:00:00Z'
 const mon=s=>['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][+s.slice(5,7)-1];
 
 let ME=null,V='weekly',DATA=null,LOADING=false,ERR='',LAST=null,DIFF=null,LIVEERR='';
+let CAMPUS=(function(){try{return localStorage.getItem('smeag-ops-campus')||'CAPITAL';}catch(e){return 'CAPITAL';}})();
+const CAMPS=[['CAPITAL','CAPITAL'],['ENCANTO','ENCANTO'],['CLASSIC','CLASSIC'],['ALL','ALL']];
+const campOf=x=>String((x&&x.campus)||(CAMPUS==='ALL'?'':CAMPUS)||'').replace(/^SPARTA$/i,'ENCANTO').toUpperCase();
 let [FROM,TO]=weekOf(ph());
 const hashV=()=>{const h=location.hash.replace('#','');if(['weekly','pickup','setup'].includes(h))V=h;};hashV();
 window.addEventListener('hashchange',()=>{hashV();render();});
@@ -191,20 +199,18 @@ $('logout').onclick=async()=>{try{await fetch('/api/auth',{method:'POST',credent
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>{V=b.dataset.v;history.replaceState(null,'','#'+V);render();});
 
 // ── 데이터: Search · Update = 서버 재조회 + 직전 명단과 비교 ──
-const key=()=>`smeag-ops-snap:${FROM}`;
+const key=()=>`smeag-ops-snap:${CAMPUS}:${FROM}`;
 function lines(sc){const L2=[];const add=(k,arr)=>arr.forEach(x=>L2.push([k,x.name,x.before,x.after,x.date,x.flight,x.period].join(' | ')));
  add('NEW',sc.newIn);add('EXTEND',sc.extend);add('MOVE',sc.roomChange);add('TRANSFER',sc.transfer);add('GRAD',sc.graduates);return L2;}
 async function load(user){
  if(LOADING)return;LOADING=true;ERR='';render();
  try{
   // 1순위: smeadmin 실시간(서버가 읽기만) · 실패 시 신전산 DB 사본
-  let j=null,r=await fetch(`/api/watch?mode=live&from=${FROM}&to=${TO}`,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+  let j=null,r=await fetch(`/api/watch?mode=live&from=${FROM}&to=${TO}&campus=${CAMPUS}`,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
   if(r.status===401){LOADING=false;showLogin(t('Session expired. Please sign in again.','세션이 만료되었습니다. 다시 로그인하세요.'));return;}
   try{j=await r.json();}catch(e){j=null;}
-  if(!(j&&j.ok&&j.schedule)){LIVEERR=(j&&j.error)||('HTTP '+r.status);
-   r=await fetch(`/api/data?parts=schedule&from=${FROM}&to=${TO}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
-   j=await r.json();if(!j.ok||!j.schedule)throw new Error(j.message||('HTTP '+r.status));}
-  else LIVEERR='';
+  if(!(j&&j.ok&&j.schedule)){LIVEERR='';throw new Error(t('smeadmin could not be read','smeadmin 을 읽지 못했습니다')+' ('+((j&&j.error)||('HTTP '+r.status))+')');}
+  LIVEERR='';   // 구전산(smeadmin) 데이터만 사용 — 신전산 DB 사본은 쓰지 않는다(2026-12-17 지시)
   DATA=j.schedule;const now=new Date();LAST=now;
   const cur=lines(DATA);let prev=null;try{prev=JSON.parse(localStorage.getItem(key())||'null');}catch(e){}
   if(prev&&prev.lines){const P=new Set(prev.lines),N=new Set(cur);const add=cur.filter(x=>!P.has(x)),del=prev.lines.filter(x=>!N.has(x));
@@ -245,6 +251,7 @@ const sortNew=a=>[...a].sort((p,q)=>order(p)-order(q)||(arrDate(p)+String(arrTim
 function head(title,sub,file){return `<div class="ph"><h1>${title}</h1><span class="sub">${sub}</span><div class="act">
  <button class="btn primary" data-xls="${esc(file)}">📊 ${t('Export Excel','엑셀 내보내기')}</button><button class="btn" onclick="window.print()">🖨 ${t('Print','인쇄')}</button></div></div>
  <div class="filters"><div class="field"><label>${t('Period (Thu → Wed)','기간 (목 → 수)')}</label><input type="date" id="fFrom" value="${FROM}"> ~ <input type="date" id="fTo" value="${TO}"></div>
+ <div class="field"><label>${t('Campus','캠퍼스')}</label><select id="fCamp">${CAMPS.map(([v,l])=>`<option value="${v}" ${v===CAMPUS?'selected':''}>${v==='ALL'?t('All campuses','전체 캠퍼스'):l}</option>`).join('')}</select></div>
  <div class="field"><label>&nbsp;</label><button class="btn primary" id="go" ${LOADING?'disabled':''}>${LOADING?'⏳ '+t('Searching latest…','최신 데이터 검색 중…'):'🔄 '+t('Search · Update','검색 · 업데이트')}</button></div>
  <div class="updinfo">${LAST?`${t('Last update','마지막 업데이트')}: <b>${LAST.toLocaleString(L==='ko'?'ko-KR':'en-GB',{timeZone:'Asia/Manila',hour12:false})}</b> (PH)`:''}${diffHtml()}</div></div>
  ${staleHtml()}${ERR?`<div class="err">⚠ ${t('Could not load data','데이터를 불러오지 못했습니다')}: ${esc(ERR)}</div>`:''}`;}
@@ -252,13 +259,7 @@ function diffHtml(){if(!DIFF)return '';const n=DIFF.add.length+DIFF.del.length;
  if(!n)return `<div class="diff none">${t('No changes since','변경 없음 · 직전')} ${new Date(DIFF.at).toLocaleString(L==='ko'?'ko-KR':'en-GB',{timeZone:'Asia/Manila',hour12:false})}</div>`;
  const f=s=>esc(s.split(' | ').slice(0,5).join(' · '));
  return `<div class="diff">${t('Changes vs previous list','직전 명단 대비 변경')}: +${DIFF.add.length} / −${DIFF.del.length}\n${DIFF.del.slice(0,8).map(s=>'－ '+f(s)).join('\n')}${DIFF.del.length?'\n':''}${DIFF.add.slice(0,8).map(s=>'＋ '+f(s)).join('\n')}</div>`;}
-function staleHtml(){if(DATA&&DATA.source==='smeadmin')return '';
- const le=LIVEERR?`<div class="stale">⚠ ${t('Could not read smeadmin live','smeadmin 실시간 읽기 실패')} (${esc(LIVEERR)}) — ${t('showing the SMEAG DB copy instead.','신전산 DB 사본으로 표시합니다.')}</div>`:'';
- return le+staleDb();}
-function staleDb(){if(!DATA||!DATA.dataAsOf)return '';const m=(DATA.dataAsOf.roomMove||'').slice(0,16),r=DATA.dataAsOf.studentReg||'';
- const age=m?(Date.now()-new Date(m.replace(' ','T')+(m.length<=16?':00Z':''))) / 36e5:999;
- if(age<26)return '';
- return `<div class="stale">⚠ ${t(`Data is not up to date: room moves last synced ${m||'—'} (UTC), student registrations up to ${r||'—'}. The list may differ from smeadmin until the hourly sync is running.`,`데이터가 최신이 아닙니다: 방 이동 마지막 동기화 ${m||'—'}(UTC), 학생 등록 ${r||'—'}까지. 1시간 동기화가 켜지기 전까지 smeadmin 과 다를 수 있습니다.`)}</div>`;}
+function staleHtml(){return '';}
 const src=()=>`<div class="src">※ Source: ${DATA&&DATA.source==='smeadmin'?'smeadmin live (ROOM M-LIST · 학생등록통합 · 연장통합)':'SMEAG DB (legacy ROOM M-LIST · room_move)'} · ${t('period','기간')} ${FROM} ~ ${TO}${LAST?' · '+t('updated','업데이트')+' '+LAST.toLocaleString('en-GB',{timeZone:'Asia/Manila',hour12:false})+' (PH)':''}</div>`;
 const rangeTitle=()=>{const a=FROM,b=TO;return `${+a.slice(8)}/${mon(a).charAt(0)+mon(a).slice(1).toLowerCase()} - ${+b.slice(8)}/${mon(b)}/${b.slice(0,4)}`;};
 const empty=n=>`<tr><td colspan="${n}" class="empty">${LOADING?'…':t('No rows','해당 없음')}</td></tr>`;
@@ -284,8 +285,8 @@ function vSetup(){const d=DATA||{newIn:[],extend:[],transfer:[],roomChange:[],ch
  const sec=s=>`<tr><td colspan="13" class="sec">${s}</td></tr>`,gap='<tr class="gap"><td colspan="13"></td></tr>';
  const rcRows=d.roomChange.length?suRows(d.roomChange,'mv'):[1,2,3].map(n=>`<tr><td class="c">${n}</td>${'<td></td>'.repeat(12)}</tr>`).join('');
  const chk=(d.checking||[]).length?`<div class="src">${t('Also on the M-LIST but not listed above (status “관리” or no room yet)','M-LIST 에 있지만 위 목록에서 뺀 기록(상태 “관리” 또는 방 없음)')}: ${d.checking.map(x=>esc(x.name)+' ('+esc(roomOnly(x.after))+')').join(', ')}</div>`:'';
- return head(t('Setup Schedule','셋업 스케줄'),t('Same layout as “Capital setup” xlsx','“Capital setup” 엑셀과 같은 양식'),`Capital setup ${TO.slice(0,4)}${mon(FROM).charAt(0)+mon(FROM).slice(1).toLowerCase()}${FROM.slice(8)}`)+
- `<div class="xsheet" id="sheet"><div class="sutitle">SMEAG CAPITAL&nbsp; SETUP SCHEDULE&nbsp; ${mon(FROM)}${FROM.slice(8)} ~ ${mon(TO)}${TO.slice(8)}</div>
+ return head(t('Setup Schedule','셋업 스케줄'),t('Same layout as “Capital setup” xlsx','“Capital setup” 엑셀과 같은 양식'),`${CAMPUS==='ALL'?'All':CAMPUS.charAt(0)+CAMPUS.slice(1).toLowerCase()} setup ${TO.slice(0,4)}${mon(FROM).charAt(0)+mon(FROM).slice(1).toLowerCase()}${FROM.slice(8)}`)+
+ `<div class="xsheet" id="sheet"><div class="sutitle">SMEAG ${CAMPUS==='ALL'?'ALL CAMPUSES':CAMPUS}&nbsp; SETUP SCHEDULE&nbsp; ${mon(FROM)}${FROM.slice(8)} ~ ${mon(TO)}${TO.slice(8)}</div>
  <div class="super">Period: ${FROM} (${DOW(FROM).charAt(0)+DOW(FROM).slice(1).toLowerCase()}) ~ ${TO} (${DOW(TO).charAt(0)+DOW(TO).slice(1).toLowerCase()})</div>
  <table class="su"><tbody>${sec(`NEW&nbsp; (${d.newIn.length} pax)`)}${SUH}${suRows(sortNew(d.newIn),'new')}
  <tr><td></td><td colspan="8" class="ylwrow">Emergency room :&nbsp; (M) TBA&nbsp;&nbsp; (F) TBA</td><td></td><td colspan="3" class="ylwrow">showroom : TBA</td></tr>${gap}
@@ -299,11 +300,11 @@ function vPickup(){const d=DATA||{newIn:[],extend:[],roomChange:[],transfer:[]};
   let span=1;if(first)while(i+span<rows.length&&rows[i+span].ad===x.ad&&isTBA(rows[i+span])===tb)span++;
   const same=j=>j>=0&&j<rows.length&&!tb&&!isTBA(rows[j])&&rows[j].ad===x.ad&&flCode(rows[j].p)&&flCode(rows[j].p)===flCode(x.p)&&!/no need/i.test(x.p);
   let pkc='';if(!same(i-1)){let n=1;while(same(i+n))n++;pkc=`<td class="c" rowspan="${n}" style="color:${pkCol(x.p)};font-weight:600">${esc(x.p)}${n>1?` (${n}p)`:''}${liveTag(x)}</td><td rowspan="${n}"></td><td rowspan="${n}"></td><td rowspan="${n}"></td>`;}
-  body+=`<tr class="${first&&i>0?'grpline':''}"><td class="c"><b>${i+1}</b></td>${first?`<td class="c dep" rowspan="${span}"><b>${x.ad.slice(5)}<br>(${DOW(x.ad)})</b></td>`:''}<td class="c red">CAPITAL</td><td class="c">${esc(roomOnly(x.after))}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td>${pkc}<td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`;});
- const ex=d.extend.map((x,i)=>`<tr><td class="c"><b>${i+1}</b></td><td class="c"><b>${x.date.slice(5)} (${DOW(x.date)})</b></td><td class="c red">CAPITAL</td><td class="c">${esc(roomOnly(x.after))}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td><td class="c" style="color:#00b050">EXTEND(연장)</td><td></td><td></td><td></td><td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(16);
+  body+=`<tr class="${first&&i>0?'grpline':''}"><td class="c"><b>${i+1}</b></td>${first?`<td class="c dep" rowspan="${span}"><b>${x.ad.slice(5)}<br>(${DOW(x.ad)})</b></td>`:''}<td class="c red">${esc(campOf(x))}</td><td class="c">${esc(roomOnly(x.after))}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td>${pkc}<td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`;});
+ const ex=d.extend.map((x,i)=>`<tr><td class="c"><b>${i+1}</b></td><td class="c"><b>${x.date.slice(5)} (${DOW(x.date)})</b></td><td class="c red">${esc(campOf(x))}</td><td class="c">${esc(roomOnly(x.after))}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td><td class="c" style="color:#00b050">EXTEND(연장)</td><td></td><td></td><td></td><td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(16);
  const rc=d.roomChange.map((x,i)=>`<tr><td class="c">${i+1}</td><td>${nm(x)}</td><td class="c">${esc(roomOnly(x.before))}</td><td class="c">${esc(roomOnly(x.after))}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(5);
  const tr=d.transfer.map(x=>`<tr><td>${nm(x)}</td><td class="c">${esc(roomOnly(x.before))}</td><td class="c">${esc(x.after)}</td><td class="c">${x.date.slice(5)}</td></tr>`).join('')||empty(4);
- return head(t('Pick-up Schedule','픽업 스케줄'),t('Same layout as “pick up Capital” xlsx','“pick up Capital” 엑셀과 같은 양식'),`pick up Capital ${mon(FROM).charAt(0)+mon(FROM).slice(1).toLowerCase()}${FROM.slice(8)}`)+
+ return head(t('Pick-up Schedule','픽업 스케줄'),t('Same layout as “pick up Capital” xlsx','“pick up Capital” 엑셀과 같은 양식'),`pick up ${CAMPUS==='ALL'?'All':CAMPUS.charAt(0)+CAMPUS.slice(1).toLowerCase()} ${mon(FROM).charAt(0)+mon(FROM).slice(1).toLowerCase()}${FROM.slice(8)}`)+
  `<div class="xsheet" id="sheet"><div class="putop"><span class="newst">New students</span><span class="putitle">SMEAG ${mon(FROM).charAt(0)+mon(FROM).slice(1).toLowerCase()}${FROM.slice(8)} PICK-UP SHEDULE</span></div>
  <table class="pu"><thead><tr><th>NO</th><th>DEPARTURE</th><th>CAMPUS</th><th>ROOM</th><th>NAT</th><th>NAME</th><th>KOREAN NAME</th><th>AGE</th><th>SEX</th><th>pick up</th><th>MANAGER</th><th>GO TO AIRPORT</th><th>DRIVER</th><th>PERIOD</th><th>weeks</th><th>w-COURSE</th></tr></thead><tbody>${body||empty(16)}</tbody></table>
  <div class="src" style="margin:-6px 0 10px">✈ ${t('Live flight status is checked only for flights arriving today (PH) when you press Search · Update.','실시간 항공 상태는 검색 · 업데이트 시 오늘(PH) 도착편만 조회합니다.')}</div>
@@ -318,6 +319,7 @@ function render(){const v=$('view');if(!v||!ME)return;
  document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v===V));
  v.innerHTML=V==='setup'?vSetup():V==='pickup'?vPickup():vWeekly();
  const go=$('go');if(go)go.onclick=()=>{const a=$('fFrom').value,b=$('fTo').value;if(a)FROM=a;if(b)TO=b;load(true);};
+ const fc=$('fCamp');if(fc)fc.onchange=()=>{CAMPUS=fc.value;try{localStorage.setItem('smeag-ops-campus',CAMPUS);}catch(e){}DATA=null;DIFF=null;const a=$('fFrom').value,b=$('fTo').value;if(a)FROM=a;if(b)TO=b;load(true);};
  const ff=$('fFrom');if(ff)ff.onchange=()=>{const d=new Date(ff.value+'T00:00:00Z');if(!isNaN(d)){$('fTo').value=ymd(new Date(d.getTime()+6*864e5));}};
  const x=v.querySelector('[data-xls]');if(x)x.onclick=()=>exportXls(x.dataset.xls);
  v.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>openList(+b.dataset.st,b.dataset.k));}
@@ -335,47 +337,56 @@ function openList(i,k){const r=DATA&&DATA.status&&DATA.status[i];if(!r||!r.lists
  mShow(`<div class="mhd"><h2>${t(KL[k][0],KL[k][1])} · ${esc(r.from||'')} ~ ${esc(r.date)} <span style="color:var(--dim);font-weight:500">(${L2.length}${t(' students','명')})</span></h2><div class="sp"></div><button class="btn sm" id="mclose">✕ ${t('Close','닫기')}</button></div>
  <div class="tw"><table class="x"><thead><tr><th>NO.</th><th>Date</th><th>Nat</th><th>Name</th><th>Age</th><th>Sex</th><th>${roomCol}</th><th>Course</th><th>Period</th><th>Weeks</th><th>Agency</th></tr></thead><tbody>${rows}</tbody></table></div>
  <div class="src">${t('Click a student name to see their course information.','학생 이름을 누르면 수강정보를 볼 수 있습니다.')}</div>`);
- $('mbox').querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>openStu(L2[+b.dataset.j]));}
+ $('mbox').querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>openDrillStu(L2[+b.dataset.j]));}
 const kv=(k,v)=>`<div><b>${k}</b>${esc(v||'—')}</div>`;
-async function openStu(x){if(!x||!MD)return;const back=MD;
+async function openDrillStu(x){if(!x||!MD)return;const back=MD;
  const hd=`<div class="mhd"><button class="btn sm" id="mback">← ${t('Back to list','명단으로')}</button><h2>${esc(x.name)}${x.kor&&x.kor!==x.name?` (${esc(x.kor)})`:''}</h2><div class="sp"></div><button class="btn sm" id="mclose">✕ ${t('Close','닫기')}</button></div>
  <div class="kv">${kv(t('Nationality','국적'),x.nat)}${kv(t('Age / Sex','나이 / 성별'),[+x.age>0?x.age:'',x.sex].filter(Boolean).join(' / '))}${kv(t('Agency','유학원'),x.agency)}${kv(t('Course','코스'),x.course)}${kv(t('Study period','수강 기간'),x.period)}${kv(t('Weeks','주수'),x.weeks)}${kv(t('Room','방'),roomOnly(x.kind==='OUT'?x.before:x.after))}${kv(t('Departure / Flight','출발 / 항공'),[x.depart,x.flight].filter(Boolean).join(' · '))}</div>`;
  const wire=()=>{const b=$('mback');if(b)b.onclick=()=>openList(back.i,back.k);};
  mShow(hd+`<div class="empty">⏳ ${t('Loading course registrations…','수강 등록 내역 불러오는 중…')}</div>`);wire();
- let j=null;try{const r=await fetch(`/api/data?stucourse=${encodeURIComponent(String(x.name||'').replace(/^for\s+/i,''))}${x.sidx?'&sidx='+x.sidx:''}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});j=await r.json();}catch(e){j=null;}
+ // 1순위 smeadmin 실시간(이름 검색) · 실패/없음 → 신전산 DB 사본
+ let lv=null;try{const r=await fetch(`/api/watch?mode=stu&name=${encodeURIComponent(String(x.name||''))}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});lv=await r.json();}catch(e){lv=null;}
  if(!MD||MD!==back)return;
- if(!j||!j.ok){mShow(hd+`<div class="err">⚠ ${t('Could not load course information','수강정보를 불러오지 못했습니다')}${j&&j.message?': '+esc(j.message):''}</div>`);wire();return;}
- const ST={extend:t('Extension','연장'),checking:t('Managing','관리'),cancel:t('Cancelled','취소'),paycancel:t('Cancelled','취소')};
- const regs=j.regs.map((g,n)=>`<tr><td class="c">${n+1}</td><td class="c">${esc(g.sdate)}</td><td class="c">${esc(g.edate)}</td><td class="c">${esc(g.weeks)}</td><td>${esc(g.course)}</td><td class="c">${esc(g.campus)}</td><td class="c">${esc(ST[g.status]||g.status)}</td><td class="c">${esc(g.depart)}</td><td class="c">${esc(g.flight)}</td><td class="c">${esc(g.agency)}</td><td class="c">${esc(g.regdate)}</td></tr>`).join('')||empty(11);
- const mv=j.moves.map(m=>`<tr><td class="c">${esc(m.date)}</td><td class="c">${esc(m.kind)}</td><td class="c">${esc(m.before)}</td><td class="c">${esc(m.after)}</td></tr>`).join('')||empty(4);
- mShow(hd+`<div class="msec">${t('Course registrations','수강 등록 내역')} (${j.regs.length})</div><div class="tw"><table class="x"><thead><tr><th>NO.</th><th>${t('Start','시작일')}</th><th>${t('End','종료일')}</th><th>${t('Weeks','주수')}</th><th>${t('Course','코스')}</th><th>${t('Campus','캠퍼스')}</th><th>${t('Status','상태')}</th><th>${t('Departure','출발일')}</th><th>${t('Flight','항공')}</th><th>${t('Agency','유학원')}</th><th>${t('Registered','등록일')}</th></tr></thead><tbody>${regs}</tbody></table></div>
- <div class="msec">${t('Room history','방 이력')} (${j.moves.length})</div><table class="x" style="width:auto;min-width:520px"><thead><tr><th>${t('Date','날짜')}</th><th>IN/OUT/MOVE</th><th>${t('Before','이전')}</th><th>${t('After','이후')}</th></tr></thead><tbody>${mv}</tbody></table>
- <div class="src">※ ${t('Source: SMEAG DB (legacy student_info · room_move), matched by name.','출처: 신전산 DB(구전산 student_info · room_move), 이름으로 매칭.')}</div>`);wire();}
+ const nmx=String(x.name||'').toLowerCase().replace(/^for\s+/,'').replace(/\s*\(.*$/,'').trim();
+ const own=(T)=>{const a=T.cols.findIndex(c=>/^이름\(영문\)$|^NAME$/i.test(c)),b=T.cols.findIndex(c=>/^이름$|^KOR$/i.test(c));
+  return r=>[r[a],r[b]].some(v=>String(v||'').toLowerCase().replace(/^for\s+/,'').replace(/\s*\(.*$/,'').trim()===nmx);};
+ const lr=lv&&lv.ok?lv.regs.rows.filter(own(lv.regs)):[],lm=lv&&lv.ok?lv.moves.rows.filter(own(lv.moves)):[];
+ if(lr.length||lm.length){
+  const pickT=(cols,rows,want)=>{const ix=want.map(w=>cols.findIndex(c=>c.replace(/0/g,'O').toUpperCase()===w.toUpperCase())).filter(i=>i>=0);
+   return `<table class="x"><thead><tr><th>NO.</th>${ix.map(i=>`<th>${esc(cols[i].replace(/^0RDER$/,'ORDER'))}</th>`).join('')}</tr></thead><tbody>${rows.map((r,n)=>`<tr><td class="c">${n+1}</td>${ix.map(i=>`<td class="c">${esc(r[i])}</td>`).join('')}</tr>`).join('')||empty(ix.length+1)}</tbody></table>`;};
+  const sd=lv.regs.cols.indexOf('시작일'),dd=lv.moves.cols.indexOf('D-DAY');
+  lr.sort((p,q)=>String(p[sd]).localeCompare(String(q[sd])));lm.sort((p,q)=>String(p[dd]).localeCompare(String(q[dd])));
+  mShow(hd+`<div class="msec">${t('Course registrations','수강 등록 내역')} (${lr.length})</div><div class="tw">${pickT(lv.regs.cols,lr,['등록일','출발일','시작일','종료일','기간','연수코스','상태','객실','픽업일정','유학원명'])}</div>
+  <div class="msec">${t('Room history','방 이력')} (${lm.length})</div><div class="tw">${(()=>{const c=lv.moves.cols,ci=k=>c.findIndex(h=>h.replace(/0/g,'O').toUpperCase()===k),iB=ci('BEFORE'),iA=ci('AFTER'),iO=ci('ORDER');
+   const rm=r=>{const o=String(r[iO]||'').toUpperCase(),b=r[iB]||'',a=r[iA]||'';return o==='MOVE'?`${b} → ${a}`:b;};
+   return pickT([...c,'ROOM'],lm.map(r=>[...r,rm(r)]),['D-DAY','ORDER','ROOM','COND','PERI','CAMPUS']);})()}</div>
+  <div class="src">※ ${t('Source: smeadmin live (수강등록관리 · ROOM M-LIST), searched by name.','출처: smeadmin 실시간(수강등록관리 · ROOM M-LIST), 이름 검색.')}</div>`);wire();return;}
+ mShow(hd+`<div class="empty">${t('No registration found for this name in smeadmin.','smeadmin 에서 이 이름의 등록을 찾지 못했습니다.')}</div>`);wire();}
 function exportXls(name){const sh=$('sheet');if(!sh)return;const css=[...document.styleSheets].map(s=>{try{return [...s.cssRules].map(r=>r.cssText).join('\n');}catch(e){return '';}}).join('\n');
  const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"><style>${css}</style></head><body>${sh.innerHTML}</body></html>`;
  const blob=new Blob(['﻿'+html],{type:'application/vnd.ms-excel;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name+'.xls';document.body.appendChild(a);a.click();
  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);toast(t('Excel file downloaded','엑셀 파일을 내려받았습니다'));}
 
-// ── 이름 클릭 → 학생 수강정보(읽기 전용 · /api/data?stucourse=) ──
+// ── 이름 클릭 → 학생 수강정보(읽기 전용 · smeadmin /api/watch?mode=stu) ──
 const ST_KO={normal:'정상',extend:'연장',refund:'환불',exchange:'변경',out:'퇴교',holding:'홀딩',holdinguse:'홀딩사용',graduated:'졸업',cancel:'취소',paycancel:'납부취소',waiting:'보류',checking:'관리'};
 const PAY={Y:['PAID','완납'],N:['UNPAID','미납'],X:['INSTALL','분납'],R:['RETURN','반환']};
 function closeStu(){const o=$('smOv');if(o)o.remove();}
 async function openStu(name,sidx){closeStu();const ov=document.createElement('div');ov.className='sm-ov';ov.id='smOv';
  ov.innerHTML=`<div class="sm" role="dialog" aria-modal="true"><div class="sm-h"><b>${esc(name)}</b><span style="color:var(--dim);font-size:12.5px">${t('Course info','수강정보')}</span><button class="x" aria-label="close">✕</button></div><div class="sm-b" id="smB">⏳ ${t('Loading…','불러오는 중…')}</div></div>`;
  ov.onclick=e=>{if(e.target===ov||e.target.closest('.x'))closeStu();};document.body.appendChild(ov);
- let j=null;try{const r=await fetch(`/api/data?stucourse=${encodeURIComponent(name)}${sidx?'&sidx='+sidx:''}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
-  j=await r.json().catch(()=>null);if(!r.ok||!j||!j.ok)throw new Error((j&&j.message)||('HTTP '+r.status));}
+ let lv=null;try{const r=await fetch(`/api/watch?mode=stu&name=${encodeURIComponent(name)}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+  lv=await r.json().catch(()=>null);if(!r.ok||!lv||!lv.ok)throw new Error((lv&&(lv.message||lv.error))||('HTTP '+r.status));}
  catch(e){const b=$('smB');if(b)b.innerHTML=`<div class="err">⚠ ${esc(e.message||e)}</div>`;return;}
- const b=$('smB');if(!b)return;const regs=j.regs||[],mv=j.moves||[];
- if(!regs.length){b.innerHTML=`<div class="empty">${t('No registration found for this name in the SMEAG DB.','신전산 DB 에서 이 이름의 등록을 찾지 못했습니다.')}</div>`;return;}
- const r0=regs[regs.length-1],today=todayPH();
- const st=s=>s?(L==='ko'&&ST_KO[s]?ST_KO[s]:s.toUpperCase()):'';
- b.innerHTML=`<table><tbody><tr><th>${t('Name','이름')}</th><td>${esc(r0.name)}${r0.kor&&r0.kor!==r0.name?' · '+esc(r0.kor):''}</td><th>${t('Nat','국적')}</th><td>${esc(r0.nat)}</td><th>${t('Age/Sex','나이/성별')}</th><td>${esc(r0.age)} / ${esc(r0.sex)}</td></tr>
-  <tr><th>${t('Agency','유학원')}</th><td>${esc(r0.agency)}</td><th>${t('Campus','캠퍼스')}</th><td>${esc(r0.campus)}</td><th>${t('Room','객실')}</th><td>${esc(r0.room)}</td></tr></tbody></table>
-  <h4>${t('Registrations','등록 내역')} (${regs.length})</h4><table><thead><tr><th>#</th><th>${t('Course','연수코스')}</th><th>${t('Start ~ End','시작 ~ 종료')}</th><th>${t('Weeks','주수')}</th><th>${t('Status','상태')}</th><th>${t('Payment','납부')}</th><th>${t('Flight','항공')}</th></tr></thead><tbody>
-  ${regs.map((r,i)=>`<tr class="${r.sdate<=today&&today<=r.edate?'cur':''}"><td>${i+1}</td><td>${esc(r.course||'—')}</td><td style="white-space:nowrap">${esc(r.sdate)} ~ ${esc(r.edate)}</td><td>${esc(r.weeks)}</td><td>${esc(st(r.status))}</td><td>${esc(PAY[r.pay]?PAY[r.pay][L==='ko'?1:0]:r.pay)}</td><td>${esc(r.flight)}</td></tr>`).join('')}</tbody></table>
-  ${mv.length?`<h4>${t('Room history','객실 이력')}</h4><table><thead><tr><th>${t('Date','날짜')}</th><th>${t('Type','구분')}</th><th>${t('Before','이전')}</th><th>${t('After','이후')}</th></tr></thead><tbody>${mv.map(m=>`<tr><td>${esc(m.date)}</td><td>${esc(m.kind)}</td><td>${esc(m.before)}</td><td>${esc(m.after)}</td></tr>`).join('')}</tbody></table>`:''}
-  <div class="src" style="margin-top:10px">※ ${t('Source: SMEAG DB (legacy student_info · room_move), read only. Highlighted row = current course.','출처: 신전산 DB(구전산 student_info · room_move 사본), 읽기 전용. 노란 행 = 현재 수강 중.')}</div>`;}
+ const b=$('smB');if(!b)return;
+ const nmx=String(name||'').toLowerCase().replace(/^for\s+/,'').replace(/\s*\(.*$/,'').trim();
+ const own=T=>{const i1=T.cols.findIndex(c=>/^이름\(영문\)$|^NAME$/i.test(c)),i2=T.cols.findIndex(c=>/^이름$|^KOR$/i.test(c));
+  return r=>[r[i1],r[i2]].some(v=>String(v||'').toLowerCase().replace(/^for\s+/,'').replace(/\s*\(.*$/,'').trim()===nmx);};
+ const tbl=(T,want)=>{const rows=T.rows.filter(own(T));const ix=want.map(w=>T.cols.findIndex(c=>c.replace(/0/g,'O').toUpperCase()===w.toUpperCase())).filter(i=>i>=0);
+  return [rows.length,`<table><thead><tr>${ix.map(i=>`<th>${esc(T.cols[i])}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${ix.map(i=>`<td>${esc(r[i])}</td>`).join('')}</tr>`).join('')}</tbody></table>`];};
+ const [nr,hr]=tbl(lv.regs,['등록일','출발일','시작일','종료일','기간','연수코스','상태','객실','픽업일정','유학원명']),[nm,hm]=tbl(lv.moves,['D-DAY','ORDER','BEFORE','AFTER','COND','PERI']);
+ if(!nr&&!nm){b.innerHTML=`<div class="empty">${t('No registration found for this name in smeadmin.','smeadmin 에서 이 이름의 등록을 찾지 못했습니다.')}</div>`;return;}
+ b.innerHTML=`<h4>${t('Registrations','등록 내역')} (${nr})</h4>${hr}<h4>${t('Room history','방 이력')} (${nm})</h4>${hm}
+  <div class="src" style="margin-top:10px">※ ${t('Source: smeadmin live (수강등록관리 · ROOM M-LIST), read only.','출처: smeadmin 실시간(수강등록관리 · ROOM M-LIST), 읽기 전용.')}</div>`;}
 document.addEventListener('click',e=>{const s=e.target.closest('.stu');if(!s)return;openStu(s.dataset.n,+s.dataset.s||0);});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeStu();});
 

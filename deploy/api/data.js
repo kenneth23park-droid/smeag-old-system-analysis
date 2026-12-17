@@ -420,7 +420,7 @@ async function loadSchedule(q, from, to) {
   };
   // 상태 집계 창: 시작 주 토요일부터 4주
   const f = new Date(from + "T00:00:00Z"); const sat = new Date(f.getTime() + ((6 - f.getUTCDay() + 7) % 7) * 864e5);
-  const statFrom = ymd(new Date(sat.getTime() - 6 * 864e5)), statTo = ymd(new Date(sat.getTime() + 21 * 864e5));
+  const statFrom = ymd(new Date(sat.getTime() - 2 * 864e5)), statTo = ymd(new Date(sat.getTime() + 25 * 864e5));
   const { rows } = await q(
     `select m.m_idx, m.check_date d, m.pre_room, m.next_room,
             case when coalesce(m.pre_room,0)=0 then 'IN' when coalesce(m.next_room,0)=0 then 'OUT' else 'MOVE' end kind,
@@ -464,9 +464,9 @@ async function loadSchedule(q, from, to) {
   // 졸업 = 퇴실(OUT) 중 같은 학생 이름으로 연장 입실(IN·extend)이 이어지지 않는 경우
   const extNames = new Set(all.filter((x) => x.kind === "IN" && ext(x)).map((x) => x.name.trim().toLowerCase()));
   out.graduates = inWin.filter((x) => x.kind === "OUT" && x.fromCapital && x.status !== "extend" && !extNames.has(x.name.trim().toLowerCase()));
-  for (let w = 0; w < 4; w++) {          // 토요일 기준 주차: (토-6일, 토] 구간
-    const s = new Date(sat.getTime() + w * 7 * 864e5), a = ymd(new Date(s.getTime() - 6 * 864e5)), b = ymd(s);
-    const wk = all.filter((x) => x.date >= a && x.date <= b);
+  for (let w = 0; w < 4; w++) {          // 토요일 주차 = 그 토요일이 든 픽업 주간(목~수)
+    const s = new Date(sat.getTime() + w * 7 * 864e5), a = ymd(new Date(s.getTime() - 2 * 864e5)), b = ymd(s), e = ymd(new Date(s.getTime() + 4 * 864e5));
+    const wk = all.filter((x) => x.date >= a && x.date <= e);
     const L = { new: wk.filter((x) => x.kind === "IN" && x.toCapital && !ext(x) && !chk(x)),
       extension: wk.filter((x) => x.kind === "IN" && x.toCapital && ext(x)),
       graduation: wk.filter((x) => x.kind === "OUT" && x.fromCapital && x.status !== "extend" && !extNames.has(x.name.trim().toLowerCase())) };
