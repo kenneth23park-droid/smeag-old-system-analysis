@@ -83,7 +83,7 @@ td.c{text-align:center}.red{color:#ff0000;font-weight:700}.navy{color:#1f3864;fo
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#17242b;color:#fff;padding:10px 16px;border-radius:9px;font-size:13px;opacity:0;transition:.2s;pointer-events:none;z-index:20}
 .toast.on{opacity:1}
 .empty{color:var(--faint);text-align:center;padding:14px}
-.bd-ov{position:fixed;inset:0;background:rgba(15,25,30,.45);display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;z-index:40}
+.bd-ov{position:fixed;inset:0;background:rgba(15,25,30,.45);display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;z-index:60}
 .bd{background:#fff;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.25);width:min(1600px,100%);max-height:calc(100vh - 48px);display:flex;flex-direction:column}
 .bd-h{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}.bd-h>*{flex:0 0 auto}.bd-h>.sp{flex:1 1 auto}
 #bdAct{display:flex;gap:6px;align-items:center}.bd-h .btn{width:auto!important;margin:0!important;display:inline-flex;align-items:center;text-decoration:none;color:var(--text)}
@@ -128,6 +128,7 @@ table.x td.num.zero{color:#999}
   .ph .act{margin-left:0}.filters .field input{max-width:150px}
 }
 @media print{.top,.side,.filters,.ph .act,.stale{display:none!important}.lay{display:block}main{padding:0}.xsheet{border:0;padding:0}body{background:#fff}}
+a.fl{color:inherit;text-decoration:underline dotted;text-underline-offset:2px}a.fl:hover{background:#ecfdf5}
 .stu{color:#0b5bd3;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}.stu:hover{background:#e8f0fe}
 @media print{.stu{color:inherit;text-decoration:none}}
 .sm-ov{position:fixed;inset:0;background:rgba(15,30,40,.45);display:grid;place-items:center;z-index:50;padding:16px}
@@ -244,6 +245,9 @@ async function load(user){
 // ── 실시간 항공(무료 플랜: 오늘 도착편만) ──
 const FL={};
 const flCode=p=>{const m=String(p||'').match(/\b([A-Z0-9]{2})\s?(\d{2,4})\b/i);return m?(m[1]+m[2]).toUpperCase():'';};
+// 항공편명 클릭 → 그 항공편 정보(Flightradar24, 새 탭). no need·TBA·EXTEND 등 항공편이 아닌 값은 글자만.
+const flLink=p=>{const txt=esc(p);if(/no need|tba|outsider|extend|transfer/i.test(p))return txt;const c=flCode(p);if(!c)return txt;
+ return `<a class="fl" href="https://www.flightradar24.com/data/flights/${c.toLowerCase()}" target="_blank" rel="noopener noreferrer" title="${t('Flight info','항공편 정보')}: ${c}">${txt}</a>`;};
 function checkFlights(){if(!DATA)return;const today=todayPH();
  const codes=[...new Set(DATA.newIn.filter(x=>arrDate(x)===today&&!/no need|tba|outsider/i.test(x.flight)).map(x=>flCode(x.flight)).filter(Boolean))];
  codes.forEach(c=>{if(FL[c]&&Date.now()-FL[c].at<300e3)return;FL[c]={at:Date.now(),txt:t('checking…','조회 중…'),k:'wait'};
@@ -300,7 +304,7 @@ function vWeekly(){const d=DATA||{status:[],graduates:[],extend:[],roomChange:[]
 
 const SUH='<tr><th>NO</th><th>NAT</th><th>NAME</th><th>AGE</th><th>SEX</th><th>D-DAY</th><th>BEFORE</th><th>AFTER</th><th>SETUP TIME</th><th>PICKUP</th><th>STUDY PERIOD</th><th>WEEKS</th><th>COURSE</th></tr>';
 function suRows(list,kind){if(!list.length)return empty(13);return list.map((x,i)=>{const p=kind==='new'?pk(x):kind==='ext'?'EXTEND(연장)':kind==='trf'?'transfer campus':'';
- return `<tr class="${i%2?'':'z'}"><td class="c"><b>${i+1}</b></td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td><td class="c">${x.date}</td><td class="c">${(kind==='new'?'-':rmA(x.before,x))}</td><td class="c navy">${(kind==='trf'?rmA(x.after,x,1):rmA(x.after,x))}</td><td class="c"></td><td style="color:${pkCol(p)}">${esc(p)}</td><td class="c">${esc(x.period)}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`;}).join('');}
+ return `<tr class="${i%2?'':'z'}"><td class="c"><b>${i+1}</b></td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td><td class="c">${x.date}</td><td class="c">${(kind==='new'?'-':rmA(x.before,x))}</td><td class="c navy">${(kind==='trf'?rmA(x.after,x,1):rmA(x.after,x))}</td><td class="c"></td><td style="color:${pkCol(p)}">${flLink(p)}</td><td class="c">${esc(x.period)}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`;}).join('');}
 function vSetup(){const d=DATA||{newIn:[],extend:[],transfer:[],roomChange:[],checking:[]};
  const sec=s=>`<tr><td colspan="13" class="sec">${s}</td></tr>`,gap='<tr class="gap"><td colspan="13"></td></tr>';
  const rcRows=d.roomChange.length?suRows(d.roomChange,'mv'):[1,2,3].map(n=>`<tr><td class="c">${n}</td>${'<td></td>'.repeat(12)}</tr>`).join('');
@@ -319,7 +323,7 @@ function vPickup(){const d=DATA||{newIn:[],extend:[],roomChange:[],transfer:[]};
  let body='';rows.forEach((x,i)=>{const tb=isTBA(x);const first=i===0||rows[i-1].ad!==x.ad||isTBA(rows[i-1])!==tb;
   let span=1;if(first)while(i+span<rows.length&&rows[i+span].ad===x.ad&&isTBA(rows[i+span])===tb)span++;
   const same=j=>j>=0&&j<rows.length&&!tb&&!isTBA(rows[j])&&rows[j].ad===x.ad&&flCode(rows[j].p)&&flCode(rows[j].p)===flCode(x.p)&&!/no need/i.test(x.p);
-  let pkc='';if(!same(i-1)){let n=1;while(same(i+n))n++;pkc=`<td class="c" rowspan="${n}" style="color:${pkCol(x.p)};font-weight:600">${esc(x.p)}${n>1?` (${n}p)`:''}${liveTag(x)}</td><td rowspan="${n}"></td><td rowspan="${n}"></td><td rowspan="${n}"></td>`;}
+  let pkc='';if(!same(i-1)){let n=1;while(same(i+n))n++;pkc=`<td class="c" rowspan="${n}" style="color:${pkCol(x.p)};font-weight:600">${flLink(x.p)}${n>1?` (${n}p)`:''}${liveTag(x)}</td><td rowspan="${n}"></td><td rowspan="${n}"></td><td rowspan="${n}"></td>`;}
   body+=`<tr class="${first&&i>0?'grpline':''}"><td class="c"><b>${i+1}</b></td>${first?`<td class="c dep" rowspan="${span}"><b>${x.ad.slice(5)}<br>(${DOW(x.ad)})</b></td>`:''}<td class="c red">${esc(campOf(x))}</td><td class="c">${rmA(x.after,x)}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td>${pkc}<td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`;});
  const ex=d.extend.map((x,i)=>`<tr><td class="c"><b>${i+1}</b></td><td class="c"><b>${x.date.slice(5)} (${DOW(x.date)})</b></td><td class="c red">${esc(campOf(x))}</td><td class="c">${rmA(x.after,x)}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td><td class="c" style="color:#00b050">EXTEND(연장)</td><td></td><td></td><td></td><td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(16);
  const rc=d.roomChange.map((x,i)=>`<tr><td class="c">${i+1}</td><td>${nm(x)}</td><td class="c">${rmA(x.before,x)}</td><td class="c">${rmA(x.after,x)}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(5);
@@ -371,10 +375,34 @@ function coParse(rows){const hi=rows.findIndex(r=>r.some(c=>/^name$/i.test(c))&&
  const H=rows[hi].map(c=>c.toLowerCase().trim());const iN=H.indexOf('name'),iC=H.findIndex(c=>/check\s*out/.test(c)),iR=H.indexOf('room'),iT=H.indexOf('nat');
  return rows.slice(hi+1).filter(r=>r[iN]&&!/^name$/i.test(r[iN])).map(r=>{const co=r[iC]||'';const extra=r.slice(iC+1).filter(Boolean).join(' ');
   return {name:r[iN],nat:iT>=0?r[iT]||'':'',room:iR>=0?String(r[iR]||'').replace(/\.0$/,''):'',checkout:co,note:/^extend$/i.test(co)?'extend':extra};});}
+// PDF 표 → 줄: 머리행(NAME·ROOM·CHECK OUT) x 위치로 칸을 나누고, y 가 가까운 글자끼리 한 줄로 묶는다.
+function coFromPdfItems(items){
+ const H=k=>items.find(i=>new RegExp('^'+k+'$','i').test(i.s.trim()));
+ const hN=H('NAME'),hR=H('ROOM'),hC=H('CHECK\\s*OUT'),hT=H('NAT');
+ if(!hN||!hR||!hC)throw new Error('NAME/ROOM/CHECK OUT header not found');
+ const col=x=>x<(hT?hT.x+15:hN.x-60)?'no':x<hR.x-20?'name':x<hC.x-15?'room':x<hC.x+60?'co':'note';
+ const skip=new Set([hN,hR,hC,hT,H('NO')].filter(Boolean));
+ const out=[];
+ for(const page of [...new Set(items.map(i=>i.page))]){
+  const its=items.filter(i=>i.page===page&&!skip.has(i)&&!/graduates|^\(\d{4}-\d\d-\d\d\)$/i.test(i.s)).sort((a,b)=>b.y-a.y||a.x-b.x);
+  const groups=[];for(const it of its){const g=groups.find(g=>Math.abs(g.y-it.y)<=9);if(g){g.items.push(it);g.y=(g.y*(g.items.length-1)+it.y)/g.items.length;}else groups.push({y:it.y,items:[it]});}
+  for(const g of groups){const c={no:[],name:[],room:[],co:[],note:[]};g.items.sort((a,b)=>a.x-b.x).forEach(i=>c[col(i.x)].push(i.s.trim()));
+   const name=c.name.join(' ').trim();if(!name)continue;
+   let room=c.room.join(' ').trim(),co=c.co.join(' ').trim();
+   const m=room.match(/^(\S+?)(extend)$/i);if(m){room=m[1];co=co||'extend';}
+   out.push({name,nat:'',room,checkout:co,note:/^extend$/i.test(co)?'extend':c.note.join(' ')});}
+ }
+ return out;}
+
+async function readPdfItems(buf){const pdfjs=await import('/ops/vendor/pdfjs/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc='/ops/vendor/pdfjs/pdf.worker.min.mjs';
+ const doc=await pdfjs.getDocument({data:new Uint8Array(buf)}).promise;const items=[];
+ for(let p=1;p<=doc.numPages;p++){const tc=await (await doc.getPage(p)).getTextContent();tc.items.filter(i=>i.str&&i.str.trim()).forEach(i=>items.push({s:i.str,x:i.transform[4],y:i.transform[5],page:p}));}
+ return items;}
 async function coImport(file){try{let rows;
-  if(/\.csv$/i.test(file.name))rows=readCsv(await file.text());else if(/\.xlsx$/i.test(file.name))rows=await readXlsx(await file.arrayBuffer());
-  else throw new Error(t('Please use .xlsx or .csv (PDF cannot be read)','.xlsx 또는 .csv 파일을 올려 주세요(PDF 는 읽을 수 없음)'));
-  const list=coParse(rows);if(!list.length)throw new Error(t('No rows found','가져올 줄이 없습니다'));
+  let list;
+  if(/\.pdf$/i.test(file.name))list=coFromPdfItems(await readPdfItems(await file.arrayBuffer()));
+  else if(/\.csv$/i.test(file.name))list=coParse(readCsv(await file.text()));else if(/\.xlsx$/i.test(file.name))list=coParse(await readXlsx(await file.arrayBuffer()));
+  else throw new Error(t('Please use .pdf, .xlsx or .csv','.pdf · .xlsx · .csv 파일을 올려 주세요'));if(!list.length)throw new Error(t('No rows found','가져올 줄이 없습니다'));
   const g=(DATA&&DATA.graduates)||[];const tmp=new Map();list.forEach(x=>{tmp.set(coKey(x.name),x);tmp.set(coKey2(x.name),x);});
   const hit=g.filter(x=>tmp.get(coKey(x.name))||tmp.get(coKey2(x.name))).length;
   if(!confirm(t(`Import ${list.length} rows for the week ${FROM} (${CAMPUS})?\nMatched to the graduate list: ${hit} / ${g.length}\nThis replaces the previous import for this week.`,`${FROM} 주(${CAMPUS})에 ${list.length}줄을 가져올까요?\n졸업자 명단과 일치: ${hit} / ${g.length}\n이 주의 이전 가져오기 값은 바뀝니다.`)))return;
@@ -390,7 +418,7 @@ function render(){const v=$('view');if(!v||!ME)return;
  const fc=$('fCamp');if(fc)fc.onchange=()=>{CAMPUS=fc.value;try{localStorage.setItem('smeag-ops-campus',CAMPUS);}catch(e){}DATA=null;DIFF=null;const a=$('fFrom').value,b=$('fTo').value;if(a)FROM=a;if(b)TO=b;load(true);};
  const ff=$('fFrom');if(ff)ff.onchange=()=>{const d=new Date(ff.value+'T00:00:00Z');if(!isNaN(d)){$('fTo').value=ymd(new Date(d.getTime()+6*864e5));}};
  if(V==='weekly'){const act=v.querySelector('.ph .act');if(act&&!act.querySelector('#coImp')){const b=document.createElement('button');b.className='btn';b.id='coImp';b.textContent='📥 '+t('Import CHECK OUT','CHECK OUT 가져오기');
-   const f=document.createElement('input');f.type='file';f.accept='.xlsx,.csv';f.style.display='none';f.onchange=()=>{const fl=f.files&&f.files[0];f.value='';if(fl)coImport(fl);};b.onclick=()=>f.click();act.prepend(f);act.prepend(b);}}
+   const f=document.createElement('input');f.type='file';f.accept='.pdf,.xlsx,.csv';f.style.display='none';f.onchange=()=>{const fl=f.files&&f.files[0];f.value='';if(fl)coImport(fl);};b.onclick=()=>f.click();act.prepend(f);act.prepend(b);}}
  const x=v.querySelector('[data-xls]');if(x)x.onclick=()=>exportXls(x.dataset.xls);
  v.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>openList(+b.dataset.st,b.dataset.k));}
 
@@ -400,6 +428,13 @@ const rmA=(full,x,showFull)=>{const date=x&&x.date||'',sex=x&&x.sex||'';const f=
  if(!/\//.test(f)||!g||!txt||txt==='-')return esc(txt);
  const w=x&&f===String(x.before||'').trim()&&f!==String(x.after||'').trim()?'b':'a';
  return `<span class="rmk" data-rmg="${esc(g)}" data-rmr="${esc(roomOnly(f))}" data-rmd="${esc(date)}" data-rms="${esc(sex)}" data-rmw="${w}" data-rmn="${esc([x&&x.name,x&&x.kor].filter(Boolean).join('|'))}" title="${t('Open dorm status at this student','기숙사 현황판에서 이 학생 블록 보기')}">${esc(txt)}</span>`;};
+// M-LIST 한 줄(방 이력) → 방 링크. 구전산 M-LIST 는 IN·OUT 의 방이 BEFORE 칸에 있음: IN=그 방 입실(그날 시작), OUT=그 방 퇴실(그날 끝), MOVE=이전 방 끝 → 이후 방 시작
+function mvRoomH(cols,r){const ci=k=>cols.findIndex(h=>h.replace(/0/g,'O').toUpperCase()===k);
+ const v=k=>{const i=ci(k);return i>=0?String(r[i]||'').trim():'';};
+ const o=v('ORDER').toUpperCase(),b=v('BEFORE'),a=v('AFTER'),base={date:v('D-DAY'),sex:v('SEX'),name:v('NAME'),kor:v('KOR')};
+ const h=o==='MOVE'?`${rmA(b,{...base,before:b,after:''},1)} → ${rmA(a,{...base,before:'',after:a},1)}`
+  :o==='OUT'?rmA(b,{...base,before:b,after:'-'},1):rmA(b,{...base,before:'-',after:b},1);
+ return {h};}
 let RCATS=null;
 const rcKey=s=>String(s||'').toUpperCase().replace(/\s+/g,'');
 const nmKey=s=>String(s||'').toLowerCase().replace(/^for\s+/,'').replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim();
@@ -467,7 +502,7 @@ function bdRender(){const {data,hit}=BD;const D=data.days;
   // 드래그한 것처럼: 블록 첫 칸 ~ 마지막 칸을 실제 선택 영역으로
   try{const row=L2.parentElement,firstTd=row.querySelector('td.sel.x')||L2;const rg=document.createRange();rg.setStart(firstTd,0);rg.setEnd(L2,L2.childNodes.length);const s=getSelection();s.removeAllRanges();s.addRange(rg);}catch(_){}});}}
 document.addEventListener('click',e=>{const r=e.target.closest('.rmk');if(!r)return;e.stopPropagation();openDorm(r);},true);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){const o=$('bdOv');if(o)o.remove();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const o=$('bdOv');if(o){o.remove();e.stopImmediatePropagation();e.preventDefault();}}},true); // 맨 위 현황판만 닫기
 
 // ── Students' status 드릴다운: 숫자 → 명단 → 학생 수강정보 ──
 const KL={new:['New','신입'],extension:['Extension','연장'],graduation:['Graduation','졸업']};
@@ -498,13 +533,13 @@ async function openDrillStu(x){if(!x||!MD)return;const back=MD;
  const lr=lv&&lv.ok?lv.regs.rows.filter(own(lv.regs)):[],lm=lv&&lv.ok?lv.moves.rows.filter(own(lv.moves)):[];
  if(lr.length||lm.length){
   const pickT=(cols,rows,want)=>{const ix=want.map(w=>cols.findIndex(c=>c.replace(/0/g,'O').toUpperCase()===w.toUpperCase())).filter(i=>i>=0);
-   return `<table class="x"><thead><tr><th>NO.</th>${ix.map(i=>`<th>${esc(cols[i].replace(/^0RDER$/,'ORDER'))}</th>`).join('')}</tr></thead><tbody>${rows.map((r,n)=>`<tr><td class="c">${n+1}</td>${ix.map(i=>`<td class="c">${esc(r[i])}</td>`).join('')}</tr>`).join('')||empty(ix.length+1)}</tbody></table>`;};
+   return `<table class="x"><thead><tr><th>NO.</th>${ix.map(i=>`<th>${esc(cols[i].replace(/^0RDER$/,'ORDER'))}</th>`).join('')}</tr></thead><tbody>${rows.map((r,n)=>`<tr><td class="c">${n+1}</td>${ix.map(i=>`<td class="c">${r[i]&&r[i].h!=null?r[i].h:esc(r[i])}</td>`).join('')}</tr>`).join('')||empty(ix.length+1)}</tbody></table>`;};
   const sd=lv.regs.cols.indexOf('시작일'),dd=lv.moves.cols.indexOf('D-DAY');
   lr.sort((p,q)=>String(p[sd]).localeCompare(String(q[sd])));lm.sort((p,q)=>String(p[dd]).localeCompare(String(q[dd])));
   mShow(hd+`<div class="msec">${t('Course registrations','수강 등록 내역')} (${lr.length})</div><div class="tw">${pickT(lv.regs.cols,lr,['등록일','출발일','시작일','종료일','기간','연수코스','상태','객실','픽업일정','유학원명'])}</div>
   <div class="msec">${t('Room history','방 이력')} (${lm.length})</div><div class="tw">${(()=>{const c=lv.moves.cols,ci=k=>c.findIndex(h=>h.replace(/0/g,'O').toUpperCase()===k),iB=ci('BEFORE'),iA=ci('AFTER'),iO=ci('ORDER');
    const rm=r=>{const o=String(r[iO]||'').toUpperCase(),b=r[iB]||'',a=r[iA]||'';return o==='MOVE'?`${b} → ${a}`:b;};
-   return pickT([...c,'ROOM'],lm.map(r=>[...r,rm(r)]),['D-DAY','ORDER','ROOM','COND','PERI','CAMPUS']);})()}</div>
+   return pickT([...c,'ROOM'],lm.map(r=>[...r,mvRoomH(c,r)]),['D-DAY','ORDER','ROOM','COND','PERI','CAMPUS']);})()}</div>
   <div class="src">※ ${t('Source: smeadmin live (수강등록관리 · ROOM M-LIST), searched by name.','출처: smeadmin 실시간(수강등록관리 · ROOM M-LIST), 이름 검색.')}</div>`);wire();return;}
  mShow(hd+`<div class="empty">${t('No registration found for this name in smeadmin.','smeadmin 에서 이 이름의 등록을 찾지 못했습니다.')}</div>`);wire();}
 // 엑셀 내보내기(.xlsx): 화면 그대로 — 칸마다 실제 보이는 글꼴·크기·굵기·기울임·글자색·배경색·정렬·테두리,
@@ -591,10 +626,10 @@ async function openStu(name,sidx){closeStu();const ov=document.createElement('di
  const own=T=>{const i1=T.cols.findIndex(c=>/^이름\(영문\)$|^NAME$/i.test(c)),i2=T.cols.findIndex(c=>/^이름$|^KOR$/i.test(c));
   return r=>[r[i1],r[i2]].some(v=>String(v||'').toLowerCase().replace(/^for\s+/,'').replace(/\s*\(.*$/,'').trim()===nmx);};
  const tbl=(T,want,sk)=>{const rows=T.rows.filter(own(T));const si=T.cols.indexOf(sk);if(si>=0)rows.sort((p,q)=>String(p[si]).localeCompare(String(q[si])));const ix=want.map(w=>T.cols.findIndex(c=>c.replace(/0/g,'O').toUpperCase()===w.toUpperCase())).filter(i=>i>=0);
-  return [rows.length,`<table><thead><tr>${ix.map(i=>`<th>${esc(T.cols[i])}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${ix.map(i=>`<td>${esc(r[i])}</td>`).join('')}</tr>`).join('')}</tbody></table>`];};
+  return [rows.length,`<table><thead><tr>${ix.map(i=>`<th>${esc(T.cols[i])}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${ix.map(i=>`<td>${r[i]&&r[i].h!=null?r[i].h:esc(r[i])}</td>`).join('')}</tr>`).join('')}</tbody></table>`];};
  const [nr,hr]=tbl(lv.regs,['등록일','출발일','시작일','종료일','기간','연수코스','상태','객실','픽업일정','유학원명'],'시작일'),[nm,hm]=(()=>{const c=lv.moves.cols,ci=k=>c.findIndex(h=>h.replace(/0/g,'O').toUpperCase()===k),iB=ci('BEFORE'),iA=ci('AFTER'),iO=ci('ORDER');
   const rm=r=>{const o=String(r[iO]||'').toUpperCase();return o==='MOVE'?`${r[iB]||''} → ${r[iA]||''}`:(r[iB]||'');};
-  return tbl({cols:[...c,'ROOM'],rows:lv.moves.rows.map(r=>[...r,rm(r)])},['D-DAY','ORDER','ROOM','COND','PERI'],'D-DAY');})();
+  return tbl({cols:[...c,'ROOM'],rows:lv.moves.rows.map(r=>[...r,mvRoomH(c,r)])},['D-DAY','ORDER','ROOM','COND','PERI'],'D-DAY');})();
  if(!nr&&!nm){b.innerHTML=`<div class="empty">${t('No registration found for this name in smeadmin.','smeadmin 에서 이 이름의 등록을 찾지 못했습니다.')}</div>`;return;}
  b.innerHTML=`<h4>${t('Registrations','등록 내역')} (${nr})</h4>${hr}<h4>${t('Room history','방 이력')} (${nm})</h4>${hm}
   <div class="src" style="margin-top:10px">※ ${t('Source: smeadmin live (수강등록관리 · ROOM M-LIST), read only.','출처: smeadmin 실시간(수강등록관리 · ROOM M-LIST), 읽기 전용.')}</div>`;}
