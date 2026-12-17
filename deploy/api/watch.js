@@ -313,6 +313,36 @@ export default async function handler(req, res) {
     try { return res.end(JSON.stringify({ ok: true, source: "smeadmin", ...(await liveStudent(nm)) })); }
     catch (e) { res.statusCode = 502; return res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) })); }
   }
+  if (url.searchParams.get("mode") === "checkout") {          // Weekly Report CHECK OUT 가져오기(직원 업로드 값만 저장·조회)
+    const ses = sessionOf(req);
+    if (!ses) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: "no_session" })); }
+    if (ses.role !== "ops_schedule" && Number(ses.mb_level || 0) < 8) { res.statusCode = 403; return res.end(JSON.stringify({ ok: false, error: "forbidden" })); }
+    const week = url.searchParams.get("week"), campus = String(url.searchParams.get("campus") || "CAPITAL").toUpperCase().slice(0, 12);
+    if (!isYmd(week)) { res.statusCode = 400; return res.end(JSON.stringify({ ok: false, error: "bad_week" })); }
+    const c = new pg.Client(PG); await c.connect();
+    try {
+      if (req.method === "POST") {
+        const chunks = []; for await (const ch of req) chunks.push(ch);
+        let body = {}; try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch (_) {}
+        const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 500).map((r) => ({
+          name: String(r.name || "").trim().slice(0, 120), nat: String(r.nat || "").trim().slice(0, 20), room: String(r.room || "").trim().slice(0, 40),
+          checkout: String(r.checkout || "").trim().slice(0, 60), note: String(r.note || "").trim().slice(0, 120) })).filter((r) => r.name);
+        const key = (n) => n.toLowerCase().replace(/\s+/g, " ").trim();
+        await c.query("begin");
+        await c.query("delete from app.ops_checkout where week = $1 and campus = $2", [week, campus]);
+        for (const r of rows) await c.query(`insert into app.ops_checkout(week, campus, name_key, name, nat, room, checkout, note, updated_by)
+          values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (week, campus, name_key) do update set name=excluded.name, nat=excluded.nat, room=excluded.room,
+          checkout=excluded.checkout, note=excluded.note, updated_by=excluded.updated_by, updated_at=now()`,
+          [week, campus, key(r.name), r.name, r.nat, r.room, r.checkout, r.note, String(ses.mb_id || "").slice(0, 40)]);
+        await c.query("commit");
+        return res.end(JSON.stringify({ ok: true, saved: rows.length }));
+      }
+      const { rows } = await c.query(`select name, nat, room, checkout, note, updated_by, to_char(updated_at at time zone 'Asia/Manila','YYYY-MM-DD HH24:MI') at
+        from app.ops_checkout where week = $1 and campus = $2 order by name`, [week, campus]);
+      return res.end(JSON.stringify({ ok: true, rows }));
+    } catch (e) { await c.query("rollback").catch(() => {}); res.statusCode = 500; return res.end(JSON.stringify({ ok: false, error: "db_error" })); }
+    finally { await c.end().catch(() => {}); }
+  }
   if (url.searchParams.get("mode") === "live") {               // 화면용: 로그인 세션(스케줄 역할 또는 Lv8+)
     const bySecret = !!process.env.WATCH_SECRET && req.headers["x-watch-secret"] === process.env.WATCH_SECRET;
     const ses = bySecret ? { role: "ops_schedule" } : sessionOf(req);

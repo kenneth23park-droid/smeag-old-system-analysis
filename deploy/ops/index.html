@@ -211,7 +211,7 @@ async function load(user){
   try{j=await r.json();}catch(e){j=null;}
   if(!(j&&j.ok&&j.schedule)){LIVEERR='';throw new Error(t('smeadmin could not be read','smeadmin 을 읽지 못했습니다')+' ('+((j&&j.error)||('HTTP '+r.status))+')');}
   LIVEERR='';   // 구전산(smeadmin) 데이터만 사용 — 신전산 DB 사본은 쓰지 않는다(2026-12-17 지시)
-  DATA=j.schedule;const now=new Date();LAST=now;
+  DATA=j.schedule;const now=new Date();LAST=now;coLoad();
   const cur=lines(DATA);let prev=null;try{prev=JSON.parse(localStorage.getItem(key())||'null');}catch(e){}
   if(prev&&prev.lines){const P=new Set(prev.lines),N=new Set(cur);const add=cur.filter(x=>!P.has(x)),del=prev.lines.filter(x=>!N.has(x));
    DIFF={at:prev.at,add,del};}else DIFF=null;
@@ -267,7 +267,7 @@ const empty=n=>`<tr><td colspan="${n}" class="empty">${LOADING?'…':t('No rows'
 function vWeekly(){const d=DATA||{status:[],graduates:[],extend:[],roomChange:[]};
  const nb=(r,i,k)=>{const n=+r[k]||0;return n&&r.lists?`<td class="c num"><button data-st="${i}" data-k="${k}" title="${t('Show students','학생 보기')}">${n}</button></td>`:`<td class="c${n?'':' num zero'}">${n}</td>`;};
  const st=d.status.map((r,i)=>`<tr><td class="g"></td><td class="g"></td><td class="c">${r.date}</td>${nb(r,i,'new')}${nb(r,i,'extension')}${nb(r,i,'graduation')}</tr>`).join('');
- const gr=d.graduates.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${x.date}</td><td class="c">${esc(x.nat)}</td><td class="c">${nm(x)}</td><td class="c">${esc(roomOnly(x.before))}</td><td class="c"></td><td class="c"></td><td class="c${minor(x.age)?' ylw':''}">${esc(+x.age>0?x.age:'')}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(9);
+ const gr=d.graduates.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${x.date}</td><td class="c">${esc(x.nat)}</td><td class="c">${nm(x)}</td><td class="c">${esc(roomOnly(x.before))}</td>${coCell(x)}<td class="c${minor(x.age)?' ylw':''}">${esc(+x.age>0?x.age:'')}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(9);
  const ex=d.extend.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${x.date}</td><td class="c">${esc(x.nat)}</td><td class="c">${nm(x)}</td><td class="c">${esc(roomOnly(x.before))}</td><td class="c">${esc(x.after)}</td><td class="c">${esc(x.course)}</td><td class="c">${esc(x.weeks)}</td></tr>`).join('')||empty(8);
  const mv=d.roomChange.map(x=>`<tr><td class="c">${nm(x)}</td><td class="c">${esc(roomOnly(x.before))}</td><td class="c">${esc(roomOnly(x.after))}</td></tr>`).join('')||empty(3);
  return head('Weekly Report',t('Same layout as the hand-made WEEKLY REPORT.xlsx','수기 WEEKLY REPORT.xlsx 와 같은 양식'),`${FROM.replace(/-/g,'.')} WEEKLY REPORT`)+
@@ -276,7 +276,7 @@ function vWeekly(){const d=DATA||{status:[],graduates:[],extend:[],roomChange:[]
  <div class="xsec">■ The List of graduate students</div><table class="x"><thead><tr><th>NO.</th><th>Date</th><th>Nat</th><th>Name</th><th>Room No.</th><th>DEP. TIME</th><th>sending</th><th>age</th><th>course</th></tr></thead><tbody>${gr}</tbody></table>
  <div class="xsec">extend</div><table class="x"><thead><tr><th>NO.</th><th class="hl">Starting date</th><th>Nat</th><th>Name</th><th>Room</th><th>After</th><th>COURSE</th><th>PERI</th></tr></thead><tbody>${ex}</tbody></table>
  <div class="xsec">ROOM CHANGE</div><table class="x" style="width:auto"><tbody>${mv}</tbody></table>
- <div class="src">${t('DEP. TIME / sending are not recorded in the system yet — fill in by hand after export.','DEP. TIME·sending 은 아직 전산 기록이 없어 내보낸 뒤 직접 입력하세요.')}</div>${src()}</div>`;}
+ ${coNote()}<div class="src">${t('DEP. TIME comes from the imported “Next Week\'s Graduates” file (📥 Import CHECK OUT). sending is filled by hand.','DEP. TIME 은 가져온 “Next Week\'s Graduates” 파일(📥 CHECK OUT 가져오기) 값입니다. sending 은 직접 입력.')}</div>${src()}</div>`;}
 
 const SUH='<tr><th>NO</th><th>NAT</th><th>NAME</th><th>AGE</th><th>SEX</th><th>D-DAY</th><th>BEFORE</th><th>AFTER</th><th>SETUP TIME</th><th>PICKUP</th><th>STUDY PERIOD</th><th>WEEKS</th><th>COURSE</th></tr>';
 function suRows(list,kind){if(!list.length)return empty(13);return list.map((x,i)=>{const p=kind==='new'?pk(x):kind==='ext'?'EXTEND(연장)':kind==='trf'?'transfer campus':'';
@@ -315,12 +315,62 @@ function vPickup(){const d=DATA||{newIn:[],extend:[],roomChange:[],transfer:[]};
  <div class="pu2"><div><div class="pusec">Room change</div><table class="pu"><thead><tr><th>NO.</th><th>Name</th><th>Before</th><th>After</th><th>COURSE</th></tr></thead><tbody>${rc}</tbody></table></div>
  <div><div class="pusec">transfer campus</div><table class="pu"><thead><tr><th>Name</th><th>Before</th><th>After</th><th>Day</th></tr></thead><tbody>${tr}</tbody></table></div></div>${src()}</div>`;}
 
+
+// ── Weekly Report: CHECK OUT 가져오기(“Next Week's Graduates” 양식: NO · NAT · NAME · ROOM · CHECK OUT [+ 메모]) ──
+let CO={map:new Map(),rows:[],at:'',by:''};
+const coKey=n=>String(n||'').toLowerCase().replace(/\s+/g,' ').trim();
+const coKey2=n=>coKey(n).replace(/\s*\(.*?\)\s*/g,' ').replace(/^for\s+/,'').trim();
+function coFind(x){return CO.map.get(coKey(x.name))||CO.map.get(coKey2(x.name))||CO.map.get(coKey(x.kor));}
+function coCell(x){const c=coFind(x);if(!c)return '<td class="c"></td><td class="c"></td>';
+ const ext=/extend/i.test(c.checkout)||/extend/i.test(c.note);
+ return `<td class="c"${ext?' style="color:#ff0000"':''}>${esc(c.checkout||'')}${c.note&&!/^extend$/i.test(c.note)?`<div style="color:#ff0000;font-size:10.5px">${esc(c.note)}</div>`:''}</td><td class="c"></td>`;}
+function coNote(){if(!CO.rows.length)return '';const used=new Set((DATA&&DATA.graduates||[]).map(x=>coFind(x)).filter(Boolean));
+ const miss=CO.rows.filter(r=>!used.has(r));
+ return `<div class="src">📥 ${t('CHECK OUT imported','CHECK OUT 가져옴')}: ${CO.rows.length}${t(' rows',' 줄')} · ${esc(CO.at)} ${esc(CO.by)}${miss.length?` · <b style="color:#c00">${t('not on the graduate list','졸업자 명단에 없음')}: ${miss.map(r=>esc(r.name)+(r.room?' ('+esc(r.room)+')':'')).join(', ')}</b>`:''}</div>`;}
+async function coLoad(){CO={map:new Map(),rows:[],at:'',by:''};
+ try{const r=await fetch(`/api/watch?mode=checkout&week=${FROM}&campus=${CAMPUS}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});const j=await r.json();
+  if(j&&j.ok){CO.rows=j.rows||[];CO.rows.forEach(x=>{CO.map.set(coKey(x.name),x);CO.map.set(coKey2(x.name),x);});const l=CO.rows.reduce((a,x)=>x.at>a.at?x:a,{at:''});CO.at=l.at||'';CO.by=l.updated_by||'';}}catch(e){}
+ if(V==='weekly')render();}
+// .xlsx 읽기(외부 라이브러리 없이): ZIP 중앙 디렉터리 → 압축 해제(DecompressionStream) → sharedStrings·sheet1
+async function readXlsx(buf){const dv=new DataView(buf),u8=new Uint8Array(buf);let e=u8.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('not a zip');
+ const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const files={};const dec=new TextDecoder();
+ for(let i=0;i<n;i++){const meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+  const name=dec.decode(u8.slice(p+46,p+46+nl));p+=46+nl+xl+cl;
+  if(!/^xl\/(sharedStrings\.xml|worksheets\/sheet\d+\.xml|workbook\.xml)$/.test(name))continue;
+  const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);const raw=u8.slice(ds,ds+csz);
+  files[name]=meth===0?dec.decode(raw):await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();}
+ const X=t=>new DOMParser().parseFromString(t,'application/xml');
+ const ss=files['xl/sharedStrings.xml']?[...X(files['xl/sharedStrings.xml']).getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(x=>x.textContent).join('')):[];
+ const sh=Object.keys(files).filter(k=>/worksheets\/sheet\d+/.test(k)).sort()[0];if(!sh)throw new Error('no sheet');
+ const out=[];for(const row of X(files[sh]).getElementsByTagName('row')){const r=[];for(const c of row.getElementsByTagName('c')){const ref=c.getAttribute('r')||'';let col=0;for(const ch of ref.replace(/\d+/g,''))col=col*26+ch.charCodeAt(0)-64;
+   const tp=c.getAttribute('t'),v=c.getElementsByTagName('v')[0];let val=tp==='s'?ss[+(v&&v.textContent)]:tp==='inlineStr'?[...c.getElementsByTagName('t')].map(x=>x.textContent).join(''):(v?v.textContent:'');r[col-1]=String(val==null?'':val).trim();}
+  out.push(Array.from(r,x=>x||''));}
+ return out;}
+function readCsv(t){return t.replace(/\r/g,'').split('\n').map(l=>{const o=[];let cur='',q=false;for(let i=0;i<l.length;i++){const ch=l[i];if(q){if(ch==='"'&&l[i+1]==='"'){cur+='"';i++;}else if(ch==='"')q=false;else cur+=ch;}else if(ch==='"')q=true;else if(ch===','){o.push(cur.trim());cur='';}else cur+=ch;}o.push(cur.trim());return o;});}
+function coParse(rows){const hi=rows.findIndex(r=>r.some(c=>/^name$/i.test(c))&&r.some(c=>/check\s*out/i.test(c)));if(hi<0)throw new Error(t('Header with NAME and CHECK OUT not found','NAME·CHECK OUT 머리행을 찾지 못했습니다'));
+ const H=rows[hi].map(c=>c.toLowerCase().trim());const iN=H.indexOf('name'),iC=H.findIndex(c=>/check\s*out/.test(c)),iR=H.indexOf('room'),iT=H.indexOf('nat');
+ return rows.slice(hi+1).filter(r=>r[iN]&&!/^name$/i.test(r[iN])).map(r=>{const co=r[iC]||'';const extra=r.slice(iC+1).filter(Boolean).join(' ');
+  return {name:r[iN],nat:iT>=0?r[iT]||'':'',room:iR>=0?String(r[iR]||'').replace(/\.0$/,''):'',checkout:co,note:/^extend$/i.test(co)?'extend':extra};});}
+async function coImport(file){try{let rows;
+  if(/\.csv$/i.test(file.name))rows=readCsv(await file.text());else if(/\.xlsx$/i.test(file.name))rows=await readXlsx(await file.arrayBuffer());
+  else throw new Error(t('Please use .xlsx or .csv (PDF cannot be read)','.xlsx 또는 .csv 파일을 올려 주세요(PDF 는 읽을 수 없음)'));
+  const list=coParse(rows);if(!list.length)throw new Error(t('No rows found','가져올 줄이 없습니다'));
+  const g=(DATA&&DATA.graduates)||[];const tmp=new Map();list.forEach(x=>{tmp.set(coKey(x.name),x);tmp.set(coKey2(x.name),x);});
+  const hit=g.filter(x=>tmp.get(coKey(x.name))||tmp.get(coKey2(x.name))).length;
+  if(!confirm(t(`Import ${list.length} rows for the week ${FROM} (${CAMPUS})?\nMatched to the graduate list: ${hit} / ${g.length}\nThis replaces the previous import for this week.`,`${FROM} 주(${CAMPUS})에 ${list.length}줄을 가져올까요?\n졸업자 명단과 일치: ${hit} / ${g.length}\n이 주의 이전 가져오기 값은 바뀝니다.`)))return;
+  const r=await fetch(`/api/watch?mode=checkout&week=${FROM}&campus=${CAMPUS}`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({rows:list})});
+  const j=await r.json().catch(()=>null);if(!r.ok||!j||!j.ok)throw new Error((j&&j.error)||('HTTP '+r.status));
+  toast(t(`Imported ${j.saved} rows`,`${j.saved}줄 가져옴`));await coLoad();}
+ catch(e){toast('⚠ '+(e.message||e));}}
+
 function render(){const v=$('view');if(!v||!ME)return;
  document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v===V));
  v.innerHTML=V==='setup'?vSetup():V==='pickup'?vPickup():vWeekly();
  const go=$('go');if(go)go.onclick=()=>{const a=$('fFrom').value,b=$('fTo').value;if(a)FROM=a;if(b)TO=b;load(true);};
  const fc=$('fCamp');if(fc)fc.onchange=()=>{CAMPUS=fc.value;try{localStorage.setItem('smeag-ops-campus',CAMPUS);}catch(e){}DATA=null;DIFF=null;const a=$('fFrom').value,b=$('fTo').value;if(a)FROM=a;if(b)TO=b;load(true);};
  const ff=$('fFrom');if(ff)ff.onchange=()=>{const d=new Date(ff.value+'T00:00:00Z');if(!isNaN(d)){$('fTo').value=ymd(new Date(d.getTime()+6*864e5));}};
+ if(V==='weekly'){const act=v.querySelector('.ph .act');if(act&&!act.querySelector('#coImp')){const b=document.createElement('button');b.className='btn';b.id='coImp';b.textContent='📥 '+t('Import CHECK OUT','CHECK OUT 가져오기');
+   const f=document.createElement('input');f.type='file';f.accept='.xlsx,.csv';f.style.display='none';f.onchange=()=>{const fl=f.files&&f.files[0];f.value='';if(fl)coImport(fl);};b.onclick=()=>f.click();act.prepend(f);act.prepend(b);}}
  const x=v.querySelector('[data-xls]');if(x)x.onclick=()=>exportXls(x.dataset.xls);
  v.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>openList(+b.dataset.st,b.dataset.k));}
 
