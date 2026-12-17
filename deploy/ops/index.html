@@ -200,12 +200,14 @@ const CAMPS=[['CAPITAL','CAPITAL'],['ENCANTO','ENCANTO'],['CLASSIC','CLASSIC'],[
 const campOf=x=>String((x&&x.campus)||(CAMPUS==='ALL'?'':CAMPUS)||'').replace(/^SPARTA$/i,'ENCANTO').toUpperCase();
 let [FROM,TO]=weekOf(ph());
 const hashV=()=>{const h=location.hash.replace('#','');if(['weekly','pickup','setup'].includes(h))V=h;};hashV();
-window.addEventListener('hashchange',()=>{hashV();render();});
+window.addEventListener('hashchange',()=>{hashV();render();stuFromHash();});
+// 엑셀의 학생 이름 링크(/ops/#stu=이름) → 로그인 후 수강정보 조회창(읽기 전용, 수정 기능 없음)
+function stuFromHash(){const m=location.hash.match(/^#stu=(.+)$/);if(!m||!ME)return;const n=decodeURIComponent(m[1]);history.replaceState(null,'','#'+V);if(typeof openStu==='function')openStu(n,0);}
 
 // ── 로그인 ──
 async function me(){try{const r=await fetch('/api/auth?me',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});return r.ok?await r.json():null;}catch(e){return null;}}
 function showLogin(msg){$('app').style.display='none';$('login').style.display='grid';$('lmsg').textContent=msg||'';applyLang();}
-function enter(s){ME=s;$('login').style.display='none';$('app').style.display='block';
+function enter(s){setTimeout(stuFromHash,0);ME=s;$('login').style.display='none';$('app').style.display='block';
  $('nm').textContent=s.mb_name||s.mb_id;$('av').textContent=String(s.mb_name||s.mb_id||'·').slice(0,1).toUpperCase();applyLang();load(false);}
 $('lform').onsubmit=async ev=>{ev.preventDefault();const b=$('lbtn');if(b.disabled)return;b.disabled=true;$('lmsg').textContent='';
  try{const r=await fetch('/api/auth',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},
@@ -556,12 +558,13 @@ function xStyle(el,isCell){const cs=getComputedStyle(el);
 function buildXlsx(sheetEl,title){
  const rows=[];let r=0;const merges=[];const colW=[];const occ={};
  const put=(rr,cc,text,st)=>{(rows[rr]=rows[rr]||[])[cc]={text,st};};
- const textRows=[];
+ const textRows=[];const links=[];   // [행,열,주소] — 엑셀 셀 하이퍼링크(학생 → 우리 사이트 조회 화면, 항공편 → 항공편 정보)
  const cellTxt=td=>{const c=td.cloneNode(true);c.querySelectorAll('.live').forEach(e=>e.remove());c.querySelectorAll('br').forEach(b=>b.replaceWith(' '));return c.textContent.replace(/\s+/g,' ').trim();};
  const emitTable=tb=>{const trs=[...tb.rows];const base=r;
    trs.forEach((tr,ri)=>{let c=0;[...tr.cells].forEach(td=>{while(occ[(base+ri)+':'+c])c++;
      const rs=td.rowSpan||1,cspan=td.colSpan||1;const txt=cellTxt(td);const st=xStyle(td,true);
-     put(base+ri,c,txt,st);for(let i=0;i<rs;i++)for(let j=0;j<cspan;j++){occ[(base+ri+i)+':'+(c+j)]=1;if(i||j)put(base+ri+i,c+j,'',st);}
+     put(base+ri,c,txt,st);{const su=td.querySelector('.stu[data-n]'),fa=td.querySelector('a.fl');const url=su?`${location.origin}/ops/#stu=${encodeURIComponent(su.dataset.n)}`:fa?fa.href:'';if(url&&txt)links.push([base+ri,c,url]);}
+     for(let i=0;i<rs;i++)for(let j=0;j<cspan;j++){occ[(base+ri+i)+':'+(c+j)]=1;if(i||j)put(base+ri+i,c+j,'',st);}
      if(rs>1||cspan>1)merges.push([base+ri,c,base+ri+rs-1,c+cspan-1]);
      if(cspan===1){const w=td.getBoundingClientRect().width;colW[c]=Math.max(colW[c]||0,w);}c+=cspan;});});
    r=base+trs.length+1;};
@@ -586,7 +589,7 @@ function buildXlsx(sheetEl,title){
  const colL=n=>{let s='';n++;while(n){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=(n-m-1)/26;}return s;};
  let sd='';rows.forEach((row,ri)=>{if(!row)return;let cells='';row.forEach((c,ci)=>{if(!c)return;const s=sid(c.st);cells+=c.text?`<c r="${colL(ci)}${ri+1}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${XE(c.text)}</t></is></c>`:`<c r="${colL(ci)}${ri+1}" s="${s}"/>`;});sd+=`<row r="${ri+1}">${cells}</row>`;});
  const cols=colW.map((w,i)=>w?`<col min="${i+1}" max="${i+1}" width="${Math.max(4,Math.min(60,(w/7).toFixed(1)))}" customWidth="1"/>`:'').join('');
- const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>${cols?`<cols>${cols}</cols>`:''}<sheetData>${sd}</sheetData>${merges.length?`<mergeCells count="${merges.length}">${merges.map(m=>`<mergeCell ref="${colL(m[1])}${m[0]+1}:${colL(m[3])}${m[2]+1}"/>`).join('')}</mergeCells>`:''}<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>`;
+ const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>${cols?`<cols>${cols}</cols>`:''}<sheetData>${sd}</sheetData>${merges.length?`<mergeCells count="${merges.length}">${merges.map(m=>`<mergeCell ref="${colL(m[1])}${m[0]+1}:${colL(m[3])}${m[2]+1}"/>`).join('')}</mergeCells>`:''}${links.length?`<hyperlinks>${links.map((l,k)=>`<hyperlink ref="${colL(l[1])}${l[0]+1}" r:id="rIdL${k+1}"/>`).join('')}</hyperlinks>`:''}<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>`;
  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
  const nm=XE(String(title||'Sheet1').replace(/[\\/?*\[\]:]/g,' ').slice(0,31));
  const files={'[Content_Types].xml':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
@@ -594,6 +597,7 @@ function buildXlsx(sheetEl,title){
   'xl/workbook.xml':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${nm||'Sheet1'}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
   'xl/_rels/workbook.xml.rels':`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
   'xl/worksheets/sheet1.xml':sheet,'xl/styles.xml':styles};
+ if(links.length)files['xl/worksheets/_rels/sheet1.xml.rels']=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${links.map((l,k)=>`<Relationship Id="rIdL${k+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${XE(l[2])}" TargetMode="External"/>`).join('')}</Relationships>`;
  return zipStore(files);}
 // 무압축(STORE) ZIP
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();

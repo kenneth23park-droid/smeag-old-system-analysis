@@ -1158,3 +1158,13 @@
 - 2026-12-17 (이어서) **학생 팝업 방 이력도 클릭**: 이름 클릭 팝업·숫자 명단 학생 팝업의 '방 이력' ROOM 칸 → 같은 현황판(학생 블록 선택·마지막 칸 커서). M-LIST 규칙대로 IN=그 방 그날 시작 블록, OUT=그날 끝나는 블록, MOVE=이전 방(끝)·이후 방(시작) 링크 2개. 현황판을 팝업 위(z 60)로, ESC 는 맨 위 현황판만 닫음(아래 팝업 유지).
   · 검증(라이브): 이정길 방 이력 4줄 모두 → 12월 12-18 E(18칸)/2027-01 01-29 E(26칸) 포커스, ESC 후 이름 팝업 유지 / 숫자 명단 학생 → Amethyst(AM)_M 2027-01-30 E.
 - 2026-12-17 (이어서) CHECK OUT 가져오기에 **PDF 지원**(pdf.js 4.10.38 Apache-2.0 을 deploy/ops/vendor/pdfjs 에 포함, PDF 고를 때만 로드) — 머리행 NAME·ROOM·CHECK OUT x위치로 칸 구분·y 근접 글자 한 줄. 사용자 PDF 42줄 전부 정확히 읽음, 졸업자 37명 DEP. TIME 채움(5명 명단 외 표시). 시험 행 삭제. **항공편명 클릭 → Flightradar24 항공편 페이지(새 탭)**: Pick-up·Setup PICKUP 칸, no need·TBA 제외. 배포.
+- 2026-12-17 (이어서) **엑셀 셀 링크**: 내보낸 .xlsx 의 학생 이름 → https://smeag-bay.vercel.app/ops/#stu=이름 (로그인 후 수강정보 조회창, 읽기 전용·수정 칸 없음), 항공편명 → Flightradar24. OOXML hyperlinks + sheet rels. 로컬 검증 Weekly 46·Pick-up 42·Setup 26 링크, #stu= 진입 시 조회창 열림. 배포.
+
+## 2026-12-17 신규 학생 등록: 재등록·나라별 조건 자동 대입 + 직원 가이드
+- 요청: 등록 시 재등록 학생·나라별 조건을 가져와 한꺼번에 계산하거나 팝업으로 확인(재등록 → 입학금 10만원 면제, 일본인 환율 0.4), 운영하면서 직원이 배우도록 가이드 표시.
+- 0.4 해석: DB 기록상 일본 학생 EXCHANGE RATE = 0.38(¥→₱), 그 외 $→₱ 55~61 → **일본 ¥→₱ 0.4 고정**으로 적용.
+- 데스크톱 `openStudentNew`: RE-REGISTRATION 행(체크·🔎 지난 등록 찾기). 영문/한글 이름 입력(change) 시 `/api/data?stucourse=` 로 지난 등록 조회(cancel·paycancel 제외) → 있으면 팝업(지난 등록 표 + 직원 가이드) [같은 학생 — 입학금 면제] / [다른 사람]. 예상 비용 REGIST 취소선 → 0, 일본은 센터 납부 ≈ ₱(×0.4) 표시. 하단 「📘 적용 조건 가이드(직원용)」: 통화·학비표 연도·입학금(재등록)·단기 요금·센터 환율을 이유와 함께.
+- 저장: 계산값을 함께 저장 — fee_regist1(재등록 0)·fee_class1·fee_dorm1·exchange_rate(일본 0.4), 재등록이면 STAFF COMMENT 에 `RE-REGISTRATION (prev #idx): registration fee waived`. 서버 STUDENT_COLS + `app.student_create` 허용칸 추가(migration/schema/student_create.sql, 라이브 적용).
+- 수정 화면 CENTER PAY INFO: 일본 학생은 환율 비어 있으면 0.4, 단위 표기 ¥ → ₱ + 가이드 배지.
+- 모바일 `mvOpenStudentNew`: 같은 재등록 조회(시트 안 확인 박스)·가이드·입학금/환율 저장.
+- 배포 smeag-bay + alias. Playwright 라이브: JAP 'Hirose Keigo' → 팝업 3건 → 면제 → REGIST ¥15,000→0, TUITION ¥108,000, DORM ¥116,000, ₱89,600(×0.4), 가이드 정상, 콘솔 오류 0. (실제 저장은 실데이터 생성이라 시험 안 함.)
