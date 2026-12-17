@@ -1,0 +1,316 @@
+// ============================================================================
+// /api/watch — CAPITAL 주간 명단 변경감지 + 카카오톡 알림 (서버 실행, 2026-12-17)
+// · 호출자: Supabase pg_cron(매시 07분) → POST /api/watch  (헤더 x-watch-secret = env WATCH_SECRET)
+// · smeadmin(구전산) 화면을 **읽기(GET)만** 한다. 로그인 계정 = env SMEADMIN_ID / SMEADMIN_PW.
+// · 읽는 화면: ROOM M-LIST(IN/MOVE) · 학생등록통합관리 · 연장학생통합관리 (이번 주 목~수, 필리핀 시간)
+// · 직전 명단 = app.watch_snapshot, 카카오 토큰 = app.notify_kakao (만료 시 refresh 후 저장)
+// · 바뀌면 카카오톡 "나에게 보내기" 1회. 로그인 실패 등 오류는 상태가 바뀔 때만 1회 알림(매시간 반복 방지).
+// ============================================================================
+import pg from "pg";
+import crypto from "node:crypto";
+
+export const maxDuration = 60;   // 화면 실시간 조회는 페이지 수가 많아 동시 4페이지로 읽는다
+const BASE = "http://smeadmin.com/gnuboard4";
+const PG = {
+  host: process.env.PG_HOST, port: Number(process.env.PG_PORT || 5432), database: process.env.PG_DB || "postgres",
+  user: process.env.PG_USER, password: process.env.PG_PASS, ssl: { rejectUnauthorized: false },
+};
+
+// ── smeadmin 세션(쿠키) ─────────────────────────────────────────────────────
+function mergeCookies(jar, res) {
+  const raw = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [res.headers.get("set-cookie") || ""];
+  for (const c of raw) { const m = String(c).match(/^\s*([^=;]+)=([^;]*)/); if (m) jar[m[1]] = m[2]; }
+}
+const cookieStr = (jar) => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join("; ");
+async function decode(res) {
+  const buf = Buffer.from(await res.arrayBuffer());
+  let txt = new TextDecoder("utf-8").decode(buf);
+  const m = txt.match(/charset=["']?([\w-]+)/i) || String(res.headers.get("content-type") || "").match(/charset=([\w-]+)/i);
+  if (m && !/utf-?8/i.test(m[1])) { try { txt = new TextDecoder(m[1].toLowerCase()).decode(buf); } catch (_) {} }
+  return txt;
+}
+const DIAG = [];
+async function login(jar) {
+  const id = process.env.SMEADMIN_ID, pw = process.env.SMEADMIN_PW;
+  if (!id || !pw) throw new Error("NO_SMEADMIN_ACCOUNT");
+  const r0 = await fetch(`${BASE}/bbs/login.php`, { redirect: "manual" }); mergeCookies(jar, r0);
+  const body = new URLSearchParams({ mb_id: id, mb_password: pw, url: "/gnuboard4/adm/room_move_list2.php" });
+  const r = await fetch(`${BASE}/bbs/login_check.php`, { method: "POST", redirect: "manual",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: cookieStr(jar), Referer: `${BASE}/bbs/login.php` }, body });
+  mergeCookies(jar, r);
+  const lt = await decode(r).catch(() => "");
+  DIAG.push({ step: "login", r0: r0.status, status: r.status, location: r.headers.get("location"), cookies: Object.keys(jar),
+    alert: (lt.match(/alert\((['"])(.*?)\1/) || [])[2] || "", replace: ((lt.match(/location\.(?:replace|href)\s*[=(]\s*['"]([^'"]+)/) || [])[1] || "").split("?")[0], len: lt.length });
+}
+async function getPage(jar, path) {
+  const r = await fetch(BASE + path, { headers: { Cookie: cookieStr(jar) }, redirect: "manual" });
+  mergeCookies(jar, r);
+  if (r.status >= 300 && r.status < 400) { DIAG.push({ step: "get", path: path.split("?")[0], status: r.status, location: String(r.headers.get("location") || "").split("?")[0] }); throw new Error("LOGGED_OUT"); }
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const txt = await decode(r);
+  if (/login|로그인/i.test(txt) && !/ROOM|객실/.test(txt)) { DIAG.push({ step: "get", path: path.split("?")[0], status: r.status, title: (txt.match(/<title>([^<]*)/i) || [])[1] || "", alert: (txt.match(/alert\((['"])(.*?)\1/) || [])[2] || "", len: txt.length }); throw new Error("LOGGED_OUT"); }
+  return txt;
+}
+// 레거시 HTML 은 닫히지 않은 태그가 많아 DOM 파서가 중간에 멈춘다 → 행(<tr>)·칸(<td|th>)을 직접 잘라 읽는다.
+const ENT = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
+const cellText = (h) => h.replace(/<br\s*\/?>/gi, " ").replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]*>/g, "")
+  .replace(/&(nbsp|amp|lt|gt|quot|#39);/g, (_, k) => ENT[k]).replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n))
+  .replace(/\s+/g, " ").trim();
+function rowsOf(html) {
+  html = String(html).replace(/<!--[\s\S]*?-->/g, "");   // 주석 속 <td> 가 칸을 늘리지 않도록
+  const out = [];
+  for (const m of html.matchAll(/<tr\b[^>]*>([\s\S]*?)(?=<tr\b|<\/table>)/gi)) {
+    const cells = [...m[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)(?=<t[dh]\b|<\/tr>|$)/gi)].map((c) => cellText(c[1]));
+    if (cells.length > 5) out.push(cells);
+  }
+  return out;
+}
+// 머리행(hk 포함·re 일치) 뒤에 오는, 같은 칸 수의 행들
+function table(html, re, hk) {
+  const rows = rowsOf(html);
+  const hi = rows.findIndex((r) => r.includes(hk) && re.test(r.join(" ")));
+  DIAG.push({ step: "table", rows: rows.length, header: hi, hk, h0: (rows[0] || []).slice(0, 18).join("|").slice(0, 160) });
+  if (hi < 0) return [];
+  const n = rows[hi].length;
+  return [rows[hi], ...rows.slice(hi + 1).filter((r) => r.length === n && !r.includes(hk))];
+}
+function pages(html) {
+  return [...new Set([...html.matchAll(/href=["'][^"']*page=(\d+)/gi)].map((m) => +m[1]))].filter((p) => p > 1);
+}
+async function readAll(jar, path, re, hk) {
+  const d1 = await getPage(jar, path);
+  let rows = table(d1, re, hk);
+  const rest = pages(d1);
+  for (let i = 0; i < rest.length; i += 4) {          // 4페이지씩 동시에(읽기만)
+    const got = await Promise.all(rest.slice(i, i + 4).map((p) => getPage(jar, `${path}&page=${p}`)));
+    got.forEach((h) => { rows = rows.concat(table(h, re, hk)); });
+  }
+  const H = rows.find((r) => r.includes(hk)) || [];
+  return { H, rows: rows.filter((r) => !r.includes(hk)) };
+}
+function weekPH() {
+  const ph = new Date(Date.now() + 8 * 3600e3);
+  const back = (ph.getUTCDay() + 7 - 4) % 7;
+  const thu = new Date(ph.getTime() - back * 864e5), wed = new Date(thu.getTime() + 6 * 864e5);
+  return [thu.toISOString().slice(0, 10), wed.toISOString().slice(0, 10)];
+}
+async function snapshot() {
+  const [S, E] = weekPH(); const jar = {};
+  await login(jar);
+  const A = await readAll(jar, `/adm/room_move_list2.php?s_campus=CAPITAL&check_name=&now_status=&s_date=${S}&e_date=${E}&uhak=&stx=`, /PICKUP/, "NAME");
+  const ix = (k) => A.H.findIndex((h) => h.replace(/0/g, "O").toUpperCase() === k);
+  const lines = [], rec = [];
+  A.rows.filter((r) => r[ix("ORDER")] !== "OUT").forEach((r) => {
+    const o = { src: "M-LIST", order: r[ix("ORDER")], name: r[ix("NAME")], before: r[ix("BEFORE")], after: r[ix("AFTER")], dday: r[ix("D-DAY")], pickup: r[ix("PICKUP")], peri: r[ix("PERI")], cond: r[ix("COND")] };
+    rec.push(o);
+    lines.push(["M-LIST", o.order, o.name, r[ix("NAT")], r[ix("AGE")], r[ix("SEX")], o.before, o.after, o.dday, o.pickup, o.peri, o.cond].join(" | "));
+  });
+  const okRoom = (x) => /CAPITAL|Am-|X-|S-|S hotel|Amethyst|미배정/i.test(x || "") && !/ENCANTO/i.test(x || "");
+  for (const [fn, kind] of [["student_tution_fee_list3.php", "등록"], ["student_tution_fee_list4.php", "연장"]]) {
+    const B = await readAll(jar, `/adm/${fn}?search_condition=departure&s_date=${S}&e_date=${E}&pay_status=&bank=&uhak=&stx=`, /객실/, "이름");
+    const j = (k) => B.H.indexOf(k);
+    B.rows.filter((r) => okRoom(r[j("객실")])).forEach((r) =>
+      lines.push([kind, r[j("이름")], r[j("국적")], r[j("나이")], r[j("객실")], r[j("출발일")] + "~" + r[j("종료일")], r[j("기간")], r[j("상태")]].join(" | ")));
+  }
+  return { S, E, lines };
+}
+
+// ── 카카오톡 나에게 보내기 ────────────────────────────────────────────────────
+async function kakaoPost(url, data, token) {
+  const r = await fetch(url, { method: "POST", body: new URLSearchParams(data),
+    headers: { "Content-Type": "application/x-www-form-urlencoded;charset=utf-8", ...(token ? { Authorization: "Bearer " + token } : {}) } });
+  let j = {}; try { j = await r.json(); } catch (_) {}
+  return { status: r.status, j };
+}
+async function kakaoSend(c, text) {
+  const { rows } = await c.query("select rest_key, client_secret, access_token, refresh_token from app.notify_kakao where id = 1");
+  const k = rows[0]; if (!k) return "NO_KAKAO";
+  const tpl = { object_type: "text", text: text.slice(0, 200), button_title: "M-LIST",
+    link: { web_url: `${BASE}/adm/room_move_list2.php?s_campus=CAPITAL`, mobile_web_url: `${BASE}/adm/room_move_list2.php?s_campus=CAPITAL` } };
+  let token = k.access_token;
+  for (let i = 0; i < 2; i++) {
+    const r = await kakaoPost("https://kapi.kakao.com/v2/api/talk/memo/default/send", { template_object: JSON.stringify(tpl) }, token);
+    if (r.status === 200) return "OK";
+    if (r.status !== 401 || i) return "FAIL " + r.status;
+    const data = { grant_type: "refresh_token", client_id: k.rest_key, refresh_token: k.refresh_token || "" };
+    if (k.client_secret) data.client_secret = k.client_secret;
+    const t = await kakaoPost("https://kauth.kakao.com/oauth/token", data);
+    if (!t.j.access_token) return "FAIL refresh " + t.status;
+    token = t.j.access_token;
+    await c.query("update app.notify_kakao set access_token = $1, refresh_token = coalesce($2, refresh_token), updated_at = now() where id = 1",
+      [token, t.j.refresh_token || null]);
+  }
+  return "FAIL";
+}
+
+// ── 요약 문장 ────────────────────────────────────────────────────────────────
+const nm = (l) => (l.split(" | ")[0] === "M-LIST" ? l.split(" | ")[2] : l.split(" | ")[1]) || "";
+function summary(add, del) {
+  const a = new Set(add.map(nm)), d = new Set(del.map(nm));
+  const changed = [...a].filter((x) => d.has(x)), added = [...a].filter((x) => !d.has(x)), removed = [...d].filter((x) => !a.has(x));
+  const part = (label, arr) => (arr.length ? `${label} ${arr.length}(${arr.slice(0, 3).join(", ")}${arr.length > 3 ? "…" : ""})` : "");
+  return `[SMEAG] CAPITAL 명단 변경: ` + [part("추가", added), part("빠짐", removed), part("변경", changed)].filter(Boolean).join(" · ");
+}
+
+
+// ── 화면용 실시간 명단 (Weekly Report · Pick-up · Setup) ───────────────────────────────
+// /ops/ 의 Search·Update → POST /api/watch?mode=live&from=&to= (로그인 세션 필요, 카카오 없음)
+// M-LIST 는 4주(상태 집계용), 등록·연장 통합은 선택 기간만 읽는다. 모두 GET 읽기.
+const SECRET_S = process.env.AUTH_SESSION_SECRET || "CHANGE_ME_dev_only_secret";
+function sessionOf(req) {
+  const raw = req.headers.cookie || ""; let tok = null;
+  for (const part of raw.split(";")) { const i = part.indexOf("="); if (i > 0 && part.slice(0, i).trim() === "sme_session") tok = decodeURIComponent(part.slice(i + 1).trim()); }
+  if (!tok) return null;
+  try {
+    const [p1, p2, p3] = tok.split("."); const exp = crypto.createHmac("sha256", SECRET_S).update(`${p1}.${p2}`).digest("base64url");
+    const a = Buffer.from(p3 || ""), b = Buffer.from(exp); if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const body = JSON.parse(Buffer.from(p2, "base64url").toString("utf8"));
+    return typeof body.exp === "number" && body.exp < Date.now() / 1000 ? null : body;
+  } catch { return null; }
+}
+// Students' status 숫자 클릭 → 명단(화면 표시용 최소 필드)
+const stuPick = (x) => ({ date: x.date, kind: x.kind, name: x.name, kor: x.kor, nat: x.nat, age: x.age, sex: x.sex, depart: x.depart, flight: x.flight,
+  weeks: x.weeks, period: x.period, course: x.course, agency: x.agency, before: x.before, after: x.after, cond: x.cond || "", sidx: x.sidx || 0 });
+const isYmd = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || ""));
+const addDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+async function liveSchedule(from, to) {
+  const jar = {}; await login(jar);
+  const sat = addDays(from, (6 - new Date(from + "T00:00:00Z").getUTCDay() + 7) % 7);
+  const mFrom = addDays(sat, -6) < from ? addDays(sat, -6) : from, mTo = addDays(sat, 21) > to ? addDays(sat, 21) : to;
+  const A = await readAll(jar, `/adm/room_move_list2.php?s_campus=CAPITAL&check_name=&now_status=&s_date=${mFrom}&e_date=${mTo}&uhak=&stx=`, /PICKUP/, "NAME");
+  const ix = (k) => A.H.findIndex((h) => h.replace(/0/g, "O").toUpperCase() === k);
+  const fee = [];
+  for (const [fn, kind] of [["student_tution_fee_list3.php", "reg"], ["student_tution_fee_list4.php", "ext"]]) {
+    const B = await readAll(jar, `/adm/${fn}?search_condition=departure&s_date=${from}&e_date=${to}&pay_status=&bank=&uhak=&stx=`, /객실/, "이름");
+    const j = (k) => B.H.indexOf(k);
+    B.rows.forEach((r) => fee.push({ kind, name: r[j("이름")], nat: r[j("국적")], age: r[j("나이")], sex: r[j("성별")], dep: r[j("출발일")], end: r[j("종료일")], weeks: r[j("기간")], status: r[j("상태")], room: r[j("객실")] }));
+  }
+  // 과정명·시작~종료일: 수강등록관리(student_list) — 출발일 범위(신입·연장) 우선, 그다음 CAPITAL 재학생(졸업자 등)
+  const course = new Map();
+  for (const q of [`search_condition=departure&s_date=${from}&e_date=${to}&campus_condition=CAPITAL`, `search_condition=present&campus_condition=CAPITAL`]) {
+    const C = await readAll(jar, `/adm/student_list.php?${q}`, /연수코스/, "연수코스");
+    const ci = (f) => C.H.findIndex(f);
+    const iEn = ci((h) => /^이름\(영문\)/.test(h)), iKo = ci((h) => h === "이름"), iC = ci((h) => h === "연수코스"),
+          iS = ci((h) => h === "시작일"), iE = ci((h) => h === "종료일");
+    C.rows.forEach((r) => {
+      const v = { course: r[iC] || "", period: r[iS] && r[iE] ? `${r[iS]}~${r[iE]}` : "" };
+      for (const k of [r[iEn], r[iKo]]) { const kk = String(k || "").trim().toLowerCase(); if (kk && !course.has(kk)) course.set(kk, v); }
+    });
+  }
+  const okRoom = (x) => /CAPITAL|Am-|X-|S-|S hotel|Amethyst|미배정/i.test(x || "") && !/ENCANTO/i.test(x || "");
+  const norm = (x) => String(x || "").trim().toLowerCase();
+  const feeBy = new Map(); fee.forEach((f) => { if (!feeBy.has(norm(f.name))) feeBy.set(norm(f.name), f); });
+  const clean = (x) => (/^-+$/.test(String(x || "").trim()) ? "" : String(x || "").trim());
+  const all = A.rows.map((r) => {
+    const kind = (r[ix("ORDER")] || "").toUpperCase(), name = r[ix("NAME")], kor = r[ix("KOR")];
+    const f = feeBy.get(norm(name)) || feeBy.get(norm(kor));
+    const cs = course.get(norm(name)) || course.get(norm(kor));
+    const cond = r[ix("COND")] || "";
+    const b = clean(r[ix("BEFORE")]), a = clean(r[ix("AFTER")]);
+    const before = kind === "IN" ? "-" : b, after = kind === "IN" ? b : kind === "OUT" ? "-" : a;
+    return { date: r[ix("D-DAY")], kind, name, kor, nat: (r[ix("NAT")] || "").toUpperCase(), age: r[ix("AGE")], sex: r[ix("SEX")],
+      depart: r[ix("DEPA")], flight: clean(r[ix("PICKUP")]), weeks: r[ix("PERI")],
+      period: (cs && cs.period) || (f ? `${f.dep}~${f.end}` : ""), course: (cs && cs.course) || "",
+      agency: r[ix("AGENCY")], before, after, cond, status: /EXTEND|연장/i.test(cond) ? "extend" : /관리|CHECK/i.test(cond) ? "checking" : "normal",
+      toCapital: okRoom(after), fromCapital: okRoom(before) };
+  });
+  const inWin = all.filter((x) => x.date >= from && x.date <= to);
+  const ext = (x) => x.status === "extend", chk = (x) => x.status === "checking";
+  const hasRoom = (x) => String(x.after || "").replace(/[\s\/-]/g, "") !== "";   // 방 비어 있음(예: 수업이 기간 뒤 시작) → 메모로
+  const extNames = new Set(all.filter((x) => x.kind === "IN" && ext(x)).map((x) => norm(x.name)));
+  const grad = (x) => x.kind === "OUT" && !ext(x) && !extNames.has(norm(x.name));
+  const out = {
+    source: "smeadmin", at: new Date().toISOString(), window: { from, to },
+    newIn: inWin.filter((x) => x.kind === "IN" && !ext(x) && !chk(x) && hasRoom(x)),
+    checking: inWin.filter((x) => x.kind === "IN" && (chk(x) || (!ext(x) && !hasRoom(x)))),
+    extend: inWin.filter((x) => x.kind === "IN" && ext(x)),
+    roomChange: inWin.filter((x) => x.kind === "MOVE" && x.toCapital),
+    transfer: inWin.filter((x) => x.kind === "MOVE" && !x.toCapital),
+    graduates: inWin.filter(grad), status: [],
+  };
+  // M-LIST 에 없는 방 미배정(Outsider 등) 신규 등록 학생
+  const seen = new Set(all.flatMap((x) => [norm(x.name), norm(x.kor)]));
+  fee.filter((f) => f.kind === "reg" && /미배정/.test(f.room || "") && !/취소|cancel/i.test(f.status || "") && !seen.has(norm(f.name)))
+    .forEach((f) => out.newIn.push({ date: f.dep, kind: "IN", name: f.name, kor: f.name, nat: f.nat, age: f.age, sex: /여|F/i.test(f.sex || "") ? "F" : "M",
+      depart: f.dep, flight: "", weeks: f.weeks, period: `${f.dep}~${f.end}`, course: ((course.get(norm(f.name)) || {}).course) || "", before: "-", after: f.room, status: "normal", toCapital: true, fromCapital: false }));
+  // 아직 과정명이 없는 학생은 이름 검색으로 보완(최대 12명, 동시 4건)
+  const miss = [...new Set([...out.newIn, ...out.extend, ...out.transfer, ...out.graduates, ...out.roomChange]
+    .filter((x) => !x.course).map((x) => String(x.name || "").replace(/^for\s+/i, "").trim()).filter(Boolean))].slice(0, 12);
+  for (let i = 0; i < miss.length; i += 4) {
+    await Promise.all(miss.slice(i, i + 4).map(async (nm) => {
+      try {
+        const C = await readAll(jar, `/adm/student_list.php?stx=${encodeURIComponent(nm)}`, /연수코스/, "연수코스");
+        const ci = (f) => C.H.findIndex(f);
+        const iEn = ci((h) => /^이름\(영문\)/.test(h)), iC = ci((h) => h === "연수코스"), iS = ci((h) => h === "시작일"), iE = ci((h) => h === "종료일");
+        const hit = C.rows.filter((r) => norm(r[iEn]) === norm(nm) && r[iC]).sort((p, q) => String(q[iS]).localeCompare(String(p[iS])))[0];
+        if (hit) course.set(norm(nm), { course: hit[iC], period: hit[iS] && hit[iE] ? `${hit[iS]}~${hit[iE]}` : "" });
+      } catch (_) {}
+    }));
+  }
+  for (const arr of [out.newIn, out.extend, out.transfer, out.graduates, out.roomChange]) arr.forEach((x) => {
+    if (x.course) return; const c = course.get(norm(String(x.name || "").replace(/^for\s+/i, ""))); if (c) { x.course = c.course; if (!x.period) x.period = c.period; }
+  });
+  for (let w = 0; w < 4; w++) {
+    const b = addDays(sat, w * 7), a = addDays(b, -6), wk = all.filter((x) => x.date >= a && x.date <= b);
+    const L = { new: wk.filter((x) => x.kind === "IN" && !ext(x) && !chk(x)), extension: wk.filter((x) => x.kind === "IN" && ext(x)), graduation: wk.filter(grad) };
+    for (const arr of Object.values(L)) arr.forEach((x) => { if (x.course) return; const c = course.get(norm(String(x.name || "").replace(/^for\s+/i, ""))) || course.get(norm(x.kor)); if (c) { x.course = c.course; if (!x.period) x.period = c.period; } });
+    out.status.push({ date: b, from: a, new: L.new.length, extension: L.extension.length, graduation: L.graduation.length, lists: { new: L.new.map(stuPick), extension: L.extension.map(stuPick), graduation: L.graduation.map(stuPick) } });
+  }
+  return out;
+}
+
+export default async function handler(req, res) {
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  const url = new URL(req.url, "http://x");
+  if (url.searchParams.get("mode") === "live") {               // 화면용: 로그인 세션(스케줄 역할 또는 Lv8+)
+    const bySecret = !!process.env.WATCH_SECRET && req.headers["x-watch-secret"] === process.env.WATCH_SECRET;
+    const ses = bySecret ? { role: "ops_schedule" } : sessionOf(req);
+    if (!ses) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: "no_session" })); }
+    if (ses.role !== "ops_schedule" && Number(ses.mb_level || 0) < 8) { res.statusCode = 403; return res.end(JSON.stringify({ ok: false, error: "forbidden" })); }
+    const from = url.searchParams.get("from"), to = url.searchParams.get("to");
+    if (!isYmd(from) || !isYmd(to) || to < from || Date.parse(to) - Date.parse(from) > 31 * 864e5) { res.statusCode = 400; return res.end(JSON.stringify({ ok: false, error: "bad_range" })); }
+    DIAG.length = 0;
+    try { const sc = await liveSchedule(from, to); return res.end(JSON.stringify({ ok: true, schedule: sc, ...(bySecret && req.headers["x-watch-debug"] ? { diag: DIAG } : {}) })); }
+    catch (e) { res.statusCode = 502; return res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) })); }
+  }
+  const secret = process.env.WATCH_SECRET;
+  if (!secret || req.headers["x-watch-secret"] !== secret) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false })); }
+  DIAG.length = 0;
+  const c = new pg.Client(PG); await c.connect();
+  const log = (result, detail) => c.query("insert into app.watch_log(result, detail) values ($1, $2)", [result, detail]).catch(() => {});
+  try {
+    const st = (await c.query("select meta from app.watch_snapshot where key = 'state'")).rows[0];
+    const lastErr = st && st.meta && st.meta.error;
+    let snap;
+    try { snap = await snapshot(); }
+    catch (e) {
+      const msg = String((e && e.message) || e);
+      let kk = "";
+      // 계정 미설정은 설치 중 상태라 카카오는 보내지 않는다. 그 외 오류는 상태가 바뀔 때만 1회.
+      if (lastErr !== msg && msg !== "NO_SMEADMIN_ACCOUNT") kk = await kakaoSend(c, `[SMEAG] smeadmin 읽기 실패: ${msg === "LOGGED_OUT" ? "로그인 확인 필요" : msg}`);
+      await c.query(`insert into app.watch_snapshot(key, meta, at) values ('state', $1, now())
+                     on conflict (key) do update set meta = excluded.meta, at = now()`, [{ error: msg }]);
+      await log("ERROR", { error: msg, kakao: kk || "skip(same error)" });
+      res.statusCode = 200; return res.end(JSON.stringify({ ok: false, result: "ERROR", error: msg, kakao: kk || "skip", ...(req.headers["x-watch-debug"] ? { diag: DIAG } : {}) }));
+    }
+    if (lastErr) await c.query("update app.watch_snapshot set meta = '{}'::jsonb, at = now() where key = 'state'");
+    const key = `capital:${snap.S}`;
+    const prev = (await c.query("select lines, at from app.watch_snapshot where key = $1", [key])).rows[0];
+    await c.query(`insert into app.watch_snapshot(key, lines, meta, at) values ($1, $2, $3, now())
+                   on conflict (key) do update set lines = excluded.lines, meta = excluded.meta, at = now()`,
+      [key, JSON.stringify(snap.lines), { from: snap.S, to: snap.E }]);
+    if (req.headers["x-watch-debug"]) return res.end(JSON.stringify({ ok: true, result: "DEBUG", n: snap.lines.length, sample: snap.lines.slice(0, 2).map((l) => l.split(" | ").slice(0, 3).join(" | ")), diag: DIAG }));
+    if (!prev) { await log("BASELINE", { week: snap.S, n: snap.lines.length }); return res.end(JSON.stringify({ ok: true, result: "BASELINE", n: snap.lines.length })); }
+    const P = new Set(prev.lines), N = new Set(snap.lines);
+    const add = snap.lines.filter((l) => !P.has(l)), del = prev.lines.filter((l) => !N.has(l));
+    if (!add.length && !del.length) { await log("NOCHANGE", { week: snap.S, n: snap.lines.length }); return res.end(JSON.stringify({ ok: true, result: "NOCHANGE", n: snap.lines.length })); }
+    const text = summary(add, del);
+    const kk = await kakaoSend(c, text);
+    await log("CHANGED", { week: snap.S, add, del, text, kakao: kk });
+    return res.end(JSON.stringify({ ok: true, result: "CHANGED", added: add.length, removed: del.length, kakao: kk }));
+  } catch (e) {
+    console.error("[/api/watch]", (e && e.message) || e);
+    res.statusCode = 500; return res.end(JSON.stringify({ ok: false, error: "server_error" }));
+  } finally { await c.end().catch(() => {}); }
+}

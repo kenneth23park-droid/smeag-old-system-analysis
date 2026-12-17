@@ -323,6 +323,12 @@ export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   const session = verifySession(readCookie(req, COOKIE));
   if (!session) return send(res, 401, { ok: false, error: "no_session", message: "로그인 세션이 없습니다. 다시 로그인하세요." });
+  // 역할 제한(app.member_role): 'ops_schedule' 계정은 Weekly Report·Pick-up·Setup(/ops/) 조회만 허용.
+  if (session && session.role === "ops_schedule") {
+    res.statusCode = 403; res.setHeader("Content-Type", "application/json; charset=utf-8");
+    return res.end(JSON.stringify({ ok: false, error: "forbidden_role",
+      message: "이 계정은 Weekly Report · Pick-up · Setup 화면만 사용할 수 있습니다." }));
+  }
   const actor = S(session.mb_id, 40) || "admin";
   try {
     const c = await getClient();

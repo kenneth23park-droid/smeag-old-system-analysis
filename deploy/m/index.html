@@ -267,7 +267,7 @@ setTimeout(function(){try{window.REAL=REAL;window.DICT=DICT;}catch(e){}},0);
    · 미로그인(쿠키 없음)·실패 시에는 기존 데이터로 계속 표시.                                */
 const MVLIVE={at:{},etags:{},inflight:{},truncated:{},ttls:{students:60000,roomstat:300000,pickup:120000,changelog:60000,deposits:120000},ttl:60000,month:'',ts:0,off:false,err:''};
 const MVPARTS={dash:['students','roomstat'],enroll:['students'],stdlist:['students'],
-  roomstat:['roomstat','students'],pickup:['pickup','students'],changelog:['changelog'],cash:['students'],agencies:['agencies']};
+  roomstat:['roomstat','students'],unassigned:['students','roomstat'],pickup:['pickup','students'],changelog:['changelog'],cash:['students'],agencies:['agencies']};
 // 공용 표 화면(M_table)은 레거시 URL 로 갈리므로 URL → 조각 매핑을 함께 둔다(데스크톱 PART_TABLES 와 동일 대응).
 const MVPARTS_URL={
   'member_list.php':['members'], 'point_list.php':['points'], 'visit_list.php':['visits'],
@@ -278,6 +278,52 @@ const MVPARTS_URL={
   'bbs/board.php?bo_table=office_GAC':['boards'], 'bbs/board.php?bo_table=office_holding':['boards'],
   'bbs/board.php?bo_table=office_share':['boards'],
 };
+// 레거시 빈 화면 5종(2026-12-17) — 데스크톱 전용화면과 같은 데이터로 M_table 표를 계산한다(mvLg5Table).
+// MVPARTS_URL 에 넣으면 MVPARTS_TBL 역매핑 때문에 mvHave('students') 판정이 바뀌므로 별도 맵을 둔다.
+const MVPARTS_LG5={
+  'student_list_pay.php':['students','agencies'], 'student_list3_en1.php':['students','courses','agencies'],
+  'uhak_agency_list2.php':['agencies'], 'uhak_agency_exit_list.php':['agencies'], 'room_list-rey.php':['rooms'],
+};
+function mvLg5Table(url){
+  if(!MVPARTS_LG5[url]||typeof REAL==='undefined'||!REAL)return null;
+  const sf=(REAL.studentsFull&&REAL.studentsFull.rows)||null, ags=REAL.agencies||null;
+  const agName={};(ags||[]).forEach(a=>{agName[String(a.id).toLowerCase()]=a.name;});
+  const agN=v=>agName[String(v||'').toLowerCase()]||v||'';
+  const cName={};((REAL.courses&&REAL.courses.rows)||[]).forEach(r=>{cName[String(r.idx)]=r.en||r.ko||('#'+r.idx);});
+  const cN=c=>cName[String(c)]||c;
+  const PAY={Y:'PAID',N:'NOT PAID',X:'INSTALL',R:'RETURN'},CH={account:'ACCOUNT',center:'CENTER'};
+  const ymd=s=>/^\d{4}-\d\d-\d\d$/.test(String(s||''));
+  const addD=(s,n)=>{const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+  if(url==='student_list_pay.php'){if(!sf)return null;
+    return {cols:['NAME','PAY','CHANNEL','AGENCY','NAT','START','END','WEEKS','STATUS','ROOM','FX DATE','FX RATE','CENTER PAY DATE','CENTER PAY'],
+      rows:sf.map(r=>[r[2]||r[3],PAY[r[23]]||'PAY ?',CH[r[24]]||'',agN(r[0]),String(r[1]||'').toUpperCase(),r[8],r[9],r[10]?r[10]+'w':'',String(r[11]||'').toUpperCase(),r[13]||'(none)',
+        r[25],r[26],r[29],r[27]?r[27]+' '+(r[28]==='peso'?'P':'$'):''])};}
+  if(url==='student_list3_en1.php'){if(!sf)return null;
+    // 모바일은 날짜 필터가 없어 최근 30일 이후 시작하는 코스 구간만, 시작일 오름차순(검색창에 날짜를 넣어 좁힌다)
+    const from=addD(new Date(Date.now()+8*3600e3).toISOString().slice(0,10),-30),out=[];
+    sf.forEach(r=>{const b=r[8];if(!ymd(b))return;const st=String(r[11]||'');if(st==='cancel'||st==='paycancel')return;
+      let cs=String(r[33]||'').split(',').map(x=>x.trim()).filter(Boolean),ws=String(r[34]||'').split(',').map(x=>x.trim());
+      if(!cs.length){const c=String(r[12]||'').trim();if(!c)return;cs=[c];ws=[String(r[10]||'')];}
+      let cur=b;cs.forEach((c,k)=>{const w=parseInt(ws[k],10)||(cs.length===1?parseInt(r[10],10)||0:0);const next=w?addD(cur,w*7):'';
+        const end=k===cs.length-1&&ymd(r[9])?r[9]:(next?addD(next,-1):'');
+        const camp=String(r[14]||'').toUpperCase();
+        if(cur>=from)out.push([cur,cN(c)+(cs.length>1?' ('+(k+1)+'/'+cs.length+')':''),camp==='SPARTA'?'ENCANTO':camp,end,w?String(w):'',r[2]||r[3],String(r[1]||'').toUpperCase(),agN(r[0]),r[18]]);
+        if(next)cur=next;});});
+    out.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+    return {cols:['START','COURSE','CAMPUS','END','WEEK','NAME','NAT','AGENCY','ID'],rows:out};}
+  if(url==='uhak_agency_list2.php'){if(!ags)return null;
+    return {cols:['AGENCY NAME','WEIGHT','ID','CATE','ADDRESS','CONSULTANT','CELL','OFFICE'],
+      rows:ags.filter(a=>a.open_flag!==2).sort((a,b)=>b.students-a.students).map(a=>[a.name,String(a.students),a.id,a.cate,a.addr,a.consultant,a.cell,a.office])};}
+  if(url==='uhak_agency_exit_list.php'){if(!ags)return null;
+    return {cols:['AGENCY NAME','EXCLUDED ON','ID','TYPE','REGISTERED','BUSINESS NO','CONSULTANT','CELL','OFFICE'],
+      rows:ags.filter(a=>a.open_flag===2).sort((a,b)=>String(b.apply).localeCompare(String(a.apply))).map(a=>[a.name,a.out_date,a.id,a.cate,a.apply,a.bizno,a.consultant,a.cell,a.office])};}
+  if(url==='room_list-rey.php'){const t=REAL.rooms;if(!t||!t.rows)return null;
+    const ix=n=>t.cols.indexOf(n);
+    return {cols:['ROOM','CENTER','CAPACITY','SEX','KOR ₩','JAP ¥','CHI $','TWA $','VTN $','ETC $','CHECK'],
+      rows:t.rows.map(r=>[r[ix('CATEGORY')]+' '+r[ix('R-NO')],r[ix('CENTER')],String(r[ix('CAPACITY')]),r[ix('SEX')],
+        Number(r[ix('KOR')]).toLocaleString(),Number(r[ix('JAP')]).toLocaleString(),String(r[ix('CHI')]),String(r[ix('TWA')]),String(r[ix('VTN')]),String(r[ix('ETC')]),r[ix('CHECK')]])};}
+  return null;
+}
 function mvLiveMonth(){if(window.MV_RS_MONTH)return window.MV_RS_MONTH;const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
 function mvLiveTag(state){
   const b=document.getElementById('mvLiveBtn');if(!b)return;
@@ -297,7 +343,7 @@ function mvSessionExpired(){
 }
 async function mvLiveSync(it,force){
   if(MVLIVE.off||!window.fetch)return 'skip';
-  const parts=MVPARTS_URL[(it&&it.u)||'']||MVPARTS[(it&&it.k)||'']||['students'];
+  const parts=MVPARTS_LG5[(it&&it.u)||'']||MVPARTS_URL[(it&&it.u)||'']||MVPARTS[(it&&it.k)||'']||['students'];
   const month=mvLiveMonth(),now=Date.now();
   const need=parts.filter(p=>force||!MVLIVE.at[p]||(now-MVLIVE.at[p])>(MVLIVE.ttls[p]||MVLIVE.ttl)||(p==='roomstat'&&MVLIVE.month!==month));
   if(!need.length){mvLiveTag('ok');return 'fresh';}
@@ -321,6 +367,8 @@ async function mvLiveSync(it,force){
       if(j.deposits)REAL.deposits=j.deposits;
       if(j.changelog)REAL.changelog=j.changelog;
       if(j.agencies)REAL.agencies=j.agencies;
+      if(j.courses)REAL.courses=j.courses;
+      if(j.rooms)REAL.rooms=j.rooms;
       // out.tables = {"<레거시 URL>":{cols,rows}} → 데스크톱과 동일하게 병합(공용 M_table 화면이 이걸 읽는다)
       if(j.tables&&typeof j.tables==='object'){REAL.tables=Object.assign(REAL.tables||{},j.tables);
         const tr=j.truncated||[];Object.keys(j.tables).forEach(u=>{
@@ -349,7 +397,7 @@ function mvHave(p){
 }
 const MVPARTS_TBL=(function(){const m={};Object.keys(MVPARTS_URL).forEach(u=>MVPARTS_URL[u].forEach(p=>{(m[p]=m[p]||[]).push(u);}));return m;})();
 async function navRender(it){
-  const parts=MVPARTS_URL[(it&&it.u)||'']||MVPARTS[(it&&it.k)||'']||['students'];
+  const parts=MVPARTS_LG5[(it&&it.u)||'']||MVPARTS_URL[(it&&it.u)||'']||MVPARTS[(it&&it.k)||'']||['students'];
   const cold=!MVLIVE.off&&parts.some(p=>!MVLIVE.at[p]&&!mvHave(p));
   if(cold){
     const m=document.getElementById('mvMain');
@@ -830,6 +878,7 @@ const MENU=[
   {id:'dorm',label:'Dormitory',icon:'🏠',items:[
     {k:'table',t:'DORM SEARCH',u:'room_search2.php'},
     {k:'roomstat',t:'1.기숙사현황',en:'1.Dormitory Status (Batch)',u:'room_stat3.php',tab:'dorm'},
+    {k:'unassigned',t:'2.1.미배정 학생 (방배정 대기)',en:'2.1.Unassigned Students',u:'room_unassigned',tab:'dorm',ext:1},
     {k:'table',t:'1.DORM STATUS',u:'room_stat2.php'},
     {k:'table',t:'2.기숙사이동관리',en:'2.Room Move Mgmt',u:'room_move_list.php',tab:'dorm'},
     {k:'table',t:'2.ROOM M-LIST',u:'room_move_list2.php',tab:'dorm'},
@@ -872,7 +921,7 @@ const TABS=[
 function itemsForTab(tab){const out=[];MENU.forEach(g=>g.items.forEach(it=>{if((it.tab||'more')===tab)out.push(it);}));return out;}
 
 let CUR={k:'dash',u:'',t:'Dashboard',tab:'home'};
-const SCOPE_FN={M_dash:'d',M_students:'s',M_roomstat:'r',M_pickup:'p',M_cash:'c',M_table:'t',M_changelog:'g',M_admission:'g'};
+const SCOPE_FN={M_unassigned:'s',M_dash:'d',M_students:'s',M_roomstat:'r',M_pickup:'p',M_cash:'c',M_table:'t',M_changelog:'g',M_admission:'g'};
 /* 레거시 라벨(t) 기준 · 기본 언어 영어면 en 우선 */
 function titleFor(it){return (LANG==='en'&&it.en)||it.t||({dash:'Dashboard',enroll:'Course Registration',stdlist:'STUDENT LIST',roomstat:'Dormitory Status',pickup:'Weekly Pickup',cash:'CASH',changelog:'BACK-UP LOG',admission:'Admission'}[it.k])||it.k;}
 
@@ -895,13 +944,14 @@ function render(it){
     else if(it.k==='enroll') body=win('M_students')({mode:'enroll'});
     else if(it.k==='stdlist') body=win('M_students')({mode:'list'});
     else if(it.k==='roomstat') body=win('M_roomstat')({});
+    else if(it.k==='unassigned') body=win('M_unassigned')({});
     else if(it.k==='pickup') body=win('M_pickup')({});
     else if(it.k==='cash') body=win('M_cash')({});
     else if(it.k==='changelog') body=win('M_changelog')({});
     else if(it.k==='admission') body=win('M_admission')({});
     else body=win('M_table')({url:it.u,title:titleFor(it)});
   }catch(e){body='<div class="mv-empty"><span class="ico">⚠️</span>렌더 오류: '+esc(e.message)+'</div>';console.error(e);}
-  const fnName={dash:'M_dash',enroll:'M_students',stdlist:'M_students',roomstat:'M_roomstat',pickup:'M_pickup',cash:'M_cash',changelog:'M_changelog',admission:'M_admission'}[it.k]||'M_table';
+  const fnName={dash:'M_dash',enroll:'M_students',stdlist:'M_students',roomstat:'M_roomstat',unassigned:'M_unassigned',pickup:'M_pickup',cash:'M_cash',changelog:'M_changelog',admission:'M_admission'}[it.k]||'M_table';
   window.CUR_SCOPE=SCOPE_FN[fnName]||'t';
   main.innerHTML=sw+'<div id="mvSecRoot" class="mvsc-'+window.CUR_SCOPE+'">'+body+'</div>';
   main.scrollTop=0;
@@ -1560,6 +1610,89 @@ function mvMoveOpen(o){
   if(stu)loadFacts();
   check();
 }
+
+/* ===== M_unassigned — 2.1.미배정 학생 (방배정 대기) · 데스크톱 R.unassigned 와 같은 판정 (2026-12-17) =====
+   대상: 상태 normal·checking·extend·holdinguse + 체류 미종료(END ≥ 오늘, END 없으면 DEPA ≥ 오늘)
+   미배정: 서버 HAS_ROOM(칸31 = 레거시 room_reserve ∪ 신전산 app.room_assignments) false
+           이고 배치도 예약구간·신규배정(moveIn)에도 SID 가 없을 때. 이름 매칭은 쓰지 않는다. */
+window.M_unassigned=(function(){
+  var ACTIVE=['normal','checking','extend','holdinguse'];
+  var BK=[{id:'stay',ko:'이미 입국',en:'Arrived',c:'var(--female)'},{id:'d7',ko:'7일 이내',en:'≤ 7 days',c:'var(--warn)'},
+          {id:'d30',ko:'8~30일',en:'8–30 days',c:'var(--install)'},{id:'later',ko:'31일+',en:'31+ days',c:'var(--dim)'}];
+  var st={b:'',q:'',shown:30},cache=null;
+  function today(){return new Date(Date.now()+8*3600e3).toISOString().slice(0,10);}
+  function diff(a,b){return Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000);}
+  function ready(){var sf=window.REAL&&REAL.studentsFull;return !!(sf&&sf.cols&&sf.cols[31]==='HAS_ROOM');}
+  function asg(){var s=new Set(),rs=window.REAL&&REAL.roomstat;if(!rs)return s;
+    (rs.groups||[]).forEach(function(g){(g.rooms||[]).forEach(function(r){(r.beds||[]).forEach(function(b){(b.segs||[]).forEach(function(x){if(x.si)s.add(+x.si);});});});});
+    Object.keys(rs.moveIn||{}).forEach(function(k){(rs.moveIn[k]||[]).forEach(function(a){if(a&&a.si)s.add(+a.si);});});return s;}
+  function list(){
+    var sf=window.REAL&&REAL.studentsFull;if(!sf||!sf.rows||!sf.rows.length)return null;if(!ready())return 'noflags';
+    var t=today(),A=asg(),out=[],re=/^\d{4}-\d\d-\d\d$/;
+    sf.rows.forEach(function(r){
+      if(ACTIVE.indexOf(String(r[11]||'').toLowerCase())<0)return;
+      var dp=re.test(r[7]||'')?r[7]:'',ed=re.test(r[9]||'')?r[9]:'';
+      if(ed?ed<t:!(dp&&dp>=t))return;
+      if(r[31]===true||(r[18]&&A.has(+r[18])))return;
+      if(String(r[0]||'').trim().toLowerCase()==='room')return;   // 유학원 ID room = 팀·직원·가족방 확보용 가상 계정 → 제외(데스크톱 기본값과 동일)
+      var dd=dp?diff(t,dp):null;
+      out.push({r:r,dd:dd,b:dd==null?'later':dd<0?'stay':dd<=7?'d7':dd<=30?'d30':'later',inv:r[32]===true});
+    });
+    return out.sort(function(x,y){return (x.dd==null?1e9:x.dd)-(y.dd==null?1e9:y.dd);});
+  }
+  function dday(dd){return dd==null?'—':dd===0?'D-DAY':dd>0?'D-'+dd:'D+'+(-dd);}
+  function filt(all){var f=all;if(st.b)f=f.filter(function(o){return o.b===st.b;});
+    if(st.q){var q=st.q.toLowerCase();f=f.filter(function(o){return [o.r[2],o.r[3],o.r[0],o.r[18]].some(function(v){return String(v||'').toLowerCase().indexOf(q)>=0;});});}
+    return f;}
+  function card(o,i){var r=o.r,b=BK.find(function(x){return x.id===o.b;})||BK[3],F=String(r[5]||'').toUpperCase()==='F';
+    return '<div class="mv-std-card" data-ui="'+i+'" style="border-left:4px solid '+b.c+'">'
+      +'<div class="mv-r1"><span class="mv-kv" style="color:'+b.c+';border-color:'+b.c+'">'+dday(o.dd)+'</span><span class="mv-nm">'+esc(r[2]||'—')+'</span>'
+      +(r[3]?'<span class="mv-kor">'+esc(r[3])+'</span>':'')+'<span class="mv-natchip">'+esc(String(r[1]||'').toUpperCase()||'—')+'</span>'
+      +'<span class="mv-sex '+(F?'mv-f':'mv-m')+'">'+(F?'F':'M')+'</span></div>'
+      +'<div class="mv-r3">'+mvT('입국','Arr')+' '+esc(r[7]||'—')+' → '+esc(r[9]||'—')+' · '+esc(r[10]?r[10]+'w':'—')+' · '+esc(r[14]||'—')+'</div>'
+      +'<div class="mv-r2"><span class="mv-kv">'+esc(r[20]||mvT('신청객실 —','Dorm req —'))+'</span><span class="mv-kv'+(o.inv?'':' mv-muted')+'">'+(o.inv?mvT('인보이스 발행','Invoice issued'):mvT('인보이스 미발행','No invoice'))+'</span><span class="mv-kv mv-muted">'+esc(r[0]||'')+'</span></div></div>';}
+  function fn(){
+    var all=list();cache=all;
+    if(all===null)return '<div class="mv-students"><div class="mv-empty">'+mvT('학생 데이터를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.','Student data not loaded yet. Reopen in a moment.')+'</div></div>';
+    if(all==='noflags')return '<div class="mv-students"><div class="mv-empty">'+mvT('서버 판정칸(HAS_ROOM)이 아직 없습니다 — 새로고침해 주세요.','Server flag HAS_ROOM not available — please reload.')+'</div></div>';
+    var cnt={};BK.forEach(function(x){cnt[x.id]=0;});all.forEach(function(o){cnt[o.b]++;});
+    return '<div class="mv-students"><div class="mv-head">'
+      +'<div class="mv-kpi"><div class="mv-kpi-b"><span class="mv-kpi-n">'+all.length+'</span><span class="mv-kpi-l">'+mvT('미배정 합계','Unassigned')+'</span></div>'
+      +'<div class="mv-kpi-b"><span class="mv-kpi-n" style="color:var(--female)">'+cnt.stay+'</span><span class="mv-kpi-l">'+mvT('이미 입국·객실 없음','Arrived · no room')+'</span></div>'
+      +'<div class="mv-kpi-b"><span class="mv-kpi-n" style="color:var(--warn)">'+cnt.d7+'</span><span class="mv-kpi-l">'+mvT('7일 이내 입국','Arriving ≤ 7d')+'</span></div></div>'
+      +'<div class="mv-search"><input class="mv-sinput" id="unQ" type="search" placeholder="'+esc(mvT('이름 · 유학원 · SID','Name · agency · SID'))+'" value="'+esc(st.q)+'"></div>'
+      +'<div class="mv-chips"><button class="mv-chip'+(st.b?'':' on')+'" data-ub="">'+mvT('전체','All')+' '+all.length+'</button>'
+      +BK.map(function(x){return '<button class="mv-chip'+(st.b===x.id?' on':'')+'" data-ub="'+x.id+'">'+esc(mvT(x.ko,x.en))+' '+cnt[x.id]+'</button>';}).join('')+'</div></div>'
+      +'<div id="unList"></div></div>';
+  }
+  function paint(root){var el=root.querySelector('#unList');if(!el||!Array.isArray(cache))return;
+    var f=filt(cache),pg=f.slice(0,st.shown);window._mvUnas=pg;
+    el.innerHTML='<div class="mv-cnt">'+mvT('결과','Results')+' <b>'+f.length+'</b> · '+mvT('입국일 순 · 기준','by arrival · as of')+' '+today()+'</div>'
+      +(pg.length?'<div class="mv-list">'+pg.map(card).join('')+'</div>':'<div class="mv-empty">'+mvT('미배정 학생이 없습니다 🎉','No unassigned students 🎉')+'</div>')
+      +(f.length>pg.length?'<button class="mv-more" id="unMore">'+mvT('더 보기','Show more')+' ('+pg.length+'/'+f.length+')</button>':'');}
+  function openDetail(o){var r=o.r,nm=r[2]||r[3]||'';
+    var html=mvDL([[mvT('입국까지','D-day'),dday(o.dd)],['SID',r[18]],[mvT('이름','Name'),nm+(r[3]&&r[2]?' / '+r[3]:'')],[mvT('국적','Nat'),String(r[1]||'').toUpperCase()],
+      [mvT('성별','Sex'),r[5]],[mvT('유학원','Agency'),r[0]],[mvT('입국(DEPA)','Arrival'),r[7]],[mvT('시작','Begin'),r[8]],[mvT('종료','End'),r[9]],
+      [mvT('기간','Period'),r[10]?r[10]+'w':''],[mvT('캠퍼스','Campus'),r[14]],[mvT('신청 객실','Dorm request'),r[20]],[mvT('상태','Status'),String(r[11]||'').toUpperCase()],
+      [mvT('인보이스','Invoice'),o.inv?mvT('발행','Issued'):mvT('미발행','Not issued')]])
+      +'<button id="unAssign" style="width:100%;min-height:48px;margin-top:14px;border:0;border-radius:var(--r);background:var(--accent);color:#fff;font-size:15px;font-weight:800;font-family:inherit;cursor:pointer">'+mvT('방배정','Assign room')+'</button>';
+    openSheet(mvT('미배정 학생','Unassigned student'),html);
+    var b=document.getElementById('unAssign');
+    if(b)b.onclick=function(){closeSheet();mvMoveOpen({sid:+r[18],name:nm,title:mvT('방배정 · ','Assign · ')+nm});
+      try{window.adminAuthLog&&window.adminAuthLog('unassigned_room',{name:nm,sid:r[18]||''},'update');}catch(e){}};
+  }
+  fn.init=function(root){
+    paint(root);
+    var q=root.querySelector('#unQ');if(q)q.addEventListener('input',function(){st.q=q.value.trim();st.shown=30;paint(root);});
+    root.addEventListener('click',function(e){
+      var c=e.target.closest('[data-ub]');
+      if(c){st.b=c.getAttribute('data-ub');st.shown=30;root.querySelectorAll('[data-ub]').forEach(function(x){x.classList.toggle('on',x===c);});paint(root);return;}
+      if(e.target.closest('#unMore')){st.shown+=30;paint(root);return;}
+      var k=e.target.closest('[data-ui]');if(k){var o=(window._mvUnas||[])[+k.getAttribute('data-ui')];if(o)openDetail(o);}
+    });
+  };
+  return fn;
+})();
 
 /* ===== M_roomstat ===== */
 (function(){
@@ -2417,7 +2550,7 @@ window.M_table = (function(){
     S.url = ctx.url||''; S.title = ctx.title || S.url || '테이블';
     S.q=''; S.shown=PAGE; S.rootEl=null;
 
-    var tbl = (typeof REAL!=='undefined' && REAL && REAL.tables) ? REAL.tables[S.url] : null;
+    var tbl = (typeof mvLg5Table==='function' && mvLg5Table(S.url)) || ((typeof REAL!=='undefined' && REAL && REAL.tables) ? REAL.tables[S.url] : null);
     if(!tbl || !tbl.cols || !tbl.rows){
       return '<div class="mv-tbl"><div class="mv-tbl-head"><div class="mv-tbl-title">'+esc(S.title)+'</div>'+
              '<div class="mv-tbl-sub">'+esc(S.url||'')+'</div></div>'+
@@ -2742,6 +2875,7 @@ window.M_table = (function(){
   }
   // 서버 세션으로 진입 + 라이브 조회 시작
   function enter(s){
+    if(s&&s.role==='ops_schedule'){location.replace('/ops/');return;}   // 역할 제한 계정 → 전용 화면
     try{sessionStorage.setItem(SS,JSON.stringify({username:(s&&s.mb_id)||'',name:(s&&s.mb_name)||'',level:(s&&s.mb_level)||0,since:new Date().toISOString()}));}catch(e){}
     MVLIVE.off=false;MVAUTHNOTED=false;MVLIVE.at={};MVLIVE.etags={};
     msg.className='mv-gate-msg';msg.textContent='';

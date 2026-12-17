@@ -54,6 +54,10 @@ async function effLevel(id, base) {
     return Math.max(Number(base || 0), Number(lv || 0));
   } catch (_) { return Number(base || 0); }
 }
+// 신전산 화면 역할(app.member_role) — 없거나 표가 없으면 null(=기존 권한 그대로).
+async function roleOf(id) {
+  try { return (await rpc("select app.member_role_of($1) as r", [id])) || null; } catch (_) { return null; }
+}
 const setPassword = (id, oldPw, newPw, ip) =>
   rpc("select app.member_set_password($1,$2,$3,$4) as r", [id, oldPw, newPw, ip]);
 
@@ -315,8 +319,9 @@ export default async function handler(req, res) {
         const cres = await setPassword(cid, oldPw, np1, ip);
         if (cres && cres.ok) {
           const cLv = await effLevel(cres.mb_id, cres.mb_level);
-          const jwt = signSession({ mb_id: cres.mb_id, mb_name: cres.mb_name, mb_level: cLv, source: "member_set" });
-          if (json) return sendJson(res, { ok: true, mb_id: cres.mb_id, mb_name: cres.mb_name, mb_level: cLv }, 200, cookieHeader(jwt));
+          const cRole = await roleOf(cres.mb_id);
+          const jwt = signSession({ mb_id: cres.mb_id, mb_name: cres.mb_name, mb_level: cLv, source: "member_set", ...(cRole ? { role: cRole } : {}) });
+          if (json) return sendJson(res, { ok: true, mb_id: cres.mb_id, mb_name: cres.mb_name, mb_level: cLv, role: cRole }, 200, cookieHeader(jwt));
           return redirect(res, self, cookieHeader(jwt));
         }
         const cmsg = cres && cres.error === "weak_password"
@@ -338,9 +343,10 @@ export default async function handler(req, res) {
           return sendHtml(res, changePage(rres.mb_id), 200);
         }
         const rLv = await effLevel(rres.mb_id, rres.mb_level);
-        const jwt = signSession({ mb_id: rres.mb_id, mb_name: rres.mb_name, mb_level: rLv, source: rres.source });
-        if (json) return sendJson(res, { ok: true, mb_id: rres.mb_id, mb_name: rres.mb_name, mb_level: rLv, source: rres.source }, 200, cookieHeader(jwt));
-        return redirect(res, self, cookieHeader(jwt));
+        const rRole = await roleOf(rres.mb_id);
+        const jwt = signSession({ mb_id: rres.mb_id, mb_name: rres.mb_name, mb_level: rLv, source: rres.source, ...(rRole ? { role: rRole } : {}) });
+        if (json) return sendJson(res, { ok: true, mb_id: rres.mb_id, mb_name: rres.mb_name, mb_level: rLv, source: rres.source, role: rRole }, 200, cookieHeader(jwt));
+        return redirect(res, rRole === "ops_schedule" ? "/ops/" : self, cookieHeader(jwt));
       }
       const msg = rres && rres.error === "too_many_attempts"
         ? "로그인 시도가 많아 잠시 차단되었습니다. 15분 후 다시 시도하세요."

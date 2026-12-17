@@ -131,11 +131,12 @@ function pickupWeek(today) {
 //   23 PAY_STATUS(N 미납/Y 완납/X 분납/R 반환, 빈값 다수) 24 PAY_CHANNEL(account/center)
 //   25 EX_DATE(환율적용일) 26 EX_RATE(적용환율) 27 CPAY_AMT(센터납부금액) 28 CPAY_UNIT(기본 peso)
 //   29 CPAY_DATE(센터납부일) 30 CPAY_MEMO(센터납부 메모)
+//  33 COURSE_DETAIL(course_info_detail "14,17,") 34 COURSE_WEEKS(course_info_week "9,4,") — MC Report 1(멀티코스 구간)
 const STUDENT_COLS = ["AGENCY", "NAT", "NAME_EN", "KOR", "AGE", "SEX", "APPLY", "DEPA", "BEGIN", "END",
   "PERI", "STATUS", "COURSE", "ROOM", "CAMPUS", "FLIGHT", "FLIGHT_PREV", "BIRTH",
   "SID", "COURSE_TXT", "DORM_TXT", "AGENT_CMT", "STAFF_CMT",
   "PAY_STATUS", "PAY_CHANNEL", "EX_DATE", "EX_RATE", "CPAY_AMT", "CPAY_UNIT", "CPAY_DATE", "CPAY_MEMO",
-  "HAS_ROOM", "HAS_INVOICE"];
+  "HAS_ROOM", "HAS_INVOICE", "COURSE_DETAIL", "COURSE_WEEKS"];
 
 // 레거시 날짜칸은 varchar(''·'0000-00-00' 혼재) → 형식 맞는 값만 통과
 const D = (col) => `case when ${col} ~ '^\\d{4}-\\d{2}-\\d{2}' then left(${col},10) else '' end`;
@@ -155,7 +156,11 @@ async function loadStudents(q, scope) {
   const params = [SLICE_FROM];
   if (scope.agency) { params.push(scope.agency); where.push(`lower(coalesce(uhak_id,'')) = lower($${params.length})`); }
   const { rows } = await q(
-    `with _res as (select s_idx rs_sid from legacy.room_reserve where s_idx is not null group by s_idx),
+    // HAS_ROOM = 레거시 room_reserve 배정 ∪ 신전산 배정(app.room_assignments — 방배정·이동으로 생긴 미래/현재 배정).
+    //   신전산에서 배정한 학생이 레거시에 행이 없다고 "미배정"으로 남지 않게 한다.
+    `with _res as (select s_idx rs_sid from legacy.room_reserve where s_idx is not null group by s_idx
+                   union select s_idx from app.room_assignments
+                    where status in ('PENDING','CONFIRMED','ACTIVE') and s_idx is not null),
           _inv as (select student_info iv_sid from legacy.student_info_invoice group by 1)
      select coalesce(uhak_id,'') a0, lower(coalesce(s_nation,'')) a1, coalesce(e_name,'') a2, coalesce(k_name,'') a3,
             coalesce(s_age,0) a4, upper(coalesce(s_gender,'')) a5,
@@ -169,7 +174,8 @@ async function loadStudents(q, scope) {
             ${D("exchange_date")} a25, trim(coalesce(exchange_rate,'')) a26,
             trim(coalesce(center_pay_amount,'')) a27, lower(trim(coalesce(center_pay_unit,''))) a28,
             ${D("center_pay_date")} a29, left(coalesce(center_pay_memo,''),250) a30,
-            (_res.rs_sid is not null) a31, (_inv.iv_sid is not null) a32
+            (_res.rs_sid is not null) a31, (_inv.iv_sid is not null) a32,
+            left(coalesce(course_info_detail,''),60) a33, left(coalesce(course_info_week,''),60) a34
        from legacy.student_info si
        left join _res on _res.rs_sid = si.s_idx
        left join _inv on _inv.iv_sid = si.s_idx
@@ -192,7 +198,7 @@ async function loadStudents(q, scope) {
       birth(r.a17),
       r.a18 ? String(r.a18) : "", r.a19.trim(), r.a20.trim(), r.a21.trim(), r.a22.trim(),
       r.a23, r.a24, r.a25, r.a26, r.a27, r.a28, r.a29, r.a30.trim(),
-      r.a31 === true, r.a32 === true]),
+      r.a31 === true, r.a32 === true, String(r.a33 || "").trim(), String(r.a34 || "").trim()]),
   };
 }
 
@@ -341,6 +347,137 @@ async function loadPickup(q, from, to, scope) {
     };
   });
   return { window: { from, to }, rows: rowsOut };
+}
+
+
+// ── 학생 수강정보(이름 또는 s_idx) — 같은 학생의 등록 건(신규·연장) + 방 이동 이력 ─────────────
+async function loadStuCourse(q, name, sidx) {
+  const { rows: cr } = await q(`select i_idx idx, btrim(coalesce(nullif(i_name_en,''), i_name, '')) nm from legacy.course_info`);
+  const cname = new Map(cr.map((r) => [String(r.idx), r.nm]));
+  const courseTxt = (det, wk, one) => {
+    const ids = S(det).split(",").map((x) => x.trim()).filter(Boolean);
+    const ws = S(wk).split(",").map((x) => x.trim());
+    if (!ids.length && one) ids.push(S(one));
+    return ids.filter((id) => id !== "0").map((id, i) => `${+ws[i] > 0 ? ws[i] + " weeks-" : ""}${cname.get(id) || id}`).join(" + ");
+  };
+  const nm = name.replace(/^for\s+/i, "").trim().toLowerCase();
+  const { rows } = await q(
+    `select si.s_idx, coalesce(si.e_name,'') name, coalesce(si.k_name,'') kor, upper(coalesce(si.s_nation,'')) nat,
+            coalesce(si.s_age::text,'') age, upper(coalesce(si.s_gender,'')) sex, coalesce(si.uhak_id,'') agency,
+            coalesce(si.s_campus,'') campus, coalesce(si.s_room,'') room, lower(coalesce(si.now_status,'')) status,
+            ${D("si.s_regdate")} regdate, ${D("si.s_departure")} depart, ${D("si.s_sdate")} sdate, ${D("si.s_edate")} edate,
+            coalesce(si.s_period::text,'') weeks, coalesce(si.course_info::text,'') course1,
+            coalesce(si.course_info_detail,'') cdet, coalesce(si.course_info_week,'') cwk,
+            coalesce(si.s_flight,'') flight, upper(trim(coalesce(si.pay_status,''))) pay
+       from legacy.student_info si
+      where ($1 > 0 and si.s_idx = $1)
+         or ($2 <> '' and (lower(btrim(coalesce(si.e_name,''))) = $2 or lower(btrim(coalesce(si.k_name,''))) = $2))
+      order by sdate, regdate
+      limit 30`, [sidx, nm]);
+  // 이름 동명이인 방지: s_idx 가 주어졌으면 그 학생의 영문·한글 이름과 같은 건만 남긴다
+  let regs = rows;
+  if (sidx) { const me = rows.find((r) => Number(r.s_idx) === sidx);
+    if (me) regs = rows.filter((r) => Number(r.s_idx) === sidx || (r.name && r.name.trim().toLowerCase() === me.name.trim().toLowerCase())); }
+  const ids = [...new Set(regs.map((r) => Number(r.s_idx)))];
+  let moves = [];
+  if (ids.length) {
+    const { rows: mv } = await q(
+      `select m.check_date d, m.s_idx,
+              case when coalesce(m.pre_room,0)=0 then 'IN' when coalesce(m.next_room,0)=0 then 'OUT' else 'MOVE' end kind,
+              coalesce(pc.g_name,'') pre_grp, coalesce(pl.r_name,'') pre_rm, coalesce(nc.g_name,'') next_grp, coalesce(nl.r_name,'') next_rm
+         from legacy.room_move m
+         left join legacy.room_list pl on pl.r_idx = nullif(m.pre_room,0)  left join legacy.room_category pc on pc.g_idx = pl.g_idx
+         left join legacy.room_list nl on nl.r_idx = nullif(m.next_room,0) left join legacy.room_category nc on nc.g_idx = nl.g_idx
+        where m.s_idx = any($1::int[])
+        order by m.check_date, m.m_idx
+        limit 60`, [ids]);
+    const room = (g, r) => (r ? `${g} / ${r}` : g);
+    moves = mv.map((r) => ({ date: S(r.d).slice(0, 10), kind: r.kind, sidx: Number(r.s_idx),
+      before: r.kind === "IN" ? "-" : room(r.pre_grp, r.pre_rm), after: r.kind === "OUT" ? "-" : room(r.next_grp, r.next_rm) }));
+  }
+  return {
+    regs: regs.map((r) => ({ sidx: Number(r.s_idx), name: r.name, kor: r.kor, nat: r.nat, age: r.age, sex: r.sex === "F" ? "F" : r.sex ? "M" : "",
+      agency: r.agency, campus: r.campus, room: r.room, status: r.status, regdate: r.regdate, depart: r.depart,
+      sdate: r.sdate, edate: r.edate, weeks: +r.weeks > 0 ? r.weeks : "", course: courseTxt(r.cdet, r.cwk, r.course1),
+      flight: /^(0|\.|-)?$/.test(r.flight.trim()) ? "" : r.flight.trim(), pay: r.pay })),
+    moves,
+  };
+}
+
+// ── schedule: Weekly Report · Setup · Pick-up (CAPITAL) — 2026-12-17 ──────────────────────────
+// 출처 = 구전산 ROOM M-LIST 와 같은 원장 legacy.room_move
+//   pre_room=0 & next_room>0 → IN(입실) · 둘 다 >0 → MOVE(이동) · next_room=0 → OUT(퇴실)
+// CAPITAL 계열 방(CAPITAL*, Amethyst, S hotel, Canberry, Citadines, Nap hostel)만. 취소 학생 제외.
+const CAP_RE = "^(CAPITAL|Amethyst|S hotel|Canberry|Citadines|Nap hostel)";
+async function loadSchedule(q, from, to) {
+  const { rows: cr } = await q(`select i_idx idx, btrim(coalesce(nullif(i_name_en,''), i_name, '')) nm from legacy.course_info`);
+  const cname = new Map(cr.map((r) => [String(r.idx), r.nm]));
+  const courseTxt = (det, wk, one) => {
+    const ids = S(det).split(",").map((x) => x.trim()).filter(Boolean);
+    const ws = S(wk).split(",").map((x) => x.trim());
+    if (!ids.length && one) ids.push(S(one));
+    return ids.filter((id) => id !== "0").map((id, i) => `${+ws[i] > 0 ? ws[i] + " weeks-" : ""}${cname.get(id) || id}`).join(" + ");
+  };
+  // 상태 집계 창: 시작 주 토요일부터 4주
+  const f = new Date(from + "T00:00:00Z"); const sat = new Date(f.getTime() + ((6 - f.getUTCDay() + 7) % 7) * 864e5);
+  const statFrom = ymd(new Date(sat.getTime() - 6 * 864e5)), statTo = ymd(new Date(sat.getTime() + 21 * 864e5));
+  const { rows } = await q(
+    `select m.m_idx, m.check_date d, m.pre_room, m.next_room,
+            case when coalesce(m.pre_room,0)=0 then 'IN' when coalesce(m.next_room,0)=0 then 'OUT' else 'MOVE' end kind,
+            si.s_idx, coalesce(si.e_name,'') name, coalesce(si.k_name,'') kor, upper(coalesce(si.s_nation,'')) nat,
+            coalesce(si.s_age::text,'') age, upper(coalesce(si.s_gender,'')) sex, lower(coalesce(si.now_status,'')) status,
+            ${D("si.s_departure")} depart, coalesce(si.s_flight,'') flight, ${D("si.s_sdate")} sdate, ${D("si.s_edate")} edate,
+            coalesce(si.s_period::text,'') weeks, coalesce(si.course_info::text,'') course1,
+            coalesce(si.course_info_detail,'') cdet, coalesce(si.course_info_week,'') cwk, coalesce(si.uhak_id,'') agency,
+            coalesce(pc.g_name,'') pre_grp, coalesce(pl.r_name,'') pre_rm, coalesce(nc.g_name,'') next_grp, coalesce(nl.r_name,'') next_rm
+       from legacy.room_move m
+       join legacy.student_info si on si.s_idx = m.s_idx
+       left join legacy.room_list pl on pl.r_idx = nullif(m.pre_room,0)  left join legacy.room_category pc on pc.g_idx = pl.g_idx
+       left join legacy.room_list nl on nl.r_idx = nullif(m.next_room,0) left join legacy.room_category nc on nc.g_idx = nl.g_idx
+      where m.check_date between $1 and $2
+        and (coalesce(pc.g_name,'') ~* $3 or coalesce(nc.g_name,'') ~* $3)
+        and lower(coalesce(si.now_status,'')) not in ('cancel','paycancel')
+      order by m.check_date, si.e_name`, [statFrom < from ? statFrom : from, statTo > to ? statTo : to, CAP_RE]);
+  const isCap = (g) => new RegExp(CAP_RE, "i").test(g);
+  const room = (g, r) => (r ? `${g} / ${r}` : g);
+  const all = rows.map((r) => ({
+    id: Number(r.m_idx), date: r.d, kind: r.kind, sidx: Number(r.s_idx), name: r.name, kor: r.kor, nat: r.nat,
+    age: r.age, sex: r.sex === "F" ? "F" : r.sex ? "M" : "", status: r.status, depart: r.depart, flight: r.flight.replace(/\s+/g, " ").trim(),
+    period: r.sdate && r.edate ? `${r.sdate}~${r.edate}` : "", weeks: +r.weeks > 0 ? r.weeks + "w" : "",
+    course: courseTxt(r.cdet, r.cwk, r.course1), agency: r.agency,
+    before: r.kind === "IN" ? "-" : room(r.pre_grp, r.pre_rm), after: r.kind === "OUT" ? "-" : room(r.next_grp, r.next_rm),
+    afterRoom: r.next_rm, beforeRoom: r.pre_rm, toCapital: isCap(r.next_grp), fromCapital: isCap(r.pre_grp),
+  }));
+  const inWin = all.filter((x) => x.date >= from && x.date <= to);
+  const ext = (x) => x.status === "extend";
+  const chk = (x) => x.status === "checking";   // 수강등록관리 현상태 "관리"(add dorm·aircon 등) — 신입에서 분리
+  const out = {
+    window: { from, to },
+    newIn: inWin.filter((x) => x.kind === "IN" && x.toCapital && !ext(x) && !chk(x)),
+    checking: inWin.filter((x) => x.kind === "IN" && x.toCapital && chk(x)),
+    extend: inWin.filter((x) => x.kind === "IN" && x.toCapital && ext(x)),
+    roomChange: inWin.filter((x) => x.kind === "MOVE" && x.toCapital && x.fromCapital),
+    transfer: inWin.filter((x) => x.kind === "MOVE" && x.fromCapital && !x.toCapital),
+    graduates: [],
+    status: [],
+  };
+  // 졸업 = 퇴실(OUT) 중 같은 학생 이름으로 연장 입실(IN·extend)이 이어지지 않는 경우
+  const extNames = new Set(all.filter((x) => x.kind === "IN" && ext(x)).map((x) => x.name.trim().toLowerCase()));
+  out.graduates = inWin.filter((x) => x.kind === "OUT" && x.fromCapital && x.status !== "extend" && !extNames.has(x.name.trim().toLowerCase()));
+  for (let w = 0; w < 4; w++) {          // 토요일 기준 주차: (토-6일, 토] 구간
+    const s = new Date(sat.getTime() + w * 7 * 864e5), a = ymd(new Date(s.getTime() - 6 * 864e5)), b = ymd(s);
+    const wk = all.filter((x) => x.date >= a && x.date <= b);
+    const L = { new: wk.filter((x) => x.kind === "IN" && x.toCapital && !ext(x) && !chk(x)),
+      extension: wk.filter((x) => x.kind === "IN" && x.toCapital && ext(x)),
+      graduation: wk.filter((x) => x.kind === "OUT" && x.fromCapital && x.status !== "extend" && !extNames.has(x.name.trim().toLowerCase())) };
+    const pick = (x) => ({ date: x.date, kind: x.kind, name: x.name, kor: x.kor, nat: x.nat, age: x.age, sex: x.sex, depart: x.depart, flight: x.flight,
+      weeks: x.weeks, period: x.period, course: x.course, agency: x.agency, before: x.before, after: x.after, cond: x.status, sidx: x.sidx });
+    out.status.push({ date: b, from: a, new: L.new.length, extension: L.extension.length, graduation: L.graduation.length,
+      lists: { new: L.new.map(pick), extension: L.extension.map(pick), graduation: L.graduation.map(pick) } });
+  }
+  const { rows: lr } = await q(`select max(m_date)::text m, (select max(s_regdate) from legacy.student_info where s_regdate ~ '^20') r from legacy.room_move`);
+  out.dataAsOf = { roomMove: lr[0] && lr[0].m, studentReg: lr[0] && lr[0].r };
+  return out;
 }
 
 // groups: Group Students(student_group_info + 배정 학생수)
@@ -981,6 +1118,12 @@ async function loadAgencies(q, scope) {
             lower(coalesce(nullif(med.patch->>'mb_8',''), m.mb_8, '')) comm,
             coalesce(nullif(med.patch->>'mb_9',''), m.mb_9, '') commval,
             coalesce(m.mb_level,0) level,
+            -- AGENCY ADDR(uhak_agency_list2.php) · AGENCY OUT(uhak_agency_exit_list.php) 용
+            trim(coalesce(nullif(med.patch->>'mb_addr1',''), m.mb_addr1, '') || ' ' ||
+                 coalesce(nullif(med.patch->>'mb_addr2',''), m.mb_addr2, '')) addr,
+            coalesce(nullif(med.patch->>'mb_1',''), m.mb_1, '') bizno,
+            coalesce(m.mb_open,0) open_flag,                 -- 레거시: 2 = 제외(AGENCY OUT)
+            case when coalesce(m.mb_3,'') ~ '^\\d{4}-\\d{2}-\\d{2}' then left(m.mb_3,10) else '' end out_date,
             coalesce(stu.n,0) students, coalesce(com.n,0) comms,
             case when coalesce(med.patch->>'mb_leave_date', m.mb_leave_date, '') <> '' then 1 else 0 end left_out,
             case when med.a is not null then 1 else 0 end edited
@@ -1000,7 +1143,7 @@ async function loadAgencies(q, scope) {
     ...r,
     // CATE — 대표유학원(MAIN) / 지사(BRANCH). 레거시 목록의 CATE 칸과 같은 판정.
     cate: (!r.main || String(r.main).toLowerCase() === String(r.id).toLowerCase()) ? "MAIN" : "BRANCH",
-    level: Number(r.level), students: Number(r.students), comms: Number(r.comms),
+    level: Number(r.level), students: Number(r.students), comms: Number(r.comms), open_flag: Number(r.open_flag),
     left_out: Number(r.left_out), edited: Number(r.edited),
   }));
 }
@@ -1383,6 +1526,32 @@ async function loadElecMeter(q, from, to, roomIdx) {
   return out;
 }
 
+
+// ═══ Update Rooms(new) — 레거시 room_list-rey.php "View All Room Details" ═══════════
+//  · 소스: legacy.room_info(방 1,127실) + room_category(그룹명·성별·건물). 읽기 전용.
+//  · 방값 칸(i_pay*)은 레거시가 방마다 들고 있던 값 그대로 보여준다(비교용). 신전산의 기준 단가는
+//    app.tuition_price(kind='dorm', 연도별) 이고 화면 상단에서 그 표를 고친다 — 레거시 원본은 수정하지 않는다.
+//  · CENTER: bldg_type E=CAPITAL · S=ENCANTO · C=CLASSIC · F=SPARTA · P=PREMIUM (ELEC_CAMPUS 와 같은 규칙)
+async function loadRooms(q) {
+  const { rows } = await q(
+    `select i.i_idx, coalesce(g.g_name,'') g_name, coalesce(i.i_name,'') r_no, coalesce(i.i_limit,0) cap,
+            upper(coalesce(nullif(i.g_type,''), g.g_type, '')) sex,
+            upper(coalesce(nullif(i.bldg_type,''), g.bldg_type, '')) bldg,
+            coalesce(i.i_pay,0) kor, coalesce(i.i_pay_cn,0) chi, coalesce(i.i_pay_jp,0) jap,
+            coalesce(i.i_pay_tw,0) twa, coalesce(i.i_pay_vt,0) vtn, coalesce(i.i_pay_etc,0) etc,
+            upper(coalesce(i.i_state,'')) chk
+       from legacy.room_info i
+       left join legacy.room_category g on g.g_idx = i.g_idx
+      order by i.i_idx`);
+  const SEX = { M: "MALE", F: "FEMALE", C: "FAMILY" };
+  return {
+    cols: ["ID", "CATEGORY", "R-NO", "CAPACITY", "SEX", "KOR", "CHI", "JAP", "TWA", "VTN", "ETC", "CENTER", "CHECK"],
+    rows: rows.map((r) => [Number(r.i_idx), r.g_name, r.r_no, Number(r.cap), SEX[r.sex] || r.sex,
+      Number(r.kor), Number(r.chi), Number(r.jap), Number(r.twa), Number(r.vtn), Number(r.etc),
+      ELEC_CAMPUS[r.bldg] || r.bldg || "", r.chk === "Y" ? "YES" : "no"]),
+  };
+}
+
 // ※ members·commission·courses·tuition·elec 는 전용 렌더러(응답 out.<part>)로 이관되어
 //   표(out.tables) 로더에서 제외했다 — SMEAG-5SCREENS-2026-07-30
 //   근거·배선: docs/design-admin/screens-2026-07-30/MERGE_PLAN.md
@@ -1416,15 +1585,21 @@ const PART_STAMP = {
            || '/' || coalesce((select max(wr_id) from cms.g4_write_office_holding)::text,'')
            || '/' || coalesce((select max(wr_id) from cms.g4_write_office_share)::text,'')`,
   elec: `coalesce((select max(re_idx) from legacy.room_elec)::text,'')`,
+  rooms: `coalesce((select count(*)::text || '/' || max(i_idx)::text from legacy.room_info),'')`,
   // 미처리 경고칸(HAS_INVOICE)의 원천. 인보이스 발행은 student_info 를 건드리지 않아 si_ts/si_max 로는
   // 감지되지 않는다 — 넣지 않으면 발행 직후에도 캐시가 "미발행"을 계속 돌려준다.
-  // (HAS_ROOM 의 원천 room_reserve 는 이미 rr_max 로 감지된다.)
-  students: `coalesce((select max(no) from legacy.student_info_invoice)::text,'')`,
+  // (HAS_ROOM 의 원천 room_reserve 는 이미 rr_max 로 감지된다. 신전산 배정 app.room_assignments 는
+  //  감지되지 않으므로 max(id)·max(updated_at) 를 함께 넣는다 — 배정 직후 미배정 목록에서 빠지도록.)
+  students: `coalesce((select max(no) from legacy.student_info_invoice)::text,'')
+             || '/' || coalesce((select max(id) from app.room_assignments)::text,'')
+             || '/' || coalesce((select max(updated_at)::text from app.room_assignments),'')`,
   // D11: admin_activity_log(AUTH/READ 접속로그)는 cl_max/wa_max 로 감지되지 않는다.
   changelog: `coalesce((select max(id) from app.admin_activity_log)::text,'')`,
   agencyvisit: `coalesce((select max(d_idx) from legacy.uhak_day_info)::text,'')`,
   dayoff: `coalesce((select max(id) from legacy.smeag_dayoff)::text,'')
            || '/' || coalesce((select max(id) from legacy.smeag_sched_info)::text,'')`,
+  // schedule(Weekly·Setup·Pick-up) 원천 = legacy.room_move(동기화로 증가)
+  schedule: `coalesce((select max(m_idx) from legacy.room_move)::text,'')`,
   // farmgym 은 student_payment 기반 → 기존 sp_max 로 이미 감지됨
 };
 async function loadStamp(q, parts) {
@@ -1459,9 +1634,9 @@ const STAFF_LEVEL = 8;
 const PART_ACCESS = {
   members: "internal", agencies: "internal", points: "internal", visits: "internal", boards: "internal",
   dayoff: "internal", elec: "internal", commission: "internal", changelog: "internal",
-  students: "business", roomstat: "business", groups: "business", pickup: "business",
+  students: "business", roomstat: "business", groups: "business", pickup: "business", schedule: "internal",
   deposits: "business", chgref: "business", farmgym: "business", agencyvisit: "business",
-  courses: "master", tuition: "master",
+  courses: "master", tuition: "master", rooms: "internal",
 };
 // 유효권한: 세션(JWT)의 mb_level 과 신전산 오버라이드(app.member_level_override) 중 큰 값.
 // 오버라이드 테이블이 아직 없는 환경(구 배포·로컬)에서도 죽지 않도록 실패 시 세션 값을 쓴다.
@@ -1482,10 +1657,10 @@ const stampVersion = (stamp) =>
   crypto.createHash("sha1").update(Object.values(stamp).join("|")).digest("hex").slice(0, 16);
 
 // ── 엔트리 ───────────────────────────────────────────────────────────────────
-const ALL_PARTS = ["students", "roomstat", "groups", "pickup", "deposits", "changelog", "chgref",
+const ALL_PARTS = ["students", "roomstat", "groups", "pickup", "schedule", "deposits", "changelog", "chgref",
   // 명세화면 라이브(out.tables["<레거시 URL>"] 로 응답)
   "members", "agencies", "points", "visits", "commission", "courses", "tuition",
-  "farmgym", "boards", "elec", "agencyvisit", "dayoff"];
+  "farmgym", "boards", "elec", "agencyvisit", "dayoff", "rooms"];
 export const maxDuration = 30;   // 배치도(13개월 창) 조회 여유 — Vercel 함수 제한
 
 export default async function handler(req, res) {
@@ -1538,6 +1713,10 @@ export default async function handler(req, res) {
     // ── 회원정보 수정 폼(레거시 member_form.php) 단건 조회 ──────────────────
     // /api/data?member=<mb_id> → { ok, member:{...} }. 캐시/스탬프 경로를 타지 않는다(단건·개인정보).
     const wantMember = (url.searchParams.get("member") || "").trim();
+    if (wantMember && session.role === "ops_schedule") {
+      res.statusCode = 403;
+      return res.end(JSON.stringify({ ok: false, error: "forbidden_role", message: "이 계정은 Weekly Report · Pick-up · Setup 화면만 사용할 수 있습니다." }));
+    }
     if (wantMember) {
       const self = String(session.mb_id || "").toLowerCase() === wantMember.toLowerCase();
       if (level < STAFF_LEVEL && !self) {
@@ -1553,9 +1732,27 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify({ ok: true, source: "supabase", member, ms: Date.now() - t0 }));
     }
 
+    // ── 학생 수강정보 단건(Weekly Report 명단에서 학생 클릭) ─────────────────────
+    // /api/data?stucourse=<이름>&sidx=<s_idx> → { ok, regs:[...], moves:[...] } · 읽기 전용, 캐시 안 함.
+    // ops_schedule 역할 또는 직원(Lv8+)만. 연락처·여권·메모 등은 내보내지 않는다(수강·방 정보만).
+    const wantStu = (url.searchParams.get("stucourse") || "").trim().slice(0, 80);
+    if (wantStu || url.searchParams.has("stucourse")) {
+      if (session.role !== "ops_schedule" && level < STAFF_LEVEL) {
+        res.statusCode = 403;
+        return res.end(JSON.stringify({ ok: false, error: "forbidden", message: "학생 수강정보를 볼 권한이 없습니다." }));
+      }
+      const sidx = /^\d{1,9}$/.test(url.searchParams.get("sidx") || "") ? Number(url.searchParams.get("sidx")) : 0;
+      if (!wantStu && !sidx) { res.statusCode = 400; return res.end(JSON.stringify({ ok: false, error: "bad_request" })); }
+      const info = await loadStuCourse(q, wantStu, sidx);
+      return res.end(JSON.stringify({ ok: true, source: "supabase", ...info, ms: Date.now() - t0 }));
+    }
+
     // 인가: 조각별 최소권한. 직원(Lv8+)도 아니고 유학원으로도 확정되지 않은 계정(일반회원 등)은
     // 마스터 조각 외에는 아무것도 받지 못한다(deny 기본값).
-    const allowed = parts.filter((p) => partAllowed(p, level, scope));
+    // 역할 제한(app.member_role): ops_schedule 계정은 schedule·pickup 조각만, 단건 회원조회 불가.
+    const opsOnly = session.role === "ops_schedule";
+    const allowed = opsOnly ? parts.filter((p) => p === "schedule" || p === "pickup")
+                            : parts.filter((p) => partAllowed(p, level, scope));
     const denied = parts.filter((p) => !allowed.includes(p));
     if (parts.length && !allowed.length) {
       res.statusCode = 403;
@@ -1568,8 +1765,8 @@ export default async function handler(req, res) {
     const stamp = await loadStamp(q, allowed);
     // ":s2" = 응답 스키마 리비전. 필드가 바뀌면 올린다 — 스탬프는 데이터 변경만 반영하므로,
     //         배포 시점에 이미 열려 있던 탭이 메모리 ETag 로 304 를 받아 옛 스키마를 계속 쓰는 것을 막는다.
-    const version = stampVersion(stamp) + ":s5" + ":" + allowed.join(".") + (allowed.includes("roomstat") ? ":" + month : "")
-      + (allowed.includes("pickup") ? ":" + from + "_" + to : "")
+    const version = stampVersion(stamp) + ":s7" + ":" + allowed.join(".") + (allowed.includes("roomstat") ? ":" + month : "")
+      + (allowed.includes("pickup") || allowed.includes("schedule") ? ":" + from + "_" + to : "")
       + (allowed.includes("elec") ? ":" + elecFrom + "_" + elecTo + "_" + elecRoom : "")
       + (allowed.includes("changelog") ? ":cl" + clSig(clF) : "")
       + ":L" + (level >= STAFF_LEVEL ? "staff" : "ext") + (scope.agency ? ":" + scope.agency : "");
@@ -1602,6 +1799,7 @@ export default async function handler(req, res) {
     if (allowed.includes("roomstat")) out.roomstat = await loadRoomstat(q, month);
     if (allowed.includes("groups")) out.groups = await loadGroups(q);
     if (allowed.includes("pickup")) out.pickup = await loadPickup(q, from, to, scope);
+    if (allowed.includes("schedule")) out.schedule = await loadSchedule(q, from, to);
     if (allowed.includes("deposits")) out.deposits = await loadDeposits(q, scope);
     if (allowed.includes("changelog")) out.changelog = await loadChangelog(q, scope, clF);
     if (allowed.includes("chgref")) out.chgref = await loadChgref(q, scope);
@@ -1610,6 +1808,7 @@ export default async function handler(req, res) {
     if (allowed.includes("commission")) out.commission = await loadCommission(q, scope);
     if (allowed.includes("courses")) out.courses = await loadCourses(q, scope);
     if (allowed.includes("tuition")) out.tuition = await loadTuition(q, scope);
+    if (allowed.includes("rooms")) out.rooms = await loadRooms(q);
     if (allowed.includes("elec")) {                    // 기간 미지정이면 데이터 최신월로 자동
       const last = await elecLatestDate(q);            // 요청당 1회만 호출(0.2s seq scan)
       let ef = elecFrom, et = elecTo;

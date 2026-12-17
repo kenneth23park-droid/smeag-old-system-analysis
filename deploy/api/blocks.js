@@ -156,6 +156,12 @@ export default async function handler(req, res) {
     return res.status(401).json({ ok: false, error: "no_session",
       message: "로그인 세션이 없습니다. 다시 로그인하세요." });
   }
+  // 역할 제한(app.member_role): 'ops_schedule' 계정은 Weekly Report·Pick-up·Setup(/ops/) 조회만 허용.
+  if (session && session.role === "ops_schedule") {
+    res.statusCode = 403; res.setHeader("Content-Type", "application/json; charset=utf-8");
+    return res.end(JSON.stringify({ ok: false, error: "forbidden_role",
+      message: "이 계정은 Weekly Report · Pick-up · Setup 화면만 사용할 수 있습니다." }));
+  }
   // 방막기 원장은 내부 운영정보(전 캠퍼스 방·침대 구성)라 조회도 직원 권한이 필요하다.
   if (Number(session.mb_level || 0) < WRITE_MIN_LEVEL) {
     return res.status(403).json({ ok: false, error: "forbidden",

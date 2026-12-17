@@ -392,27 +392,34 @@ export async function feeBase(c, sidx) {
   if (!lines.some((l) => l.group === "visa"))   // 비자 기록이 없어도 칸은 보여준다(직원 입력용)
     add("visa", "Visa / SSP / I-card", "visa", "peso", 0, "(no record)");
 
-  // 등록 연도 학비표(app.tuition_price) — 코스·방 변경 시 새 금액 자동 조회용
-  let prices = [];
-  if (/^\d{4}$/.test(priceYear)) {
-    try { prices = await priceList(c, Number(priceYear)); } catch (_) { prices = []; }
-  }
+  // 학비표(app.tuition_price) — 2026-12-17 규정:
+  //   환불 = 등록 연도 학비(기존 등록 금액 그대로), 코스(·방)변경 = 입교(시작) 연도 학비표의 금액 차이.
+  //   예) 2020 등록·2027 입교 → 환불은 2020 학비, 코스변경 차액은 2027 학비표 (새 코스 − 기존 코스) 주당 단가.
   // room_info_detail = 구간별 정원("2,3," = 2인실 → 3인실), room_info_week = 구간별 주수. 현재 방 = 마지막 구간
   const occs = String(st.room_detail || "").split(",").map((x) => Number(x)).filter((x) => x > 0);
   const occ = occs.length ? occs[occs.length - 1] : null;
-  const curCourse = prices.find((r) => r.kind === "course" && r.item_key === String(st.course_info));
-  const curDorm = occ ? prices.find((r) => r.kind === "dorm" && r.item_key === String(occ)) : null;
-  const price_list = {
-    year: priceYear, available: prices.length > 0, unit: natUnit(st.s_nation), nation: st.s_nation,
-    occupancy: occ, room_segments: occs, course_key: String(st.course_info || ""),
-    current: { course: priceOf(curCourse, st.s_nation), dorm: priceOf(curDorm, st.s_nation) },
-    course: prices.filter((r) => r.kind === "course").map((r) => ({ key: r.item_key, label: r.label, campus: r.campus,
-      active: r.active, weekly: priceOf(r, st.s_nation) })),
-    dorm: prices.filter((r) => r.kind === "dorm").map((r) => ({ key: r.item_key, label: r.label, weekly: priceOf(r, st.s_nation) })),
+  const buildList = async (yr) => {
+    let prices = [];
+    if (/^\d{4}$/.test(yr)) {
+      try { prices = await priceList(c, Number(yr)); } catch (_) { prices = []; }
+    }
+    const curCourse = prices.find((r) => r.kind === "course" && r.item_key === String(st.course_info));
+    const curDorm = occ ? prices.find((r) => r.kind === "dorm" && r.item_key === String(occ)) : null;
+    return {
+      year: yr, available: prices.length > 0, unit: natUnit(st.s_nation), nation: st.s_nation,
+      occupancy: occ, room_segments: occs, course_key: String(st.course_info || ""),
+      current: { course: priceOf(curCourse, st.s_nation), dorm: priceOf(curDorm, st.s_nation) },
+      course: prices.filter((r) => r.kind === "course").map((r) => ({ key: r.item_key, label: r.label, campus: r.campus,
+        active: r.active, weekly: priceOf(r, st.s_nation) })),
+      dorm: prices.filter((r) => r.kind === "dorm").map((r) => ({ key: r.item_key, label: r.label, weekly: priceOf(r, st.s_nation) })),
+    };
   };
+  const price_list = await buildList(priceYear);
+  const entryYear = (st.s_sdate || "").slice(0, 4) || priceYear;
+  const entry_list = entryYear === priceYear ? price_list : await buildList(entryYear);
   return {
     ok: true,
-    price_list,
+    price_list, entry_year: entryYear, entry_list,
     student: {
       s_idx: st.s_idx, e_name: st.e_name, k_name: st.k_name, uhak_id: st.uhak_id, campus: st.campus,
       course_info: st.course_info, course_week: st.course_week, s_period: st.s_period,
@@ -437,6 +444,12 @@ export default async function handler(req, res) {
     res.statusCode = 401;
     return res.end(JSON.stringify({ ok: false, error: "no_session",
       message: "로그인 세션이 없습니다. 다시 로그인하세요." }));
+  }
+  // 역할 제한(app.member_role): 'ops_schedule' 계정은 Weekly Report·Pick-up·Setup(/ops/) 조회만 허용.
+  if (session && session.role === "ops_schedule") {
+    res.statusCode = 403; res.setHeader("Content-Type", "application/json; charset=utf-8");
+    return res.end(JSON.stringify({ ok: false, error: "forbidden_role",
+      message: "이 계정은 Weekly Report · Pick-up · Setup 화면만 사용할 수 있습니다." }));
   }
   const actor = S(session.mb_id, 40) || "admin";
   // 유효권한 = max(세션 레벨, app.member_level_override) — 레거시 g4_member 무변경(data.js 와 동일 규칙)
@@ -824,18 +837,23 @@ export default async function handler(req, res) {
           && JSON.stringify(d.calc).length <= 2000 ? d.calc : {},
       };
       // 지급 통화·환율은 서버가 정한다: 학생 국적 → KRW/JPY/USD, 환율은 Wise 실시간(화면 값 불신)
-      // 학비 기준 연도도 서버가 정한다: 등록 연도(s_regdate → s_date → s_sdate). 화면 값 불신.
+      // 학비 기준 연도도 서버가 정한다: 등록 연도(s_regdate → s_date → s_sdate), 입교 연도(s_sdate). 화면 값 불신.
+      // 환불 = 등록 연도 학비, 코스변경 = 입교 연도 학비표 차액 (2026-12-17)
       {
         const c = await getClient();
         const { rows } = await c.query(
           `select lower(coalesce(s_nation,'')) n,
                   left(coalesce(nullif(substring(s_regdate::text from '^\\d{4}-\\d{2}-\\d{2}'),''),
                                 nullif(substring(s_date::text from '^\\d{4}-\\d{2}-\\d{2}'),''),
-                                substring(s_sdate::text from '^\\d{4}-\\d{2}-\\d{2}'),''),10) rd
+                                substring(s_sdate::text from '^\\d{4}-\\d{2}-\\d{2}'),''),10) rd,
+                  coalesce(substring(s_sdate::text from '^\\d{4}-\\d{2}-\\d{2}'),'') sd
              from legacy.student_info where s_idx = $1`, [sidx]);
         const rd = (rows[0] && rows[0].rd) || "";
         data.calc = { ...data.calc, price_year: rd.slice(0, 4), price_reg_date: rd,
-          price_rule: "registration-year tuition (no later-year price list)" };
+          entry_year: (rows[0] && rows[0].sd || "").slice(0, 4),
+          price_rule: kind === "change"
+            ? "course change: entry(start)-year price list difference (new − current course)"
+            : "refund: registration-year tuition (registered amounts)" };
         const target = payCurrency(rows[0] && rows[0].n);
         try {
           data.fx = await wiseFx(target, lines.map((l) => l.unit || data.main_unit));
