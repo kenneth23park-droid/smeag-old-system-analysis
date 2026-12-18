@@ -4407,7 +4407,7 @@ function docReceipt(d){
         +'<td align="right"><font color="red"><b>'+d.nRcptTotal+'&nbsp;&nbsp;</b></font></td></tr>'
     +'</tbody></table>'
     +'<div style="font-family:arial;font-size:14pt;font-weight:bold;padding:10px 0 0 60px">Date:&nbsp;'+d.payDate+'</div>'
-    +'<div style="float:left">'+(d.paid?'<div><img src="'+DOCIMG['receipt-stamp.png']+'" width="150"></div>':'<div style="height:60px"></div>')+'<br>'
+    +'<div style="float:left"><div><img src="'+DOCIMG['receipt-stamp.png']+'" width="150" alt="PAYMENT RECEIVED"></div><br>'
       +'<div>RECEIPT NUMBER : SME-RTF- '+d.today+'- '+d.sno+'-center</div><div>PERMIT NUMBER : 105 230</div></div>'
     +'<div style="float:right">'+DOC_SIGN+'</div><div style="clear:both"></div></div>');
 }
