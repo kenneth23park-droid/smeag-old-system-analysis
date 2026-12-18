@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SMEAG New System · Database flow now (test mode)</title>
+<style>
+  :root{--bg:#07141a;--bg2:#0d2028;--line:rgba(255,255,255,.10);--text:#eaf5f8;--muted:#9eb3bb;--faint:#77909a;
+    --accent:#39d0bf;--accent2:#78a6ff;--warn:#f3c969;--danger:#ff6b6b;--good:#75dd8a;--purple:#b690ff;
+    --shadow:0 18px 50px rgba(0,0,0,.35);--radius:24px}
+  *{box-sizing:border-box}
+  html,body{margin:0;color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+    background:radial-gradient(circle at top left,rgba(57,208,191,.16),transparent 30%),radial-gradient(circle at top right,rgba(120,166,255,.12),transparent 28%),linear-gradient(180deg,var(--bg),var(--bg2) 55%,#071116)}
+  body{min-height:100vh}
+  .wrap{max-width:1320px;margin:0 auto;padding:32px 22px 56px}
+  .panel{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .hero{padding:28px;margin-bottom:18px}
+  .eyebrow{display:inline-flex;gap:8px;padding:8px 12px;border-radius:999px;background:rgba(255,107,107,.12);color:#ffc2c2;border:1px solid rgba(255,107,107,.3);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+  h1{margin:14px 0 10px;font-size:clamp(28px,3.6vw,50px);line-height:1.05;letter-spacing:-.04em}
+  h2{margin:0 0 14px;font-size:20px;letter-spacing:-.02em}
+  .lead{margin:0;color:var(--muted);font-size:15px;line-height:1.7;max-width:80ch}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}
+  .stat{padding:18px}
+  .stat .k{font-size:12px;color:var(--faint);text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+  .stat .v{font-size:30px;font-weight:800;margin:6px 0 4px;letter-spacing:-.03em}
+  .stat .d{font-size:13px;color:var(--muted);line-height:1.5}
+  .tag{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em}
+  .t-rw{background:rgba(117,221,138,.15);color:var(--good);border:1px solid rgba(117,221,138,.35)}
+  .t-lock{background:rgba(255,107,107,.15);color:var(--danger);border:1px solid rgba(255,107,107,.35)}
+  .t-ro{background:rgba(120,166,255,.15);color:var(--accent2);border:1px solid rgba(120,166,255,.35)}
+  .t-wait{background:rgba(243,201,105,.15);color:var(--warn);border:1px solid rgba(243,201,105,.35)}
+  .diagram{padding:18px;margin-bottom:18px;overflow-x:auto}
+  .diagram svg{width:100%;min-width:1080px;height:auto;display:block}
+  .legend{display:flex;flex-wrap:wrap;gap:18px;margin-top:10px;font-size:13px;color:var(--muted)}
+  .legend i{display:inline-block;width:28px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
+  .grid2{display:grid;grid-template-columns:1.25fr .75fr;gap:18px;margin-bottom:18px}
+  .card{padding:22px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+  td code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;color:#cfeff0}
+  .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .step{padding:14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid var(--line);position:relative}
+  .step b{display:block;font-size:13px;margin-bottom:6px}
+  .step span{font-size:12.5px;color:var(--muted);line-height:1.55}
+  .step.bad{border-color:rgba(255,107,107,.45);background:rgba(255,107,107,.07)}
+  .step.ok{border-color:rgba(117,221,138,.4);background:rgba(117,221,138,.06)}
+  ul.clean{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px;line-height:1.75}
+  ul.clean b{color:var(--text)}
+  .foot{color:var(--faint);font-size:12px;margin-top:20px;line-height:1.6}
+  html[lang=en] .ko{display:none} html[lang=ko] .en{display:none}
+  .lang{position:fixed;top:14px;right:14px;z-index:30;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:rgba(7,20,26,.85);color:var(--text);font-weight:700;cursor:pointer}
+  .lang:hover{border-color:var(--accent)}
+  @media (max-width:900px){.stats{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.flow{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<button class="lang" id="langBtn" type="button">EN</button>
+<div class="wrap">
+
+  <section class="panel hero">
+    <span class="eyebrow">🔒 <span class="en">Test mode · 2026-12-18</span><span class="ko">테스트 모드 · 2026-12-18</span></span>
+    <h1><span class="en">How the database is handled right now</span><span class="ko">현재 데이터베이스 처리 관계</span></h1>
+    <p class="lead">
+      <span class="en">The live old system (PHP + MySQL) has <b>no write path</b> from the new system. Past data copied into Supabase is <b>view-only</b>. Only the new system's own tables (<code class="mono">app.*</code>) accept saves.</span>
+      <span class="ko">운영 중인 구전산(PHP + MySQL)에는 신전산의 <b>쓰기 경로가 없습니다</b>. Supabase로 복사한 과거 데이터는 <b>조회만</b> 됩니다. 저장은 신전산 자체 테이블(<code class="mono">app.*</code>)에만 됩니다.</span>
+    </p>
+  </section>
+
+  <div class="stats">
+    <div class="panel stat"><div class="k">legacy.*</div><div class="v">31 · 12.4M</div>
+      <div class="d"><span class="tag t-lock">LOCKED</span> <span class="en">Old MySQL copy (tables · rows). DB trigger blocks every insert/update/delete.</span><span class="ko">구 MySQL 사본(테이블 · 행). DB 트리거가 추가·수정·삭제를 모두 차단.</span></div></div>
+    <div class="panel stat"><div class="k">cms.*</div><div class="v">25 · 572K</div>
+      <div class="d"><span class="tag t-ro">READ</span> <span class="en">Old gnuboard copy (members, boards, points). Nothing writes it; trigger lock pending.</span><span class="ko">구 그누보드 사본(회원·게시판·포인트). 쓰는 기능 없음, 트리거 잠금은 대기.</span></div></div>
+    <div class="panel stat"><div class="k">public.dorm_*</div><div class="v">7 · 774K</div>
+      <div class="d"><span class="tag t-ro">READ</span> <span class="en">Migrated dorm reservations (interval model). Browser direct-write path is off.</span><span class="ko">이관된 기숙사 예약(구간 모델). 브라우저 직접 쓰기 경로는 꺼져 있음.</span></div></div>
+    <div class="panel stat"><div class="k">app.*</div><div class="v">27 · 58ƒ</div>
+      <div class="d"><span class="tag t-rw">READ / WRITE</span> <span class="en">New system tables · functions: moves, blocks, invoices, prices, accounts, logs.</span><span class="ko">신전산 테이블 · 함수: 방이동·방막기·인보이스·학비표·계정·로그.</span></div></div>
+  </div>
+
+  <section class="panel diagram">
+    <h2><span class="en">Flow map</span><span class="ko">흐름도</span></h2>
+    <svg viewBox="0 0 1240 640" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, 'Apple SD Gothic Neo', sans-serif">
+      <defs>
+        <marker id="aG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#75dd8a"/></marker>
+        <marker id="aB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#78a6ff"/></marker>
+        <marker id="aR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff6b6b"/></marker>
+        <marker id="aT" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#39d0bf"/></marker>
+        <marker id="aY" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#f3c969"/></marker>
+      </defs>
+
+      <!-- OLD SYSTEM -->
+      <rect x="20" y="40" width="230" height="230" rx="18" fill="rgba(243,201,105,.07)" stroke="rgba(243,201,105,.5)"/>
+      <text x="36" y="70" fill="#f3c969" font-size="12" font-weight="800" letter-spacing="1">OLD SYSTEM · LIVE</text>
+      <text x="36" y="98" fill="#eaf5f8" font-size="17" font-weight="800">smeadmin.com</text>
+      <text x="36" y="120" fill="#9eb3bb" font-size="13">PHP 5.2 · gnuboard4</text>
+      <rect x="36" y="140" width="198" height="62" rx="12" fill="rgba(243,201,105,.12)" stroke="rgba(243,201,105,.4)"/>
+      <text x="52" y="167" fill="#eaf5f8" font-size="15" font-weight="800">MySQL 5.1</text>
+      <text x="52" y="188" fill="#f3c969" font-size="12">
+        <tspan class="en">untouched · staff still use it</tspan><tspan class="ko">불가침 · 직원 운영 중</tspan></text>
+      <text x="36" y="232" fill="#9eb3bb" font-size="12"><tspan class="en">New system writes here: 0</tspan><tspan class="ko">신전산의 쓰기: 0건</tspan></text>
+      <text x="36" y="252" fill="#9eb3bb" font-size="12"><tspan class="en">No MySQL driver in /api</tspan><tspan class="ko">/api 에 MySQL 드라이버 없음</tspan></text>
+
+      <!-- SUPABASE -->
+      <rect x="300" y="20" width="370" height="600" rx="20" fill="rgba(57,208,191,.05)" stroke="rgba(57,208,191,.4)"/>
+      <text x="318" y="48" fill="#39d0bf" font-size="12" font-weight="800" letter-spacing="1">SUPABASE · POSTGRES</text>
+
+      <rect x="318" y="64" width="334" height="140" rx="14" fill="rgba(117,221,138,.09)" stroke="rgba(117,221,138,.55)"/>
+      <text x="334" y="92" fill="#75dd8a" font-size="16" font-weight="800">app.*  ✎</text>
+      <text x="334" y="114" fill="#eaf5f8" font-size="12.5"><tspan class="en">new-system data · READ / WRITE</tspan><tspan class="ko">신전산 데이터 · 조회 / 저장</tspan></text>
+      <text x="334" y="138" fill="#9eb3bb" font-size="12">room_move · room_blocks · invoice · tuition_price</text>
+      <text x="334" y="156" fill="#9eb3bb" font-size="12">admin_users · member_edits · mock_score</text>
+      <text x="334" y="174" fill="#9eb3bb" font-size="12">change_log · write_audit (idempotency)</text>
+      <text x="334" y="192" fill="#9eb3bb" font-size="12">watch_snapshot · ops_checkout</text>
+
+      <rect x="318" y="222" width="334" height="150" rx="14" fill="rgba(255,107,107,.08)" stroke="rgba(255,107,107,.6)" stroke-width="1.6"/>
+      <text x="334" y="250" fill="#ff6b6b" font-size="16" font-weight="800">legacy.*  🔒</text>
+      <text x="334" y="272" fill="#eaf5f8" font-size="12.5"><tspan class="en">old MySQL copy · VIEW ONLY</tspan><tspan class="ko">구 MySQL 사본 · 조회 전용</tspan></text>
+      <text x="334" y="296" fill="#9eb3bb" font-size="12">student_info · student_change · room_reserve</text>
+      <text x="334" y="314" fill="#9eb3bb" font-size="12">reserve_info · cash_payments · course_info …</text>
+      <text x="334" y="338" fill="#ff9a9a" font-size="12"><tspan class="en">trigger zz_legacy_readonly on all 31 tables</tspan><tspan class="ko">31개 전 테이블 zz_legacy_readonly 트리거</tspan></text>
+      <text x="334" y="358" fill="#ff9a9a" font-size="12"><tspan class="en">INSERT · UPDATE · DELETE · TRUNCATE → error</tspan><tspan class="ko">추가·수정·삭제·비우기 → 거부</tspan></text>
+
+      <rect x="318" y="390" width="334" height="100" rx="14" fill="rgba(120,166,255,.08)" stroke="rgba(120,166,255,.5)"/>
+      <text x="334" y="418" fill="#78a6ff" font-size="16" font-weight="800">cms.*  👁</text>
+      <text x="334" y="440" fill="#eaf5f8" font-size="12.5"><tspan class="en">old gnuboard copy · read only in practice</tspan><tspan class="ko">구 그누보드 사본 · 실사용 조회만</tspan></text>
+      <text x="334" y="462" fill="#9eb3bb" font-size="12">g4_member · g4_point · g4_write_office_*</text>
+      <text x="334" y="480" fill="#f3c969" font-size="12"><tspan class="en">trigger lock: pending approval</tspan><tspan class="ko">트리거 잠금: 승인 대기</tspan></text>
+
+      <rect x="318" y="508" width="334" height="96" rx="14" fill="rgba(120,166,255,.08)" stroke="rgba(120,166,255,.5)"/>
+      <text x="334" y="536" fill="#78a6ff" font-size="16" font-weight="800">public.dorm_*  👁</text>
+      <text x="334" y="558" fill="#eaf5f8" font-size="12.5"><tspan class="en">migrated reservations (interval model)</tspan><tspan class="ko">이관 예약(구간 모델)</tspan></text>
+      <text x="334" y="578" fill="#9eb3bb" font-size="12"><tspan class="en">browser direct RPC off (DBCFG empty)</tspan><tspan class="ko">브라우저 직접 RPC 꺼짐(DBCFG 비어 있음)</tspan></text>
+      <text x="334" y="596" fill="#f3c969" font-size="12"><tspan class="en">trigger lock: pending approval</tspan><tspan class="ko">트리거 잠금: 승인 대기</tspan></text>
+
+      <!-- import arrows old → supabase -->
+      <path d="M250,190 C278,190 280,290 316,290" fill="none" stroke="#39d0bf" stroke-width="2.4" stroke-dasharray="7 5" marker-end="url(#aT)"/>
+      <path d="M250,210 C282,214 282,430 316,430" fill="none" stroke="#39d0bf" stroke-width="2.4" stroke-dasharray="7 5" marker-end="url(#aT)"/>
+      <text x="40" y="300" fill="#39d0bf" font-size="12" font-weight="700"><tspan class="en">① one-time dump import</tspan><tspan class="ko">① 1회성 덤프 이관</tspan></text>
+      <text x="40" y="318" fill="#39d0bf" font-size="12"><tspan class="en">one-way · old → new</tspan><tspan class="ko">단방향 · 구 → 신</tspan></text>
+      <!-- no write back -->
+      <line x1="300" y1="110" x2="254" y2="110" stroke="#ff6b6b" stroke-width="2.4" marker-end="url(#aR)"/>
+      <text x="268" y="102" fill="#ff6b6b" font-size="20" font-weight="900">✕</text>
+      <text x="40" y="350" fill="#ff6b6b" font-size="12" font-weight="700"><tspan class="en">② no write-back to MySQL</tspan><tspan class="ko">② MySQL 역방향 쓰기 없음</tspan></text>
+
+      <!-- API -->
+      <rect x="770" y="40" width="210" height="580" rx="18" fill="rgba(255,255,255,.04)" stroke="rgba(255,255,255,.18)"/>
+      <text x="786" y="68" fill="#b690ff" font-size="12" font-weight="800" letter-spacing="1">VERCEL · smeag-bay /api</text>
+      <g font-size="12.5" fill="#eaf5f8">
+        <rect x="784" y="84"  width="182" height="50" rx="10" fill="rgba(117,221,138,.07)" stroke="rgba(117,221,138,.3)"/>
+        <text x="796" y="105" font-weight="800">auth</text><text x="796" y="123" fill="#9eb3bb" font-size="11.5">login · R cms/app · W app</text>
+        <rect x="784" y="142" width="182" height="50" rx="10" fill="rgba(120,166,255,.07)" stroke="rgba(120,166,255,.3)"/>
+        <text x="796" y="163" font-weight="800">data</text><text x="796" y="181" fill="#9eb3bb" font-size="11.5"><tspan class="en">all lists · READ only</tspan><tspan class="ko">전 목록 · 조회만</tspan></text>
+        <rect x="784" y="200" width="182" height="62" rx="10" fill="rgba(255,107,107,.08)" stroke="rgba(255,107,107,.45)"/>
+        <text x="796" y="221" font-weight="800">edit</text><text x="796" y="239" fill="#9eb3bb" font-size="11.5">W app (invoice, price, member)</text>
+        <text x="796" y="254" fill="#ff9a9a" font-size="11.5"><tspan class="en">legacy saves → 423</tspan><tspan class="ko">legacy 저장 → 423</tspan></text>
+        <rect x="784" y="270" width="182" height="50" rx="10" fill="rgba(117,221,138,.07)" stroke="rgba(117,221,138,.3)"/>
+        <text x="796" y="291" font-weight="800">moves</text><text x="796" y="309" fill="#9eb3bb" font-size="11.5">room move · R legacy · W app</text>
+        <rect x="784" y="328" width="182" height="50" rx="10" fill="rgba(117,221,138,.07)" stroke="rgba(117,221,138,.3)"/>
+        <text x="796" y="349" font-weight="800">blocks</text><text x="796" y="367" fill="#9eb3bb" font-size="11.5">room block · W app</text>
+        <rect x="784" y="386" width="182" height="50" rx="10" fill="rgba(117,221,138,.07)" stroke="rgba(117,221,138,.3)"/>
+        <text x="796" y="407" font-weight="800">icard</text><text x="796" y="425" fill="#9eb3bb" font-size="11.5">mock scores · W app</text>
+        <rect x="784" y="444" width="182" height="62" rx="10" fill="rgba(243,201,105,.07)" stroke="rgba(243,201,105,.35)"/>
+        <text x="796" y="465" font-weight="800">watch</text><text x="796" y="483" fill="#9eb3bb" font-size="11.5"><tspan class="en">reads old screens (GET)</tspan><tspan class="ko">구전산 화면 읽기(GET)</tspan></text>
+        <text x="796" y="498" fill="#9eb3bb" font-size="11.5">→ Kakao · W app</text>
+        <rect x="784" y="514" width="182" height="50" rx="10" fill="rgba(255,255,255,.04)" stroke="rgba(255,255,255,.18)"/>
+        <text x="796" y="535" font-weight="800">flight</text><text x="796" y="553" fill="#9eb3bb" font-size="11.5">AviationStack · no DB</text>
+      </g>
+
+      <!-- api → db arrows -->
+      <path d="M784,110 L656,120" stroke="#75dd8a" stroke-width="2.6" fill="none" marker-end="url(#aG)"/>
+      <path d="M784,295 C730,295 720,160 656,150" stroke="#75dd8a" stroke-width="2.6" fill="none" marker-end="url(#aG)"/>
+      <path d="M784,353 C720,353 712,175 656,175" stroke="#75dd8a" stroke-width="2" fill="none" opacity=".7" marker-end="url(#aG)"/>
+      <text x="676" y="104" fill="#75dd8a" font-size="12" font-weight="800"><tspan class="en">WRITE</tspan><tspan class="ko">저장</tspan></text>
+
+      <path d="M784,167 L656,280" stroke="#78a6ff" stroke-width="2.2" stroke-dasharray="6 5" fill="none" marker-end="url(#aB)"/>
+      <path d="M784,172 C720,200 700,430 656,440" stroke="#78a6ff" stroke-width="2.2" stroke-dasharray="6 5" fill="none" marker-end="url(#aB)"/>
+      <path d="M784,177 C730,230 710,550 656,556" stroke="#78a6ff" stroke-width="2.2" stroke-dasharray="6 5" fill="none" marker-end="url(#aB)"/>
+      <text x="672" y="226" fill="#78a6ff" font-size="12" font-weight="800"><tspan class="en">READ</tspan><tspan class="ko">조회</tspan></text>
+
+      <path d="M784,232 L700,322" stroke="#ff6b6b" stroke-width="2.6" fill="none"/>
+      <text x="688" y="336" fill="#ff6b6b" font-size="22" font-weight="900">⛔</text>
+
+      <!-- watch → old system (read) -->
+      <path d="M784,490 C740,490 740,632 520,632 L236,632 L236,274" stroke="#f3c969" stroke-width="2.2" stroke-dasharray="4 5" fill="none" marker-end="url(#aY)"/>
+      <text x="150" y="622" fill="#f3c969" font-size="12" font-weight="700"><tspan class="en">③ watch: login + read screens only (GET) — no edits</tspan><tspan class="ko">③ watch: 로그인 후 화면 읽기만(GET) — 수정 없음</tspan></text>
+
+      <!-- users -->
+      <rect x="1020" y="40" width="200" height="120" rx="18" fill="rgba(182,144,255,.08)" stroke="rgba(182,144,255,.45)"/>
+      <text x="1036" y="70" fill="#b690ff" font-size="12" font-weight="800" letter-spacing="1">USERS</text>
+      <text x="1036" y="96" fill="#eaf5f8" font-size="14" font-weight="800"><tspan class="en">Staff · agencies</tspan><tspan class="ko">직원 · 유학원</tspan></text>
+      <text x="1036" y="118" fill="#9eb3bb" font-size="12"><tspan class="en">Desktop  /  Mobile /m/</tspan><tspan class="ko">데스크톱  /  모바일 /m/</tspan></text>
+      <text x="1036" y="138" fill="#9eb3bb" font-size="12"><tspan class="en">session cookie (Lv check)</tspan><tspan class="ko">세션 쿠키(레벨 검사)</tspan></text>
+      <path d="M1020,100 L982,100" stroke="#b690ff" stroke-width="2.4" marker-end="url(#aR)" style="stroke:#b690ff"/>
+
+      <!-- externals -->
+      <rect x="1020" y="380" width="200" height="200" rx="18" fill="rgba(255,255,255,.03)" stroke="rgba(255,255,255,.18)"/>
+      <text x="1036" y="408" fill="#9eb3bb" font-size="12" font-weight="800" letter-spacing="1">EXTERNAL</text>
+      <text x="1036" y="436" fill="#eaf5f8" font-size="13" font-weight="700">Mock-test DB</text>
+      <text x="1036" y="453" fill="#9eb3bb" font-size="11.5"><tspan class="en">read scores (icard)</tspan><tspan class="ko">점수 읽기(icard)</tspan></text>
+      <text x="1036" y="484" fill="#eaf5f8" font-size="13" font-weight="700">KakaoTalk</text>
+      <text x="1036" y="501" fill="#9eb3bb" font-size="11.5"><tspan class="en">send-to-me alerts (watch)</tspan><tspan class="ko">나에게 알림(watch)</tspan></text>
+      <text x="1036" y="532" fill="#eaf5f8" font-size="13" font-weight="700">AviationStack</text>
+      <text x="1036" y="549" fill="#9eb3bb" font-size="11.5"><tspan class="en">pickup-day arrivals (free)</tspan><tspan class="ko">픽업 당일 도착편(무료)</tspan></text>
+      <path d="M966,411 C1000,411 1000,440 1018,440" stroke="#9eb3bb" stroke-width="1.6" fill="none" opacity=".7"/>
+      <path d="M966,480 C1000,480 1000,488 1018,488" stroke="#9eb3bb" stroke-width="1.6" fill="none" opacity=".7"/>
+      <path d="M966,540 L1018,536" stroke="#9eb3bb" stroke-width="1.6" fill="none" opacity=".7"/>
+    </svg>
+    <div class="legend">
+      <span><i style="border-color:#75dd8a"></i><span class="en">write (app.* only)</span><span class="ko">저장 (app.* 만)</span></span>
+      <span><i style="border-color:#78a6ff;border-top-style:dashed"></i><span class="en">read</span><span class="ko">조회</span></span>
+      <span><i style="border-color:#ff6b6b"></i><span class="en">blocked</span><span class="ko">차단</span></span>
+      <span><i style="border-color:#39d0bf;border-top-style:dashed"></i><span class="en">one-time import</span><span class="ko">1회성 이관</span></span>
+      <span><i style="border-color:#f3c969;border-top-style:dotted"></i><span class="en">screen read of live old system</span><span class="ko">구전산 화면 읽기</span></span>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="panel card">
+      <h2><span class="en">Which save goes where</span><span class="ko">저장 기능별 행선지</span></h2>
+      <table>
+        <tr><th><span class="en">Screen action</span><span class="ko">화면 동작</span></th><th><span class="en">DB function</span><span class="ko">DB 함수</span></th><th><span class="en">Target</span><span class="ko">대상</span></th><th><span class="en">Now</span><span class="ko">현재</span></th></tr>
+        <tr><td><span class="en">Student edit · PERIOD</span><span class="ko">학생 수정 · 기간</span></td><td><code>student_period_set</code></td><td>legacy</td><td><span class="tag t-lock">423</span></td></tr>
+        <tr><td><span class="en">New student register</span><span class="ko">신규 학생 등록</span></td><td><code>student_create</code></td><td>legacy</td><td><span class="tag t-lock">423</span></td></tr>
+        <tr><td><span class="en">Change / refund · new</span><span class="ko">변경·환불 접수</span></td><td><code>student_change_create</code></td><td>legacy</td><td><span class="tag t-lock">423</span></td></tr>
+        <tr><td><span class="en">Change / refund · edit</span><span class="ko">변경·환불 수정</span></td><td><code>student_change_set</code></td><td>legacy</td><td><span class="tag t-lock">423</span></td></tr>
+        <tr><td><span class="en">Center payment</span><span class="ko">센터 결제</span></td><td><code>center_pay_set</code></td><td>legacy</td><td><span class="tag t-lock">423</span></td></tr>
+        <tr><td><span class="en">Invoice publish</span><span class="ko">인보이스 발행</span></td><td><code>invoice_publish_next</code></td><td>app</td><td><span class="tag t-rw">OK</span></td></tr>
+        <tr><td><span class="en">Tuition price save / copy</span><span class="ko">학비표 저장·복사</span></td><td><code>tuition_price_save</code></td><td>app</td><td><span class="tag t-rw">OK</span></td></tr>
+        <tr><td><span class="en">Agency member edit</span><span class="ko">유학원 회원 수정</span></td><td><code>member_edit_set</code></td><td>app</td><td><span class="tag t-rw">OK</span></td></tr>
+        <tr><td><span class="en">Room move · confirm · cancel</span><span class="ko">방이동 등록·확정·취소</span></td><td><code>room_move_*</code></td><td>app</td><td><span class="tag t-rw">OK</span></td></tr>
+        <tr><td><span class="en">Room block</span><span class="ko">방막기</span></td><td><code>room_block_*</code></td><td>app</td><td><span class="tag t-rw">OK</span></td></tr>
+        <tr><td><span class="en">Mock-test score / alias</span><span class="ko">모의고사 점수·별칭</span></td><td><code>student_mock_score</code></td><td>app</td><td><span class="tag t-rw">OK</span></td></tr>
+      </table>
+    </section>
+
+    <section class="panel card">
+      <h2><span class="en">What happens on a blocked save</span><span class="ko">차단된 저장을 누르면</span></h2>
+      <div class="flow" style="grid-template-columns:1fr">
+        <div class="step"><b>1 · SUBMIT</b><span class="en">Button locks (double-submit guard), request goes to /api/edit.</span><span class="ko">버튼 잠금(중복 제출 방지) 후 /api/edit 로 요청.</span></div>
+        <div class="step"><b>2 · RPC</b><span class="en">Function tries to update legacy.student_info…</span><span class="ko">함수가 legacy.student_info 수정을 시도…</span></div>
+        <div class="step bad"><b>3 · TRIGGER ⛔</b><span class="en">LEGACY_READONLY error → whole transaction rolls back, incl. change_log.</span><span class="ko">LEGACY_READONLY 오류 → change_log 포함 전체 롤백.</span></div>
+        <div class="step ok"><b>4 · 423</b><span class="en">Toast: "Test mode: past data is read-only; nothing was saved."</span><span class="ko">토스트: "테스트 모드: 과거 데이터는 조회만 가능하며 저장되지 않았습니다."</span></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel card" style="margin-bottom:18px">
+    <h2><span class="en">Switches & open items</span><span class="ko">스위치 · 남은 항목</span></h2>
+    <ul class="clean">
+      <li><b><span class="en">Go-live:</span><span class="ko">운영 전환:</span></b> <code class="mono">select app.legacy_readonly(false);</code> <span class="en">removes the lock · <code class="mono">(true)</code> puts it back.</span><span class="ko">로 잠금 해제 · <code class="mono">(true)</code> 로 재적용.</span></li>
+      <li><b><span class="en">Re-import only:</span><span class="ko">재이관 전용:</span></b> <code class="mono">set local smeag.legacy_write = 'on';</code> <span class="en">inside the import transaction. The app never sets it.</span><span class="ko">을 이관 트랜잭션 안에서만. 신전산은 절대 쓰지 않음.</span></li>
+      <li><span class="tag t-wait">PENDING</span> <span class="en">Extend the same trigger lock to <code class="mono">cms.*</code> and <code class="mono">public.dorm_*</code> (approval needed).</span><span class="ko"><code class="mono">cms.*</code> · <code class="mono">public.dorm_*</code> 에도 같은 트리거 잠금 확장(승인 필요).</span></li>
+      <li><span class="en">Test edits saved into legacy.* <b>before</b> the lock were not rolled back.</span><span class="ko">잠금 <b>이전</b>에 legacy.* 에 저장된 테스트 수정은 되돌리지 않음.</span></li>
+    </ul>
+  </section>
+
+  <p class="foot"><span class="en">Source: live Supabase catalog (pg_class / pg_proc / pg_trigger) and deploy/api/*.js, checked 2026-12-18. Row counts are planner estimates.</span><span class="ko">출처: 운영 Supabase 카탈로그(pg_class / pg_proc / pg_trigger)와 deploy/api/*.js, 2026-12-18 확인. 행 수는 통계 추정치.</span></p>
+</div>
+<script>
+(function(){
+  var b=document.getElementById('langBtn'),L='en';
+  try{L=localStorage.getItem('smeag-lang')||'en';}catch(e){}
+  function set(l){L=l==='ko'?'ko':'en';document.documentElement.lang=L;b.textContent=L==='en'?'EN':'한';try{localStorage.setItem('smeag-lang',L);}catch(e){}}
+  b.addEventListener('click',function(){set(L==='en'?'ko':'en');});
+  set(L);
+})();
+</script>
+</body>
+</html>
