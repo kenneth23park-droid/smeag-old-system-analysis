@@ -264,12 +264,18 @@ function liveTag(x){const c=flCode(x.flight);if(!c||/no need|tba|outsider/i.test
 // ── 표기 도우미 ──
 const isTBA=x=>!x.flight||/^(0|-+|\.|tba)$/i.test(x.flight.trim());
 const pk=x=>isTBA(x)?'TBA':x.flight;
-const pkCol=p=>/^tba$/i.test(p)?'#7f7f7f':/no need|outsider/i.test(p)?'#ff0000':'#00b050';
+const pkCol=p=>/^tba$/i.test(p)?'#7f7f7f':/outsider/i.test(p)?'#ff0000':'#00b050';   // no need 도 항공편과 같은 초록(12-18)
 function arrTime(x){const m=String(x.flight).match(/(\d{1,2}):(\d{2})\s*([ap]m|nn)?/i);if(!m)return 99*60;let h=+m[1];if(/pm/i.test(m[3]||'')&&h<12)h+=12;if(/am/i.test(m[3]||'')&&h===12)h=0;return h*60+ +m[2];}
 function arrDate(x){const m=String(x.flight).match(/\((\d{1,2})\s*d(ay)?\)/i);const base=x.depart||x.date;if(!m||!base)return base||x.date;
  const d=+m[1];let y=+base.slice(0,4),mo=+base.slice(5,7);if(d<+base.slice(8,10)-15){mo++;if(mo>12){mo=1;y++;}}return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;}
 const minor=a=>+a>0&&+a<18;
-const ageTd=a=>`<td class="c${minor(a)?' red':''}">${esc(+a>0?a:'')}</td>`;
+const ageTd=a=>`<td class="c">${esc(+a>0?a:'')}</td>`;   // 미성년자도 색 구분 없음(12-18)
+const campTd=x=>{const c=campOf(x);return `<td class="c" style="color:${c==='ENCANTO'?'#00b050':'#ff0000'};font-weight:700">${esc(c)}</td>`;};   // ENCANTO=초록
+// PICKUP 칸 뒤 메모(에이전트 코멘트) 중 "with husband pick up" 만 항공편 옆에 표시, 나머지(_add bed 등)는 숨김(12-18)
+const HUS=/(with\s*)?husband|남편/i;
+const pkCore=p=>{const s=String(p||'');const m=s.match(/^[\s\S]*?\(\s*\d{1,2}\s*d(ay)?\s*\)/i);if(m)return m[0].trim();const k=s.search(/\s*(with\s|_|남편)/i);return k>0?s.slice(0,k).trim():s;};
+const husTag=(grp)=>{const h=grp.filter(x=>HUS.test(String(x.p||'').slice(pkCore(x.p).length)));if(!h.length)return '';
+ return `<div style="color:#00b050;font-weight:700">with husband pick up${grp.length>1?' ('+h.map(x=>esc(String(x.name).replace(/\(.*$/,'').trim())).join(', ')+')':''}</div>`;};
 const roomOnly=s=>String(s||'').replace(/^.*\/\s*/,'');
 const order=x=>(/no need|outsider/i.test(x.flight)?1:isTBA(x)?2:0);
 const sortNew=a=>[...a].sort((p,q)=>order(p)-order(q)||(arrDate(p)+String(arrTime(p)).padStart(5,'0')).localeCompare(arrDate(q)+String(arrTime(q)).padStart(5,'0')));
@@ -315,19 +321,19 @@ function vSetup(){const d=DATA||{newIn:[],extend:[],transfer:[],roomChange:[],ch
  `<div class="xsheet" id="sheet"><div class="sutitle">SMEAG ${CAMPUS==='ALL'?'ALL CAMPUSES':CAMPUS}&nbsp; SETUP SCHEDULE&nbsp; ${mon(FROM)}${FROM.slice(8)} ~ ${mon(TO)}${TO.slice(8)}</div>
  <div class="super">Period: ${FROM} (${DOW(FROM).charAt(0)+DOW(FROM).slice(1).toLowerCase()}) ~ ${TO} (${DOW(TO).charAt(0)+DOW(TO).slice(1).toLowerCase()})</div>
  <table class="su"><tbody>${sec(`NEW&nbsp; (${d.newIn.length} pax)`)}${SUH}${suRows(sortNew(d.newIn),'new')}
- <tr><td></td><td colspan="8" class="ylwrow">Emergency room :&nbsp; (M) TBA&nbsp;&nbsp; (F) TBA</td><td></td><td colspan="3" class="ylwrow">showroom : TBA</td></tr>${gap}
+ <tr><td></td><td colspan="8" class="ylwrow">Emergency room :&nbsp; ${CAMPUS==='ENCANTO'?'TBA':'(M) TBA&nbsp;&nbsp; (F) TBA'}</td><td></td><td colspan="3" class="ylwrow">showroom : TBA</td></tr>${gap}
  ${sec(`EXTEND&nbsp; (${d.extend.length} pax)`)}${SUH}${suRows(d.extend,'ext')}${gap}
  ${sec(`TRANSFER CAMPUS&nbsp; (${d.transfer.length} pax)`)}${SUH}${suRows(d.transfer,'trf')}${gap}
  ${sec('ROOM CHANGE')}${SUH}${rcRows}</tbody></table>${chk}${src()}</div>`;}
 
-function vPickup(){const d=DATA||{newIn:[],extend:[],roomChange:[],transfer:[]};
+function vPickup(){const d=DATA||{newIn:[],extend:[],roomChange:[],transfer:[]};const ENC=CAMPUS==='ENCANTO';
  const rows=sortNew(d.newIn).map(x=>({...x,ad:arrDate(x),p:pk(x)}));
  let body='';rows.forEach((x,i)=>{const tb=isTBA(x);const first=i===0||rows[i-1].ad!==x.ad||isTBA(rows[i-1])!==tb;
   let span=1;if(first)while(i+span<rows.length&&rows[i+span].ad===x.ad&&isTBA(rows[i+span])===tb)span++;
   const same=j=>j>=0&&j<rows.length&&!tb&&!isTBA(rows[j])&&rows[j].ad===x.ad&&flCode(rows[j].p)&&flCode(rows[j].p)===flCode(x.p)&&!/no need/i.test(x.p);
-  let pkc='';if(!same(i-1)){let n=1;while(same(i+n))n++;pkc=`<td class="c" rowspan="${n}" style="color:${pkCol(x.p)};font-weight:600">${flLink(x.p)}${n>1?` (${n}p)`:''}${liveTag(x)}</td><td rowspan="${n}"></td><td rowspan="${n}"></td><td rowspan="${n}"></td>`;}
-  body+=`<tr class="${first&&i>0?'grpline':''}"><td class="c"><b>${i+1}</b></td>${first?`<td class="c dep" rowspan="${span}"><b>${x.ad.slice(5)}<br>(${DOW(x.ad)})</b></td>`:''}<td class="c red">${esc(campOf(x))}</td><td class="c">${rmA(x.after,x)}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td>${pkc}<td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`;});
- const ex=d.extend.map((x,i)=>`<tr><td class="c"><b>${i+1}</b></td><td class="c"><b>${x.date.slice(5)} (${DOW(x.date)})</b></td><td class="c red">${esc(campOf(x))}</td><td class="c">${rmA(x.after,x)}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td><td class="c" style="color:#00b050">EXTEND(연장)</td><td></td><td></td><td></td><td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(16);
+  let pkc='';if(!same(i-1)){let n=1;while(same(i+n))n++;pkc=`<td class="c" rowspan="${n}" style="color:${pkCol(x.p)};font-weight:600">${flLink(pkCore(x.p))}${n>1?` (${n}p)`:''}${husTag(rows.slice(i,i+n))}${liveTag(x)}</td><td rowspan="${n}"></td><td rowspan="${n}"></td><td rowspan="${n}"></td>`;}
+  body+=`<tr class="${first&&i>0?'grpline':''}"><td class="c"><b>${i+1}</b></td>${first?`<td class="c dep" rowspan="${span}"><b>${x.ad.slice(5)}<br>(${DOW(x.ad)})</b></td>`:''}${campTd(x)}<td class="c">${rmA(x.after,x)}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td>${pkc}<td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`;});
+ const ex=d.extend.map((x,i)=>`<tr><td class="c"><b>${i+1}</b></td><td class="c"><b>${x.date.slice(5)} (${DOW(x.date)})</b></td>${campTd(x)}<td class="c">${rmA(x.after,x)}</td><td class="c">${esc(x.nat)}</td><td>${nm(x)}</td><td>${nm(x,x.kor||x.name)}</td>${ageTd(x.age)}<td class="c">${esc(x.sex)}</td><td class="c" style="color:#00b050">EXTEND(연장)</td><td></td><td></td><td></td><td class="c">${esc(x.period.replace(/^\d{4}-/,''))}</td><td class="c">${esc(x.weeks)}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(16);
  const rc=d.roomChange.map((x,i)=>`<tr><td class="c">${i+1}</td><td>${nm(x)}</td><td class="c">${rmA(x.before,x)}</td><td class="c">${rmA(x.after,x)}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(5);
  const tr=d.transfer.map(x=>`<tr><td>${nm(x)}</td><td class="c">${rmA(x.before,x)}</td><td class="c">${rmA(x.after,x,1)}</td><td class="c">${x.date.slice(5)}</td></tr>`).join('')||empty(4);
  return head(t('Pick-up Schedule','픽업 스케줄'),t('Same layout as “pick up Capital” xlsx','“pick up Capital” 엑셀과 같은 양식'),`pick up ${CAMPUS==='ALL'?'All':CAMPUS.charAt(0)+CAMPUS.slice(1).toLowerCase()} ${mon(FROM).charAt(0)+mon(FROM).slice(1).toLowerCase()}${FROM.slice(8)}`)+
@@ -335,9 +341,9 @@ function vPickup(){const d=DATA||{newIn:[],extend:[],roomChange:[],transfer:[]};
  <table class="pu"><thead><tr><th>NO</th><th>DEPARTURE</th><th>CAMPUS</th><th>ROOM</th><th>NAT</th><th>NAME</th><th>KOREAN NAME</th><th>AGE</th><th>SEX</th><th>pick up</th><th>MANAGER</th><th>GO TO AIRPORT</th><th>DRIVER</th><th>PERIOD</th><th>weeks</th><th>w-COURSE</th></tr></thead><tbody>${body||empty(16)}</tbody></table>
  <div class="src" style="margin:-6px 0 10px">✈ ${t('Live flight status is checked only for flights arriving today (PH) when you press Search · Update.','실시간 항공 상태는 검색 · 업데이트 시 오늘(PH) 도착편만 조회합니다.')}</div>
  <div class="pusec">extension</div><table class="pu"><tbody>${ex}</tbody></table>
- <table class="pu info"><tbody><tr><th colspan="2">HOLIDAY STAFF</th><th colspan="3">emergency room</th><th colspan="2">Emergeny response Manager.</th></tr>
- <tr><th>Sat</th><th>Sun</th><th>M</th><th>F</th><th>show room</th><th>campus &amp; 911 Landline</th><th></th></tr>
- <tr><td class="c">TBA</td><td class="c">TBA</td><td class="c">TBA</td><td class="c">TBA</td><td class="c">TBA</td><td class="c">capital</td><td class="c">TBA</td></tr></tbody></table>
+ <table class="pu info"><tbody><tr><th colspan="2">HOLIDAY STAFF</th><th colspan="${ENC?2:3}">emergency room</th><th colspan="2">Emergeny response Manager.</th></tr>
+ <tr><th>Sat</th><th>Sun</th>${ENC?'<th>M · F</th>':'<th>M</th><th>F</th>'}<th>show room</th><th>campus &amp; 911 Landline</th><th></th></tr>
+ <tr><td class="c">TBA</td><td class="c">TBA</td>${ENC?'':'<td class="c">TBA</td>'}<td class="c">TBA</td><td class="c">TBA</td><td class="c">${ENC?'encanto':'capital'}</td><td class="c">TBA</td></tr></tbody></table>
  <div class="pu2"><div><div class="pusec">Room change</div><table class="pu"><thead><tr><th>NO.</th><th>Name</th><th>Before</th><th>After</th><th>COURSE</th></tr></thead><tbody>${rc}</tbody></table></div>
  <div><div class="pusec">transfer campus</div><table class="pu"><thead><tr><th>Name</th><th>Before</th><th>After</th><th>Day</th></tr></thead><tbody>${tr}</tbody></table></div></div>${src()}</div>`;}
 
