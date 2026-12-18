@@ -9981,7 +9981,9 @@ function openStudentEdit(row,act){
       ${sec('DETAIL COST')}
       ${rw('REGIST FEE',`<b id="smiRegV">${regist.toLocaleString()} ${cu}</b> &nbsp;Admission Fee`,'TUITION FEE',`<b id="smiTuiV">${tuition.toLocaleString()} ${cu}</b> &nbsp;<span id="smiTuiTxt">${wk} weeks-${g(12)}</span>`)}
       ${rw('DORMITORY FEE',`<b id="smiDormV">${dormTot.toLocaleString()} ${cu}</b> &nbsp;<span id="smiDormTxt">${wk} weeks</span>`,'ETC FEE',`<input id="smiEtcFee" class="smi-i" value="${etcFee}"> <span class="smi-cu">${cu}</span>`)}
-      ${rw('PRE PAY<br><i>('+T('커미션제외','excl. commission')+')</i>',`<input id="smiPrePay" class="smi-i" value="${prePay}"> <span class="smi-cu">${cu}</span> <span style="color:var(--dim);font-size:11px">tuition/dorm ${T('조정분 · 커미션 기준학비에서 차감하지 않음','adjustment · not deducted from the commission base')}</span>`,'TOTAL',`<b id="smiTotal" style="color:var(--accent-ink);font-size:15px">${grand.toLocaleString()} ${cu}</b><div id="smiFeeSrc" style="font-size:11px;color:var(--dim)">${T('등록 비용 불러오는 중…','Loading registered fees…')}</div>`)}
+      ${rw('PRE PAY<br><i>('+T('커미션제외','excl. commission')+')</i>',`<input id="smiPrePay" class="smi-i" value="${prePay}"> <span class="smi-cu">${cu}</span> <span style="color:var(--dim);font-size:11px">tuition/dorm ${T('조정분 · 커미션 기준학비에서 차감하지 않음','adjustment · not deducted from the commission base')}</span>
+        <div id="smiPpHotelRow" style="display:none;margin-top:4px;font-size:12px">+ HOTEL <input id="smiPpHotel" class="smi-i" style="max-width:110px;background:var(--surface-2)" readonly value="0"> <span class="smi-cu">${cu}</span>
+          <span style="color:var(--accent-ink);font-size:11px;font-weight:700">${T('ETC FEE 2 호텔 금액 자동 · TOTAL 에 더함 · 커미션 제외','auto from ETC FEE 2 hotel · added to TOTAL · no commission')}</span></div>`,'TOTAL',`<b id="smiTotal" style="color:var(--accent-ink);font-size:15px">${grand.toLocaleString()} ${cu}</b><div id="smiFeeSrc" style="font-size:11px;color:var(--dim)">${T('등록 비용 불러오는 중…','Loading registered fees…')}</div>`)}
       ${rwW('ETC FEE 2<br><i>HOTEL STAY ('+T('외부호텔 · 1bed 1인 · 주당','external hotel · 1bed · per week')+')</i>',`<div style="font-size:12px;line-height:2">
         <label class="smi-r"><input type="checkbox" id="smiEtNo"> ${T('정상금액','Standard')}</label>
           <input id="smiEtAmt" class="smi-i" style="max-width:90px" value="${nat==='kor'?60000:nat==='jap'?10000:60}">
@@ -10157,6 +10159,8 @@ function openStudentEdit(row,act){
       set('#smiEtComLine',curEt?(curEt.mode==='w'?T(`22,000¥ — 기숙사비 ${F(dormTot)} ${cu} 커미션 기준 포함 · 호텔분은 PRE PAY(커미션 제외)`,`22,000¥ — dormitory ${F(dormTot)} ${cu} in commission base · hotel is PRE PAY (no commission)`)
         :T('HOTEL 정상금액 — 호텔분 커미션 없음 (입학금+수업료만 커미션)','HOTEL standard rate — no hotel commission (admission + tuition only)')):'');
       set('#smiPpNote',F(pp));
+      // PRE PAY 칸에 호텔 금액 자동 표시(사용자 지시 12-18): 호텔 추가비용 = PRE PAY 성격 · TOTAL 에 더함(hotel) · 커미션 제외
+      { const r=q('#smiPpHotelRow'), h=q('#smiPpHotel'); if(r)r.style.display=curEt?'':'none'; if(h)h.value=F(hotel); }
       set('#smiEtcComEcho',F(etcC));
       set('#smiCom',F(curCom));
       const line=`TOTAL ${F(curGrand)} · COM ${F(curCom)} · NET ${F(net)} ${cu}`;
