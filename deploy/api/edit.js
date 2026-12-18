@@ -718,6 +718,28 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(r));
     }
 
+    // ── 학생 정보 수정: PERIOD(시작·종료·주 수) 저장 ─────────────────────────────
+    //   legacy.student_info(Supabase 사본)만 수정 + app.change_log 기록. 구전산 MySQL 불변.
+    if (body.op === "student_period") {
+      const sidx = Number(body.sidx), weeks = Number(body.weeks);
+      if (!Number.isInteger(sidx) || sidx <= 0) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_sidx", message: "학생 번호(s_idx)가 없습니다." }));
+      }
+      if (!isYmd(body.sdate) || !isYmd(body.edate)) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_date", message: "시작일·종료일 형식은 YYYY-MM-DD 입니다." }));
+      }
+      if (!Number.isInteger(weeks) || weeks < 1 || weeks > 52) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_weeks", message: "주 수는 1~52 입니다." }));
+      }
+      const r = await rpc("select app.student_period_set($1,$2::bigint,$3,$4,$5::int,$6) as r",
+        [idem, sidx, body.sdate, body.edate, weeks, actor]);
+      if (r && r.ok === false) res.statusCode = 400;
+      return res.end(JSON.stringify(r));
+    }
+
     // ── 학생 신규등록(레거시 student_modify.php 학생·과정·기숙사 칸) ─────────────
     // legacy.student_info(Supabase 사본)에 900,000,001~ 대역으로 생성. 구전산 MySQL 불변.
     if (body.op === "student") {

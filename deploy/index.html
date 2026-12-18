@@ -10655,6 +10655,7 @@ function openStudentEdit(row,act){
   };
   // PERIOD 양방향(신규 등록과 동일): 시작+주수→종료 · 시작+종료→주수 · 종료+주수→시작
   (()=>{const sd=ov.querySelector('#smiSd'),ed=ov.querySelector('#smiEd'),wkS=ov.querySelector('#smiWk');if(!sd||!ed||!wkS)return;
+    ov._perOrig=[sd.value,ed.value,wkS.value].join('|');
     const fmt=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
     const add=(v,n)=>{const d=new Date(v+'T00:00:00');d.setDate(d.getDate()+n);return fmt(d);};
     const echo=()=>{const one=ov.querySelector('input[name=smiMc]:checked'),c=ov.querySelector('#smiCw0');   // 1코스면 코스 주 수도 맞춤
@@ -10680,8 +10681,25 @@ function openStudentEdit(row,act){
         docInvoice(smiDocData(pub.invoice_no,pub),'agency');   // 발행 확정분 인보이스 즉시 출력
       }
       return;}                                       // 발행 결과 확인 후 사용자가 닫도록 모달 유지
+    // PERIOD 저장(시작·종료·주 수) — 바뀐 경우에만 /api/edit op:'student_period' (Supabase 사본, 구전산 불변)
+    const sd=ov.querySelector('#smiSd'),ed=ov.querySelector('#smiEd'),wkS=ov.querySelector('#smiWk');
+    const perNow=sd&&ed&&wkS?[sd.value,ed.value,wkS.value].join('|'):'';
+    let perMsg='';
+    if(perNow&&perNow!==ov._perOrig){
+      if(!sd.value||!ed.value){toast(T('저장 안 됨','Not saved'),T('시작일·종료일을 모두 넣어 주세요.','Enter both start and end dates.'),false);return;}
+      if(ed.value<sd.value){toast(T('저장 안 됨','Not saved'),T('종료일이 시작일보다 빠릅니다.','End date is before start date.'),false);return;}
+      if(!invSidx){toast(T('저장 안 됨','Not saved'),T('학생 번호(s_idx)를 찾지 못해 PERIOD 를 저장할 수 없습니다.','Student number (s_idx) not found — PERIOD cannot be saved.'),false);return;}
+      if(ov._perBusy)return;
+      const btn=ev.currentTarget,orig=btn.innerHTML;ov._perBusy=true;btn.disabled=true;btn.innerHTML='<span class="spin"></span> '+T('저장 중…','Saving…');
+      if(!ov._perIdem||ov._perIdemFor!==perNow){ov._perIdem=editIdem('stuper');ov._perIdemFor=perNow;}   // 같은 값 재클릭 = 같은 키(중복 저장 방지)
+      const r=await editPost({op:'student_period',sidx:+invSidx,sdate:sd.value,edate:ed.value,weeks:+wkS.value,idem:ov._perIdem});
+      ov._perBusy=false;btn.disabled=false;btn.innerHTML=orig;
+      if(!r||!r.ok){toast(T('PERIOD 저장 실패','PERIOD save failed'),esc((r&&r.message)||T('알 수 없는 오류','Unknown error')),false);return;}
+      row[8]=sd.value;row[9]=ed.value;row[10]=wkS.value;ov._perOrig=perNow;ov._perIdem=null;   // 목록 행도 즉시 반영
+      if(document.getElementById('stdBody')&&typeof paintStd==='function')try{paintStd();}catch(_){}
+      perMsg=' · PERIOD '+sd.value+' ~ '+ed.value+' ('+wkS.value+'w)'+(r.dates_changed?T(' — ⚠ 기숙사 재설정 필요',' — ⚠ dorm reassignment needed'):'');}
     if(window.adminAuthLog)try{window.adminAuthLog('student_'+act+'_save',{name:row[2]||row[3],room:row[13]},'update');}catch(_){}
-    toast(`${actLbl} 저장 완료`,`${row[2]||row[3]||'학생'} · ${row[13]||''} (멱등 처리)`,true);close();};
+    toast(`${actLbl} 저장 완료`,`${row[2]||row[3]||'학생'} · ${row[13]||''}${perMsg}`,true);close();};
 }
 document.addEventListener('click',(e)=>{
   if(!e.target.closest('.catwrap'))closeDropdowns();
