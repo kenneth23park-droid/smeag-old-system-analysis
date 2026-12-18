@@ -799,14 +799,22 @@ function mvOpenStudentNew(){
   $('snEName').addEventListener('change',()=>retLookup(false));$('snKName').addEventListener('change',()=>retLookup(false));
   $('snRetChk').onclick=()=>retLookup(true);$('snRet').addEventListener('change',()=>{if(!$('snRet').checked&&ret&&ret.list)ret=false;guide();});
   bd.querySelectorAll('input[name=snNatR]').forEach(r=>r.addEventListener('change',guide));guide();
-  let endAuto=!$('snEdate').value;
-  const autoEnd=()=>{if(!endAuto)return;const s=$('snSdate').value,w=+$('snWeeks').value;if(!s||!w)return;
-    const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+w*7-1);$('snEdate').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-  $('snSdate').onchange=autoEnd;$('snWeeks').onchange=()=>{wkEcho();autoEnd();};$('snEdate').oninput=()=>{endAuto=false;};
+  // PERIOD 양방향: 시작+주수→종료 · 시작+종료→주수 · 종료+주수→시작 (마지막에 손댄 칸 기준)
+  const pYmd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const pAdd=(s,n)=>{const d=new Date(s+"T00:00:00");d.setDate(d.getDate()+n);return pYmd(d);};
+  const setEnd=()=>{const s=$('snSdate').value,w=+$('snWeeks').value;if(s&&w)$('snEdate').value=pAdd(s,w*7-1);};
+  const setStart=()=>{const e=$('snEdate').value,w=+$('snWeeks').value;if(e&&w)$('snSdate').value=pAdd(e,-(w*7-1));};
+  const setWeeks=()=>{const s=$('snSdate').value,e=$('snEdate').value;if(!s||!e)return;
+    const days=Math.round((new Date(e+'T00:00:00')-new Date(s+'T00:00:00'))/864e5)+1;if(days<1)return;
+    $('snWeeks').value=String(Math.min(52,Math.max(1,Math.round(days/7))));wkEcho();};
+  const autoEnd=setEnd;
+  $('snSdate').onchange=()=>{if($('snWeeks').value)setEnd();else setWeeks();};
+  $('snWeeks').onchange=()=>{wkEcho();if($('snSdate').value)setEnd();else setStart();};
+  $('snEdate').onchange=()=>{if($('snSdate').value)setWeeks();else setStart();};
   $('snCalc').onclick=()=>{const dp=$('snDep').value;if(dp)$('snSdate').value=dp;
     if(!$('snSdate').value){msg(T('출발일 또는 시작일을 먼저 넣어 주세요.','Enter a departure or start date first.'),true);return;}
     if(!$('snWeeks').value){msg(T('주 수를 선택해 주세요.','Select the number of weeks.'),true);return;}
-    endAuto=true;autoEnd();msg('');};
+    autoEnd();msg('');};
   $('snCancel').onclick=closeSheet;
   let busy=false;
   const save=async force=>{

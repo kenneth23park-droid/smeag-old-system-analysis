@@ -8847,16 +8847,23 @@ function openStudentNew(){
       msg(T('지난번 저장하지 못한 입력값을 불러왔습니다.','Restored your unsaved input from last time.')+' <button class="btn xs" id="snClr">'+T('비우기','Clear')+'</button>');
       const c=$('snClr');if(c)c.onclick=()=>{localStorage.removeItem(STU_DRAFT_KEY);for(const k in F)if(k!=='pay_channel'&&k!=='s_nation')$(F[k]).value='';grpWant='';bankFor='';refresh();msg('');};}
     refresh();}catch(e){}
-  // 시작일 + 주 수 → 종료일 자동(종료일을 직접 고치면 자동 중단)
-  let endAuto=!$('snEdate').value;
-  const autoEnd=()=>{if(!endAuto)return;const s=$('snSdate').value,w=+$('snWeeks').value;if(!s||!w)return;
-    const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+w*7-1);const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),dd=String(d.getDate()).padStart(2,'0');$('snEdate').value=y+'-'+m+'-'+dd;};
-  $('snSdate').onchange=autoEnd;$('snWeeks').onchange=()=>{wkEcho();autoEnd();};$('snEdate').oninput=()=>{endAuto=false;};
+  // PERIOD 양방향: 시작+주수→종료 · 시작+종료→주수 · 종료+주수→시작 (마지막에 손댄 칸 기준)
+  const pYmd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const pAdd=(s,n)=>{const d=new Date(s+"T00:00:00");d.setDate(d.getDate()+n);return pYmd(d);};
+  const setEnd=()=>{const s=$('snSdate').value,w=+$('snWeeks').value;if(s&&w)$('snEdate').value=pAdd(s,w*7-1);};
+  const setStart=()=>{const e=$('snEdate').value,w=+$('snWeeks').value;if(e&&w)$('snSdate').value=pAdd(e,-(w*7-1));};
+  const setWeeks=()=>{const s=$('snSdate').value,e=$('snEdate').value;if(!s||!e)return;
+    const days=Math.round((new Date(e+'T00:00:00')-new Date(s+'T00:00:00'))/864e5)+1;if(days<1)return;
+    $('snWeeks').value=String(Math.min(52,Math.max(1,Math.round(days/7))));wkEcho();};
+  const autoEnd=setEnd;
+  $('snSdate').onchange=()=>{if($('snWeeks').value)setEnd();else setWeeks();};
+  $('snWeeks').onchange=()=>{wkEcho();if($('snSdate').value)setEnd();else setStart();};
+  $('snEdate').onchange=()=>{if($('snSdate').value)setWeeks();else setStart();};
   // PERIOD CALC(레거시): 출발일 → 시작일, 시작일+주 수 → 종료일 다시 계산
   $('snCalc').onclick=()=>{const dp=$('snDep').value;if(dp)$('snSdate').value=dp;
     if(!$('snSdate').value){msg(T('출발일 또는 시작일을 먼저 넣어 주세요.','Enter a departure or start date first.'),true);return;}
     if(!$('snWeeks').value){msg(T('주 수를 선택해 주세요.','Select the number of weeks.'),true);return;}
-    endAuto=true;autoEnd();msg('');};
+    autoEnd();msg('');};
   // ── 예상 비용(표시 전용, 저장 안 됨) — 등록 연도(Apply Date) 학비표(app.tuition_price) 주당 단가 × 주수.
   //    단기 요금(선택): 기간 1·2·3주 = 4주 금액의 45%·65%·85% (2026·2027 공식 가격표 규칙).
   //    여러 코스면 같은 비율을 주 수에 나눠 적용. 통화: KOR ₩ · JAP ¥ · 그 외 $ (국적 칸 없으면 ETC 칸).
