@@ -9987,9 +9987,9 @@ function openStudentEdit(row,act){
           <input id="smiEtAmt" class="smi-i" style="max-width:90px" value="${nat==='kor'?60000:nat==='jap'?10000:60}">
           <select id="smiEtCu" class="smi-i" style="width:auto;display:inline-block;padding:3px 6px" title="${esc(T('호텔 금액 통화 — 일본 ¥ · 한국 ₩ · 그 외 $ 자동','Hotel amount currency — auto: JP ¥ · KR ₩ · others $'))}">
             ${['₩','¥','$'].map(c=>`<option${c===(nat==='jap'?'¥':nat==='kor'?'₩':'$')?' selected':''}>${c}</option>`).join('')}</select>
-          / week <b>(w/o commission)</b> <span style="color:var(--dim);font-size:11px">KOR 60,000${T('원','₩')} · JAP 10,000¥ · ${T('그 외','Others')} $60 — ${T('커미션은 수업비만','commission on tuition only')}</span><br>
-        <label class="smi-r"><input type="checkbox" id="smiEtCom"> <b>22,000 ¥</b> / week <b>(w commission)</b></label> <span style="color:var(--accent-ink);font-size:11px;font-weight:700">${T('→ 기숙사비도 커미션 기준에 포함','→ dormitory fee also in the commission base')}</span>
-          <span style="color:var(--dim);font-size:11px">${T('커미션을 원하는 일본 에이전시 — 호텔 금액에도 학생과 같은 커미션율','JP agencies wanting commission — same commission rate applied to the hotel')}</span><br>
+          / week <b>(w/o commission)</b> <span style="color:var(--dim);font-size:11px">KOR 60,000${T('원','₩')} · JAP 10,000¥ · ${T('그 외','Others')} $60 — ${T('커미션은 입학금+수업료만','commission on admission + tuition only')}</span><br>
+        <label class="smi-r"><input type="checkbox" id="smiEtCom"> <b>22,000 ¥</b> / week <b>(w commission)</b></label> <span style="color:var(--accent-ink);font-size:11px;font-weight:700">${T('→ 커미션 = 입학금 + 수업료 + 기숙사비','→ commission on admission + tuition + dormitory')}</span>
+          <span style="color:var(--dim);font-size:11px">${T('호텔 추가비용은 PRE PAY(커미션 제외) — 10,000¥ 선택 시 커미션은 입학금 + 수업료만','hotel surcharge is PRE PAY (no commission) — with 10,000¥, commission on admission + tuition only')}</span><br>
           HOTEL <select id="smiEtHotel" class="smi-i" style="max-width:130px"><option>S-HOTEL</option><option>AMETHYST</option><option>CANBERRY</option></select> &nbsp; WEEKS <input id="smiEtWk" class="smi-i" style="max-width:60px" value="${wk}">
         <div id="smiEtSum" style="color:var(--dim);font-size:11.5px"></div></div>`)}
       ${sec('PAY INFORMATION')}
@@ -10129,7 +10129,7 @@ function openStudentEdit(row,act){
         const perWk=withCom?22000:num(eEtAmt,0), amt=perWk*etWk;
         curEt={mode:withCom?'w':'wo',cu:cu,perWk:perWk,wk:etWk,amt:amt,pct:_cm.pct,
                hotel:(q('#smiEtHotel')||{}).value||'',
-               com:withCom&&!guar?Math.round(amt*_cm.pct/100):0};   // 커미션율 = 학생과 같은 정율%(유학원 계약율)
+               com:0};   // 호텔 추가비용 = PRE PAY 성격(커미션 제외). 22,000¥ 은 대신 기숙사비가 커미션 기준에 포함(commBase)
       }
       const hotel=curEt?curEt.amt:0, hotelCom=curEt?curEt.com:0;
       curGrand=regist+tuition+dormTot-disc+etcF+hotel-pp;
@@ -10152,10 +10152,10 @@ function openStudentEdit(row,act){
            `Hotel currency (${esc((eEtCu&&eEtCu.value)||'')}) differs from the student billing currency (${cu}) — not added to TOTAL/invoice. Enter it in ${cu}.`)+'</span>';}
       else set('#smiEtSum',!curEt?T('미선택 — 인보이스에 반영되지 않음','Not selected — not on the invoice')
         :`Hotel Stay (${curEt.hotel}) 1bed ${curEt.wk}weeks (${F(curEt.perWk)}x${curEt.wk}) = ${F(curEt.amt)} ${cu} → TOTAL ${T('합산','included')} · `
-          +(curEt.mode==='w'?`${T('커미션','commission')} ${curEt.pct}% = ${F(curEt.com)} ${cu}`:T('커미션 없음','no commission')));
+          +(curEt.mode==='w'?T('호텔분 커미션 없음(PRE PAY) · 기숙사비 커미션 포함','no commission on hotel (PRE PAY) · dormitory commission included'):T('커미션 없음 · 입학금+수업료만 커미션','no commission · admission + tuition only')));
       set('#smiEtComEcho',F(hotelCom));
-      set('#smiEtComLine',curEt?(curEt.mode==='w'?`HOTEL ${curEt.pct}% × ${F(curEt.amt)} = ${F(curEt.com)} ${cu}`
-        :T('HOTEL 정상금액 — 커미션 없음 (ESL 수업비만 커미션)','HOTEL standard rate — no commission (ESL tuition only)')):'');
+      set('#smiEtComLine',curEt?(curEt.mode==='w'?T(`22,000¥ — 기숙사비 ${F(dormTot)} ${cu} 커미션 기준 포함 · 호텔분은 PRE PAY(커미션 제외)`,`22,000¥ — dormitory ${F(dormTot)} ${cu} in commission base · hotel is PRE PAY (no commission)`)
+        :T('HOTEL 정상금액 — 호텔분 커미션 없음 (입학금+수업료만 커미션)','HOTEL standard rate — no hotel commission (admission + tuition only)')):'');
       set('#smiPpNote',F(pp));
       set('#smiEtcComEcho',F(etcC));
       set('#smiCom',F(curCom));
