@@ -900,6 +900,12 @@ export default async function handler(req, res) {
     return res.end(JSON.stringify({ ok: false, error: "bad_op",
       message: "op 은 chgref | chgref_new | centerpay | member | student | price_save | price_copy 중 하나입니다." }));
   } catch (e) {
+    // 테스트 모드: 과거 데이터(legacy.*)는 DB 트리거로 조회 전용 (migration/schema/legacy_readonly.sql)
+    if (/LEGACY_READONLY/.test(String((e && e.message) || ""))) {
+      res.statusCode = 423;
+      return res.end(JSON.stringify({ ok: false, error: "legacy_readonly",
+        message: "테스트 모드: 과거 데이터는 조회만 가능하며 저장되지 않았습니다. / Test mode: past data is read-only; nothing was saved." }));
+    }
     shared = null;
     res.statusCode = 500;
     return res.end(JSON.stringify({ ok: false, error: "server_error",
