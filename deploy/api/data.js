@@ -161,12 +161,26 @@ async function loadStudents(q, scope) {
     `with _res as (select s_idx rs_sid from legacy.room_reserve where s_idx is not null group by s_idx
                    union select s_idx from app.room_assignments
                     where status in ('PENDING','CONFIRMED','ACTIVE') and s_idx is not null),
-          _inv as (select student_info iv_sid from legacy.student_info_invoice group by 1)
+          _inv as (select student_info iv_sid from legacy.student_info_invoice group by 1),
+          -- 배정된 방 이름(표시용): 신전산 배정(현재 ACTIVE 우선, 그다음 가장 최근 시작) → 없으면 구전산 예약(reserve_info) 최근 것.
+          --   레거시 s_room 칸은 거의 비어 있어 "방배정" 버튼만 보이던 문제(2026-12-18) — 원본은 바꾸지 않고 응답에서만 채운다.
+          _asg as (select distinct on (a.s_idx) a.s_idx asg_sid, coalesce(rc.g_name,'') || ' / ' || coalesce(rl.r_name,'') asg_lbl
+                     from app.room_assignments a
+                     join legacy.room_list rl on rl.r_idx = a.r_idx
+                     left join legacy.room_category rc on rc.g_idx = rl.g_idx
+                    where a.status in ('PENDING','CONFIRMED','ACTIVE') and a.s_idx is not null
+                    order by a.s_idx, (a.status = 'ACTIVE') desc, a.start_date desc),
+          _lr as (select distinct on (ri.s_idx) ri.s_idx lr_sid, coalesce(rc.g_name,'') || ' / ' || coalesce(rl.r_name,'') lr_lbl
+                    from legacy.reserve_info ri
+                    join legacy.room_list rl on rl.r_idx = ri.r_idx
+                    left join legacy.room_category rc on rc.g_idx = rl.g_idx
+                   where ri.s_idx is not null
+                   order by ri.s_idx, ri.s_date desc)
      select coalesce(uhak_id,'') a0, lower(coalesce(s_nation,'')) a1, coalesce(e_name,'') a2, coalesce(k_name,'') a3,
             coalesce(s_age,0) a4, upper(coalesce(s_gender,'')) a5,
             ${D("s_regdate")} a6, ${D("s_departure")} a7, ${D("s_sdate")} a8, ${D("s_edate")} a9,
             coalesce(s_period,0) a10, lower(coalesce(now_status,'')) a11, coalesce(course_info,'') a12,
-            coalesce(s_room,'') a13, coalesce(s_campus,'') a14, coalesce(s_flight,'') a15,
+            coalesce(nullif(btrim(s_room),''), _asg.asg_lbl, _lr.lr_lbl, '') a13, coalesce(s_campus,'') a14, coalesce(s_flight,'') a15,
             app.jumin_to_birth(s_jumin) a17,
             coalesce(s_idx,0) a18, coalesce(fee_class2,'') a19, coalesce(fee_dorm2,'') a20,
             left(coalesce(s_info,''),400) a21, left(coalesce("comment",''),400) a22,
@@ -179,6 +193,8 @@ async function loadStudents(q, scope) {
        from legacy.student_info si
        left join _res on _res.rs_sid = si.s_idx
        left join _inv on _inv.iv_sid = si.s_idx
+       left join _asg on _asg.asg_sid = si.s_idx
+       left join _lr on _lr.lr_sid = si.s_idx
       where ${where.join(" and ")}
       order by a7 desc, a6 desc`, params);
   // 생년월일: s_jumin 추출값이 상식 범위(1930~올해)일 때만 신뢰. 외국인은 주민칸이 여권번호 등

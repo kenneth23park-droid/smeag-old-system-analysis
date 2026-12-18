@@ -1168,3 +1168,7 @@
 - 수정 화면 CENTER PAY INFO: 일본 학생은 환율 비어 있으면 0.4, 단위 표기 ¥ → ₱ + 가이드 배지.
 - 모바일 `mvOpenStudentNew`: 같은 재등록 조회(시트 안 확인 박스)·가이드·입학금/환율 저장.
 - 배포 smeag-bay + alias. Playwright 라이브: JAP 'Hirose Keigo' → 팝업 3건 → 면제 → REGIST ¥15,000→0, TUITION ¥108,000, DORM ¥116,000, ₱89,600(×0.4), 가이드 정상, 콘솔 오류 0. (실제 저장은 실데이터 생성이라 시험 안 함.)
+- 2026-12-18 학생 목록 DORM 칸: 방배정했는데 '방배정' 버튼만 보이던 문제 — 레거시 s_room 이 거의 비어 있고 신전산 배정(app.room_assignments)은 '있음' 판정에만 쓰였음. loadStudents ROOM(칸13)을 s_room → 신전산 배정(ACTIVE 우선·최근 시작) → 구전산 reserve_info 최근 순으로 채움(표시 전용, 원본 불변). 데스크톱·모바일 동일 칸 사용. 로컬 검증: 캡처 6명 모두 방 표시(hong seul CAPITAL3/518 등), 12,394명 중 9,907명 방 표시, 응답 약 2.9초. 배포.
+- 2026-12-18 HOTEL STAY 커미션 규칙 수정(사용자 지시): 호텔 추가비용은 PRE PAY 성격(커미션 제외) → 호텔 금액 별도 커미션(호텔×정율%) 제거. 10,000¥(정상금액) = 입학금+수업료만 커미션, 22,000¥(w commission) = 입학금+수업료+기숙사비 커미션(commBase 에 dormTot 포함 유지). 안내 문구 KO/EN 갱신. 모바일엔 HOTEL STAY 화면 없음(해당 없음). HEAD+이 수정만 배포(다른 세션 data.js 제외)·alias·라이브 문구 확인.
+- 2026-12-18 (이어서) PRE PAY 칸에 HOTEL STAY 금액 자동 표시(사용자 지시 '호텔 금액 더하기'): PRE PAY 입력칸(선불금 차감)은 그대로 두고, 그 아래 '+ HOTEL' 읽기전용 칸에 ETC FEE 2 호텔 금액 자동 채움 — TOTAL 에 더함·커미션 제외. 배포·alias. Playwright 라이브: JAP SHIMIZU ANO 22,000¥×16주 → + HOTEL 352,000, TOTAL 1,455,000¥(=15,000+556,000+532,000+352,000), 커미션 기준 학비+기숙사 1,088,000, 콘솔 오류 0.
+- 2026-12-18 인보이스 수업료 상세가 '4 weeks-17'처럼 코스 ID로 나오던 문제: 신규 등록분은 fee_class2(코스 문구)가 비어 course_info(코스 ID) 로 폴백됨 → courseNameOf()로 코스명 변환(인보이스 courseTxt·LOA course·ROOM REPLACEMENT 코스칸). 모바일엔 인보이스 렌더 없음(해당 없음). 배포·alias·라이브 HTML 반영 확인.
