@@ -9541,7 +9541,7 @@ function openRoomReplace(srcCell,room,name,date,infoOnly,_covered){
   const stu=findStudent(name);
   const S=(i,d)=>{const v=stu&&stu[i];return v!=null&&v!==''?v:(d||'');};
   const begin=S(8,date), end=S(9,endD), per=S(10), dorm=S(13,room);
-  const _cc=S(12); const course=[per?per+'주':null,_cc?'코스 '+_cc:null].filter(Boolean).join(' · ')||'-';
+  const _cc=S(12); const course=[per?per+'주':null,_cc?courseNameOf(_cc):null].filter(Boolean).join(' · ')||'-';
   // 레거시가 보여준 그대로의 문자열(fee_class2 · fee_dorm2) 우선, 없으면 파생값 폴백
   const sid=S(18), courseTxt=S(19)||course, dormTxt=S(20)||dorm;
   // 방 이동경로: roomstat 전 그룹에서 이 학생 이름의 점유 세그먼트를 모아 시간순 정렬 → 연속 동일방 병합
@@ -10247,8 +10247,8 @@ function openStudentEdit(row,act){
       sex:sexF?'FEMALE':'MALE',
       birth:esc(q('smiBirth')||row[17]||''),
       passport:esc(q('smiPass')==='0'?'':q('smiPass')),        // 입력칸 기본값 '0' 은 미기재로 취급(레거시 동일)
-      course:esc(row[19]||row[12]||''),                       // 레거시 fee_class2 우선(LOA Course Enrolled)
-      courseTxt:esc(row[19]||(wk+' weeks-'+(row[12]||''))),   // 인보이스 수업료 상세 = 레거시 원값
+      course:esc(row[19]||(row[12]?courseNameOf(row[12]):'')),                       // 레거시 fee_class2 우선(LOA Course Enrolled)
+      courseTxt:esc(row[19]||(wk+' weeks-'+(row[12]?courseNameOf(row[12]):''))),   // 신규 등록분은 fee_class2 비어 course_info=코스ID → 코스명으로   // 인보이스 수업료 상세 = 레거시 원값
       dormTxt:esc(row[20]||(wk+' Weeks- '+persons+' Persons/room-'+cp.toUpperCase()+' ,')),
       campus:esc(cp.toUpperCase()),
       campusTitle:esc(cp?cp.charAt(0).toUpperCase()+cp.slice(1).toLowerCase():''),
