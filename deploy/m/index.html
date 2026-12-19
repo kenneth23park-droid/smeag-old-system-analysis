@@ -2108,7 +2108,7 @@ window.M_unassigned=(function(){
 
   window.M_roomstat = function(ctx){
     return '<div class="mv-sec mv-roomstat">'
-      + '<div class="mv-hd"><span class="mv-hd-t">기숙사현황 <b>배치도</b></span><button class="mv-frzbtn'+(frz.on?' on':'')+'" data-frz="1">❄ '+mvT('프리즈','Freeze')+'</button></div>'
+      + '<div class="mv-hd"><span class="mv-hd-t">기숙사현황 <b>배치도</b></span><button class="mv-frzbtn'+(frz.on?' on':'')+'" data-frz="1"'+(window.SMEAG_FREEZE?'':' hidden style="display:none"')+'>❄ '+mvT('프리즈','Freeze')+'</button></div>'
       + controls()
       + '<div class="mv-rs-body">'+renderResults()+'</div>'
       + '</div>';

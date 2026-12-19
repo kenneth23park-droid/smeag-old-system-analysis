@@ -2954,7 +2954,7 @@ R.roomstat=()=>{
           <span class="rs-opv" id="rsDlabOpV">${dlab.op}%</span>
         </span>
       </span>
-      <button class="btn" id="rsFreezeMode" title="${T('프리즈: 클릭(IN) → 클릭(OUT) 으로 범위 지정 · 날짜머리=전 호실 그 기간 · 방번호=호실 범위 · 날짜칸=호실×기간','Freeze: click IN → click OUT · date header = all shown rooms for those days · room no. = room range · date cells = rooms × days')}">❄ ${T('프리즈','Freeze')}</button>
+      <button class="btn" id="rsFreezeMode" ${window.SMEAG_FREEZE?'':'hidden style="display:none"'} title="${T('프리즈: 클릭(IN) → 클릭(OUT) 으로 범위 지정 · 날짜머리=전 호실 그 기간 · 방번호=호실 범위 · 날짜칸=호실×기간','Freeze: click IN → click OUT · date header = all shown rooms for those days · room no. = room range · date cells = rooms × days')}">❄ ${T('프리즈','Freeze')}</button>
       <button class="btn" id="rsBlockMode" title="${T('드래그로 방 막기/해제 (좌클릭 드래그)','Drag to block/unblock rooms (left-drag)')}">🔒 ${T('방막기(드래그)','Block (drag)')}</button>
       <button class="btn" id="rsMoveNew" title="${T('방 이동 등록 — 현재 방은 그대로 두고 미래 배정만 만듭니다','Register a room move — keeps the current room, creates a future assignment')}">↔ ${T('이동 등록','New move')}</button>
       <button class="btn" data-excel="1">📊 1MONTH EXCEL(TOTAL)</button>
@@ -3381,7 +3381,7 @@ function blkPeriodDialog(tb,bed,from,to){
           <option value="CLEAN">${T('청소 (CLEANING)','Cleaning')}</option>
           <option value="HOLD">${T('보류 (HOLD)','Hold')}</option>
           <option value="ETC" selected>${T('기타 (ETC)','Other')}</option>
-          <option value="FREEZE">❄ ${T('프리즈 (FREEZE)','Freeze')}</option>
+          ${window.SMEAG_FREEZE?`<option value="FREEZE">❄ ${T('프리즈 (FREEZE)','Freeze')}</option>`:''}
         </select></div>
       <div><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('메모(선택)','Memo (optional)')}</label>
         <input id="blkMemo" class="rs-ctrl" style="width:100%" maxlength="200" placeholder="${T('예: 402호 배관공사','e.g. plumbing work')}"></div>
