@@ -10,7 +10,11 @@
 //   GET  /api/moves?op=timeline&r_idx=&from=&to=    → 침대 타임라인(§10)
 //   GET  /api/moves?op=history&s_idx=               → 학생 이동 이력(§15)
 //   GET  /api/moves?op=facts&s_idx=                 → 체류 확정정보(결측 칸 확인용)
-//   POST /api/moves {op:'create',   ...,  idem}
+//   GET  /api/moves?op=family_suggest&s_idx=&at=&end_date=&members=1,2,3
+//                                                   → 가족 전원이 함께 들어갈 가까운 방 추천
+//   POST /api/moves {op:'family_create', moves:[{s_idx,to_r_idx}], planned_move_at, ..., idem}
+//                                                   → 가족 일괄 이동(한 묶음, 하나라도 막히면 전부 취소)
+//   POST /api/moves {op:'create',   ...,  idem}   (+ return_to_origin, return_at — 중간 구간만 이동 후 원래 방 복귀)
 //   POST /api/moves {op:'confirm'|'cancel'|'complete', move_id}
 //   POST /api/moves {op:'approve'|'reject', move_id}   ← Lv10+ 전용(예외 승인)
 //   POST /api/moves {op:'facts', s_idx, patch}
@@ -179,6 +183,20 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, level, validate: r });
       }
 
+      if (op === "family_suggest") {
+        const sIdx = intOrNull(url.searchParams.get("s_idx"));
+        const at = url.searchParams.get("at");
+        if (!sIdx || !at) return res.status(400).json({ ok: false, error: "bad_request",
+          message: "학생과 이동 예정일시가 필요합니다." });
+        const mem = String(url.searchParams.get("members") || "").split(",")
+          .map(intOrNull).filter(Boolean).slice(0, 12);
+        const r = await rpc(
+          "select app.room_family_suggest($1::int,$2::timestamptz,$3::date,$4::int[],$5::int) as r",
+          [sIdx, at, dateOrNull(url.searchParams.get("end_date")), mem.length ? mem : null,
+           Math.min(intOrNull(url.searchParams.get("limit")) || 8, 30)]);
+        return res.status(200).json(r || { ok: false });
+      }
+
       if (op === "timeline") {
         const bed = intOrNull(url.searchParams.get("r_idx"));
         if (!bed) return res.status(400).json({ ok: false, error: "bad_request" });
@@ -250,6 +268,9 @@ export default async function handler(req, res) {
         vehicle: S(body.vehicle, 100),
         staff: S(body.staff, 100),
         exception_reason: S(body.exception_reason, 500),
+        // 복귀 이동: 종료일 다음날 원래 침대로 돌아오는 이동을 함께 만든다(한 트랜잭션)
+        return_to_origin: body.return_to_origin === true,
+        return_at: S(body.return_at, 40),
       };
       const facts = pickFacts(body.facts);
       if (facts) payload.facts = facts;
@@ -258,6 +279,31 @@ export default async function handler(req, res) {
           message: "학생·대상 침대·이동 예정일시는 필수입니다." });
       }
       const r = await rpc("select app.room_move_create($1::jsonb,$2,$3::int,$4) as r",
+        [JSON.stringify(payload), actor, level, idem]);
+      return res.status(r && r.ok === false ? 400 : 200).json(r);
+    }
+
+    // ── 가족 함께 이동: 구성원 이동을 한 트랜잭션으로(room_family_20261219.sql) ──
+    if (op === "family_create") {
+      const moves = Array.isArray(body.moves) ? body.moves.slice(0, 12)
+        .map((m) => ({ s_idx: intOrNull(m && m.s_idx), to_r_idx: intOrNull(m && m.to_r_idx) }))
+        .filter((m) => m.s_idx && m.to_r_idx) : [];
+      const payload = {
+        moves,
+        planned_move_at: S(body.planned_move_at, 40),
+        end_date: dateOrNull(body.end_date),
+        move_reason: S(body.move_reason, 200),
+        note: S(body.note, 1000),
+        priority: intOrNull(body.priority),
+        vehicle: S(body.vehicle, 100),
+        staff: S(body.staff, 100),
+        exception_reason: S(body.exception_reason, 500),
+      };
+      if (!moves.length || !payload.planned_move_at) {
+        return res.status(400).json({ ok: false, error: "bad_request",
+          message: "가족 구성원·침대·이동 예정일시는 필수입니다." });
+      }
+      const r = await rpc("select app.room_family_move_create($1::jsonb,$2,$3::int,$4) as r",
         [JSON.stringify(payload), actor, level, idem]);
       return res.status(r && r.ok === false ? 400 : 200).json(r);
     }

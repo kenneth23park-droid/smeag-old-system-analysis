@@ -64,6 +64,15 @@ declare
   v_status   text;
   v_exreason text := nullif(btrim(coalesce(p->>'exception_reason','')), '');
   v_existing bigint;
+  -- 복귀 이동(2026-12-19): 중간 구간만 다른 방 → 종료일 다음날 원래 침대로 돌아온다
+  v_ret      boolean := coalesce(nullif(p->>'return_to_origin','')::boolean, false);
+  v_ret_at   timestamptz;
+  v_val2     jsonb;
+  v_flags2   jsonb := '[]'::jsonb;
+  v_obed     record;
+  v_assign2  bigint;
+  v_move2    bigint;
+  v_status2  text;
 begin
   if p_level < 8 then
     return jsonb_build_object('ok', false, 'error', 'forbidden', 'message', '이동 등록 권한이 없습니다.');
@@ -83,7 +92,10 @@ begin
   if p_idem is not null then
     select id into v_existing from app.room_moves where idem_key = p_idem;
     if v_existing is not null then
-      return jsonb_build_object('ok', true, 'replayed', true, 'move', app.room_move_json(v_existing));
+      return jsonb_build_object('ok', true, 'replayed', true, 'move_id', v_existing,
+        'move', app.room_move_json(v_existing),
+        'return_move_id', (select r.id from app.room_moves r where r.return_of_move_id = v_existing
+                            and r.move_status <> 'CANCELLED' order by r.id limit 1));
     end if;
   end if;
 
@@ -94,17 +106,46 @@ begin
     return v_val || jsonb_build_object('ok', false, 'error', 'blocked');
   end if;
 
-  -- 경고가 있으면 사유를 반드시 받는다(예외 승인 대상이 된다 — 결정 5)
-  v_flags := coalesce((select jsonb_agg(w->>'code') from jsonb_array_elements(v_val->'warnings') w), '[]'::jsonb);
-  if jsonb_array_length(v_flags) > 0 and v_exreason is null then
-    return v_val || jsonb_build_object('ok', false, 'error', 'need_exception_reason',
-                              'message', '경고를 넘기려면 예외 사유를 입력해야 합니다.');
-  end if;
-
   select * into v_bed from app.v_bed where r_idx = v_to;
   select * into v_cur from app.student_current_bed(v_s_idx, (v_at at time zone TZ)::date);
   v_start  := (v_val->'info'->'period'->>'start_date')::date;
   v_endeff := (v_val->'info'->'period'->>'end_date')::date;
+
+  -- 복귀 이동: 돌아오는 구간(종료일 다음날 ~ 퇴실일, 원래 침대)을 먼저 검사한다.
+  --   두 구간 중 하나라도 막히면 아무것도 저장하지 않는다(한 묶음).
+  if v_ret then
+    if v_end is null then
+      return v_val || jsonb_build_object('ok', false, 'error', 'return_needs_end',
+        'message', '원래 방 복귀는 배정 종료일(다른 방의 마지막 날)이 있어야 합니다.');
+    end if;
+    if v_cur.r_idx is null then
+      return v_val || jsonb_build_object('ok', false, 'error', 'return_no_origin',
+        'message', '이동일 기준 현재 방이 없어 복귀할 원래 방을 알 수 없습니다.');
+    end if;
+    -- 돌아오는 시각: 화면이 보낸 값, 없으면 종료일 다음날 + 나가는 이동과 같은 시각
+    v_ret_at := coalesce(nullif(p->>'return_at','')::timestamptz,
+                         ((v_endeff + 1) + (v_at at time zone TZ)::time) at time zone TZ);
+    if (v_ret_at at time zone TZ)::date <= v_endeff then
+      return v_val || jsonb_build_object('ok', false, 'error', 'bad_return_date',
+        'message', format('복귀일은 배정 종료일(%s) 다음날 이후여야 합니다.', v_endeff));
+    end if;
+    v_val2 := app.room_move_validate(v_s_idx, v_cur.r_idx, v_ret_at, null, null, null, v_to);
+    if (v_val2->>'ok')::boolean is not true then
+      return jsonb_build_object('ok', false, 'error', 'blocked', 'leg', 'return',
+        'message', '원래 방 복귀 구간에서 막혔습니다.',
+        'blocks', (select coalesce(jsonb_agg(b || jsonb_build_object('message', '[복귀] ' || (b->>'message'))), '[]'::jsonb)
+                     from jsonb_array_elements(v_val2->'blocks') b),
+        'warnings', v_val->'warnings', 'info_required', v_val->'info_required');
+    end if;
+    v_flags2 := coalesce((select jsonb_agg(w->>'code') from jsonb_array_elements(v_val2->'warnings') w), '[]'::jsonb);
+  end if;
+
+  -- 경고가 있으면 사유를 반드시 받는다(예외 승인 대상이 된다 — 결정 5)
+  v_flags := coalesce((select jsonb_agg(w->>'code') from jsonb_array_elements(v_val->'warnings') w), '[]'::jsonb);
+  if (jsonb_array_length(v_flags) > 0 or jsonb_array_length(v_flags2) > 0) and v_exreason is null then
+    return v_val || jsonb_build_object('ok', false, 'error', 'need_exception_reason',
+                              'message', '경고를 넘기려면 예외 사유를 입력해야 합니다.');
+  end if;
 
   -- 미래 배정(오버레이) — 아직 PENDING. 확정 시점에 CONFIRMED 로 올려 EXCLUDE 를 태운다.
   insert into app.room_assignments(
@@ -137,10 +178,51 @@ begin
   update app.room_assignments set source_move_id = v_move where id = v_assign;
   perform app.room_move_log(v_move, v_s_idx, 'CREATE', p_by,
     jsonb_build_object('assignment_id', v_assign, 'status', v_status,
-                       'warnings', v_val->'warnings', 'info_required', v_val->'info_required'));
+                       'warnings', v_val->'warnings', 'info_required', v_val->'info_required',
+                       'return_to_origin', v_ret));
+
+  -- 복귀 이동: 원래 침대로 돌아오는 두 번째 이동(나가는 이동이 끝나야 완료 가능)
+  if v_ret then
+    select * into v_obed from app.v_bed where r_idx = v_cur.r_idx;
+    insert into app.room_assignments(
+      s_idx, r_idx, i_idx, g_idx, assignment_type, start_date, end_date, start_at,
+      status, room_type_at_assignment, gender_rule, note, created_by, idem_key)
+    values (v_s_idx, v_cur.r_idx, v_obed.i_idx, v_obed.g_idx,
+            case when v_obed.g_type = 'C' then 'FAMILY' else 'FUTURE' end,
+            (v_val2->'info'->'period'->>'start_date')::date,
+            (v_val2->'info'->'period'->>'end_date')::date, v_ret_at,
+            'PENDING', v_obed.i_limit, v_obed.g_type, nullif(p->>'note',''),
+            coalesce(nullif(p_by,''),'unknown'),
+            case when p_idem is null then null else p_idem || '#ra' end)
+    returning id into v_assign2;
+
+    v_status2 := case when jsonb_array_length(v_val2->'info_required') > 0 then 'REVIEW' else 'PLANNED' end;
+    insert into app.room_moves(
+      s_idx, from_r_idx, from_label, to_r_idx, to_label, to_assignment_id,
+      planned_move_at, move_reason, move_status, priority, depends_on_move_id, return_of_move_id,
+      vehicle, staff, note, exception_flags, exception_reason, created_by, idem_key)
+    values (v_s_idx, v_to, v_bed.group_name || ' / ' || v_bed.room_no || ' / Bed ' || v_bed.r_num,
+            v_cur.r_idx, v_cur.label, v_assign2, v_ret_at,
+            format('원래 방 복귀 (#%s)', v_move), v_status2,
+            coalesce(nullif(p->>'priority','')::smallint, 100),
+            v_move, v_move,
+            nullif(p->>'vehicle',''), nullif(p->>'staff',''), nullif(p->>'note',''),
+            v_flags2, case when jsonb_array_length(v_flags2) > 0 then v_exreason end,
+            coalesce(nullif(p_by,''),'unknown'),
+            case when p_idem is null then null else p_idem || '#r' end)
+    returning id into v_move2;
+
+    update app.room_assignments set source_move_id = v_move2 where id = v_assign2;
+    perform app.room_move_log(v_move2, v_s_idx, 'CREATE', p_by,
+      jsonb_build_object('assignment_id', v_assign2, 'status', v_status2, 'return_of', v_move,
+                         'warnings', v_val2->'warnings', 'info_required', v_val2->'info_required'));
+  end if;
 
   return v_val || jsonb_build_object('ok', true, 'move_id', v_move, 'assignment_id', v_assign,
-                            'move', app.room_move_json(v_move));
+                            'move', app.room_move_json(v_move))
+               || case when v_ret then jsonb_build_object('return_move_id', v_move2,
+                            'return_move', app.room_move_json(v_move2), 'return_validate', v_val2)
+                       else '{}'::jsonb end;
 end;
 $$;
 
@@ -171,7 +253,8 @@ begin
   -- 저장된 배정과 다른 기간을 검사하게 되어 "검증은 통과했는데 겹친다"가 생긴다.
   select a.end_date into v_end from app.room_assignments a where a.id = v_m.to_assignment_id;
   v_val := app.room_move_validate(v_m.s_idx, v_m.to_r_idx, v_m.planned_move_at,
-                                  v_end, v_m.to_assignment_id, v_m.id);
+                                  v_end, v_m.to_assignment_id, v_m.id,
+                                  case when v_m.return_of_move_id is not null then v_m.from_r_idx end);
   if (v_val->>'ok')::boolean is not true then
     return v_val || jsonb_build_object('ok', false, 'error', 'blocked');
   end if;
@@ -271,7 +354,7 @@ create or replace function app.room_move_cancel(
   p_move_id bigint, p_by text default 'unknown', p_level integer default 0, p_reason text default null
 ) returns jsonb
 language plpgsql security definer set search_path = app, public as $$
-declare v_m app.room_moves;
+declare v_m app.room_moves; v_c record;
 begin
   if p_level < 8 then return jsonb_build_object('ok', false, 'error', 'forbidden'); end if;
   select * into v_m from app.room_moves where id = p_move_id for update;
@@ -293,6 +376,23 @@ begin
          updated_by = p_by, updated_at = now()
    where id = p_move_id;
   perform app.room_move_log(p_move_id, v_m.s_idx, 'CANCEL', p_by, jsonb_build_object('reason', p_reason));
+
+  -- 복귀 이동 짝: 나가는 이동이 없어지면 돌아올 일도 없다 → 함께 취소
+  for v_c in
+    select r.id, r.to_assignment_id from app.room_moves r
+     where r.return_of_move_id = p_move_id and r.move_status not in ('COMPLETED','CANCELLED')
+     for update
+  loop
+    update app.room_assignments
+       set status = 'CANCELLED', cancelled_at = now(), updated_by = p_by, updated_at = now()
+     where id = v_c.to_assignment_id;
+    update app.room_moves
+       set move_status = 'CANCELLED', cancelled_by = p_by, cancelled_at = now(),
+           updated_by = p_by, updated_at = now()
+     where id = v_c.id;
+    perform app.room_move_log(v_c.id, v_m.s_idx, 'CANCEL', p_by,
+      jsonb_build_object('reason', coalesce(p_reason,'') || ' (나가는 이동 #' || p_move_id || ' 취소에 따라)'));
+  end loop;
   return jsonb_build_object('ok', true, 'move', app.room_move_json(p_move_id));
 end;
 $$;
@@ -348,8 +448,12 @@ begin
     for v_span in
       select b.ri_idx, b.r_idx, b.s_idx, b.end_date
         from app.v_legacy_bed_span b
+        left join app.assignment_terminations t0 on t0.r_idx = b.r_idx and t0.s_idx = b.s_idx
+                                                and coalesce(t0.ri_idx,-1) = coalesce(b.ri_idx,-1)
        where b.r_idx = v_m.from_r_idx and b.s_idx = v_m.s_idx
-         and b.end_date >= v_day
+         -- 이미 앞당겨 끝난 구간(복귀 이동으로 원래 방에 돌아온 뒤 다시 나가는 경우 등)은
+         -- 종료일을 뒤로 되돌리면 비어 있던 기간이 다시 "재실"로 보이므로 건드리지 않는다
+         and least(b.end_date, coalesce(t0.end_date, b.end_date)) >= v_day
     loop
       insert into app.assignment_terminations(ri_idx, r_idx, s_idx, end_date, move_id, created_by)
       values (v_span.ri_idx, v_span.r_idx, v_span.s_idx, v_day - 1, p_move_id, p_by)
@@ -464,7 +568,7 @@ language sql stable security definer set search_path = app, public as $$
       from app.room_assignments a
       left join legacy.student_info si on si.s_idx = a.s_idx
       cross join win
-     where a.r_idx = p_r_idx and a.status in ('PENDING','CONFIRMED','ACTIVE')
+     where a.r_idx = p_r_idx and a.status in ('PENDING','CONFIRMED','ACTIVE','COMPLETED')
        and a.period && daterange(win.f, win.t, '[]')
     union all
     select 'BLOCK', null, bl.reason, coalesce(bl.from_date, win.f), coalesce(bl.to_date, win.t), null
@@ -496,7 +600,8 @@ language sql stable security definer set search_path = app, public as $$
                'at', a.start_at, 'mv', a.source_move_id) order by a.r_idx, a.start_date)
         from app.room_assignments a
         left join legacy.student_info si on si.s_idx = a.s_idx
-       where a.status in ('PENDING','CONFIRMED','ACTIVE')
+       -- COMPLETED 포함: 이동해 나간 방에 머문 기간도 배치도에 남긴다(복귀 이동의 중간 구간)
+       where a.status in ('PENDING','CONFIRMED','ACTIVE','COMPLETED')
          and a.period && daterange(p_from, p_to, '[]')), '[]'::jsonb),
     'moves', coalesce((
       select jsonb_agg(jsonb_build_object(

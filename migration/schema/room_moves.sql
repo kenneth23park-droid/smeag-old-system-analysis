@@ -187,6 +187,11 @@ select rr.r_idx,
 comment on view app.v_legacy_bed_span is '레거시 room_reserve 일자행 → 침대별 재실 구간(현재 배정의 정본)';
 
 -- 이동 목록 표시용(학생명·방번호까지 조인해 화면이 그대로 쓰게)
+-- 복귀 이동(2026-12-19): 중간 구간만 다른 방에 갔다가 원래 방으로 돌아오는 이동의 짝.
+--   돌아오는 이동에만 값이 있다 = 나가는 이동의 id. 나가는 이동을 취소하면 함께 취소된다.
+alter table app.room_moves add column if not exists return_of_move_id bigint references app.room_moves(id);
+create index if not exists ix_room_moves_return_of on app.room_moves (return_of_move_id) where return_of_move_id is not null;
+
 create or replace view app.v_room_moves as
 select m.*,
        coalesce(nullif(st.e_name,''), st.k_name, '') as student_name,

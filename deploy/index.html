@@ -501,7 +501,7 @@
     box-shadow:inset 0 0 0 1.5px var(--good)}
   .gantt .dfut.st-PENDING{color:#ca8a04;background:color-mix(in srgb,#ca8a04 12%,transparent);
     box-shadow:inset 0 0 0 1.5px #ca8a04;border-style:dashed}
-  .gantt .dfut.st-ACTIVE{color:var(--male);background:color-mix(in srgb,var(--male) 12%,transparent);
+  .gantt .dfut.st-ACTIVE,.gantt .dfut.st-COMPLETED{color:var(--male);background:color-mix(in srgb,var(--male) 12%,transparent);
     box-shadow:inset 0 0 0 1.5px var(--male)}
   .gantt .dmv{position:absolute;top:2px;bottom:2px;z-index:6;border-radius:3px;pointer-events:none;
     display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:900;
@@ -2247,6 +2247,7 @@ R.moveboard__init=(root)=>{
       +['REVIEW','PLANNED','CONFIRMED','COMPLETED'].map(k=>`<span class="chip" style="color:${mvStColor(k)};border-color:${mvStColor(k)}">${mvStLabel(k)} ${cnt(k)}</span>`).join('')
       +(wait?`<span class="chip" style="color:var(--female);border-color:var(--female)">⚠ ${T('승인 대기','Awaiting approval')} ${wait}</span>`:'');
     if(!rows.length){body.innerHTML=`<div class="note">${T('해당 조건의 이동이 없습니다.','No moves for this filter.')}</div>`;return;}
+    const retOf={};MV.rows.forEach(x=>{if(x.return_of_move_id&&x.move_status!=='CANCELLED')retOf[x.return_of_move_id]=x;});
     body.innerHTML=`<div class="twrap"><table class="grid"><thead><tr>
       <th>#</th><th>${T('예정일시','Planned')}</th><th>${T('학생','Student')}</th><th>SEX</th><th>NAT</th>
       <th>${T('현재 방','From')}</th><th></th><th>${T('이동할 방','To')}</th>
@@ -2267,7 +2268,7 @@ R.moveboard__init=(root)=>{
           <td>${esc(m.student_name||'')}</td><td class="mono">${esc(m.s_gender||'')}</td><td class="mono">${esc((m.s_nation||'').toUpperCase())}</td>
           <td class="mono">${m.from_r_idx?esc((m.from_group||'')+' '+(m.from_room_no||'')+' · '+(m.from_bed_no||'')):'<span style="color:var(--faint)">'+T('신규','New')+'</span>'}</td>
           <td style="text-align:center;color:var(--dim)">↔</td>
-          <td class="mono">${esc((m.to_group||'')+' '+(m.to_room_no||'')+' · '+(m.to_bed_no||''))}</td>
+          <td class="mono">${esc((m.to_group||'')+' '+(m.to_room_no||'')+' · '+(m.to_bed_no||''))}${m.return_of_move_id?`<br><small style="color:var(--male)">↩ ${T('원래 방 복귀','Return')} · #${m.return_of_move_id} ${T('완료 후','after')}</small>`:(retOf[m.id]?`<br><small style="color:var(--male)">↩ ${T('복귀 예정','returns')} ${esc(mvDT(retOf[m.id].planned_move_at).slice(0,10))} (#${retOf[m.id].id})</small>`:'')}</td>
           <td><span class="chip" style="color:${mvStColor(m.move_status)};border-color:${mvStColor(m.move_status)}">${mvStLabel(m.move_status)}</span></td>
           <td>${ex?`<span class="chip" style="color:${m.awaiting_approval?'var(--female)':'var(--good)'};border-color:${m.awaiting_approval?'var(--female)':'var(--good)'}" title="${esc((m.exception_flags||[]).join(', '))}${m.exception_reason?' — '+esc(m.exception_reason):''}">${m.awaiting_approval?'⚠ '+T('승인 대기','Awaiting'):'✔ '+T('승인됨','Approved')} ${ex}</span>`:'-'}</td>
           <td class="mono">${esc(m.created_by||'')}</td>
@@ -2286,7 +2287,7 @@ R.moveboard__init=(root)=>{
 async function mvAction(op,id,after){
   const L={confirm:[T('이동 확정','Confirm move'),T('이 이동을 확정합니다. 대상 침대가 이 학생에게 예약됩니다.','Confirm this move. The bed will be reserved for this student.')],
     complete:[T('이동 완료','Complete move'),T('실제 이동이 끝났습니까? 완료하면 현재 방이 바뀌고 되돌릴 수 없습니다.','Has the move actually happened? This changes the current room and cannot be undone.')],
-    cancel:[T('이동 취소','Cancel move'),T('미래 배정만 취소합니다. 현재 방은 그대로 유지됩니다.','Only the future assignment is cancelled. The current room stays.')],
+    cancel:[T('이동 취소','Cancel move'),T('미래 배정만 취소합니다. 현재 방은 그대로 유지됩니다. (원래 방 복귀 이동이 딸려 있으면 함께 취소됩니다)','Only the future assignment is cancelled. The current room stays. (A linked return move is cancelled too.)')],
     approve:[T('예외 승인','Approve exception'),T('경고를 승인하고 확정할 수 있게 합니다.','Approve the warnings so the move can be confirmed.')],
     reject:[T('예외 반려','Reject exception'),T('승인을 거두고 검토 필요 상태로 되돌립니다.','Revoke approval and send it back to Review.')]};
   const need=(op==='cancel'||op==='reject');   // 사유 필수
@@ -2338,6 +2339,12 @@ function mvOpenForm(prefill,after){
           <input id="mvEnd" type="date" class="rs-ctrl" style="width:100%" value="${/^\d{4}-\d{2}-\d{2}$/.test(prefill.end||'')?prefill.end:''}"
             title="${T('비우면 학생 퇴실일까지 배정합니다. 기간을 나눠 다른 방에 배정할 때 이 방의 마지막 날을 넣으세요.','Blank = until checkout. For a split stay, enter the last night in this room.')}">
           <div class="note" style="margin:4px 0 0;font-size:11px">${T('비우면 퇴실일까지','Blank = until checkout')}</div></div>
+        <div style="grid-column:1/-1" id="mvRetWrap">
+          <label style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;cursor:pointer">
+            <input type="checkbox" id="mvRet" style="margin-top:2px" ${prefill.ret?'checked':''}>
+            <span>↩ ${T('<b>중간 구간만 이동 — 종료일 다음날 원래 방으로 복귀</b>','<b>Middle part only — return to the original room the day after the end date</b>')}
+              <span id="mvRetInfo" class="note" style="display:block;margin:2px 0 0;font-size:11px"></span></span>
+          </label></div>
         <div><label class="mv-lb">${T('이동 사유','Reason')}</label>
           <input id="mvReason" class="rs-ctrl" style="width:100%" maxlength="200" placeholder="${T('예: 룸메 요청 / 가족 입실','e.g. roommate request')}"></div>
         <div><label class="mv-lb">${T('담당자','Staff')}</label><input id="mvStaff" class="rs-ctrl" style="width:100%" maxlength="100"></div>
@@ -2345,6 +2352,7 @@ function mvOpenForm(prefill,after){
       </div>
 
       <div id="mvChk" class="mv-chk" style="margin-top:12px"></div>
+      <div id="mvFam" style="margin-top:8px"></div>
       <div id="mvExWrap" style="display:none;margin-top:8px">
         <label class="mv-lb">${T('예외 사유 (필수)','Exception reason (required)')}</label>
         <input id="mvEx" class="rs-ctrl" style="width:100%" maxlength="500" placeholder="${T('경고를 넘기는 이유를 적으세요','Why are you overriding the warnings?')}">
@@ -2368,7 +2376,7 @@ function mvOpenForm(prefill,after){
   ov.querySelectorAll('[data-x]').forEach(x=>x.onclick=close);
   // 입력 중 실수로 닫히지 않게: 배경 클릭으로 닫지 않는다(입력칸에서 드래그해 밖에서 놓으면 저장 없이 사라지던 문제). ✕·취소로만 닫는다.
 
-  let stu=null, lastVal=null, busy=false, stuOut='';
+  let stu=null, lastVal=null, busy=false, stuOut='', famSug=null;
   // 학생 검색(로컬 필터 — 이미 받아 둔 studentsFull 로 즉시 반응)
   const renderStuList=()=>{
     const q=($('mvStuQ').value||'').trim().toLowerCase();
@@ -2400,7 +2408,7 @@ function mvOpenForm(prefill,after){
     if($('mvEndSame').checked)$('mvEnd').value=stuOut;
     if(await rsEnsureCover($('mvDate').value,cEnd||$('mvDate').value))beds=mvBeds();
     if($('mvRoom').value)fillBeds();
-    check();
+    retInfo();check();
   };
   $('mvStuQ').addEventListener('input',renderStuList);
 
@@ -2440,6 +2448,21 @@ function mvOpenForm(prefill,after){
     if($('mvRoom').value)fillBeds(+$('mvBed').value||0);check();
   };
   $('mvEnd').addEventListener('input',()=>{$('mvEndSame').checked=!!stuOut&&$('mvEnd').value===stuOut;});
+  // 복귀 이동: 종료일이 퇴실일보다 앞일 때만 의미가 있다. 복귀일 = 종료일 다음날, 같은 시각.
+  const retDay=()=>{const e=$('mvEnd').value;return e?rsAddDays(e,1):'';};
+  const retOk=()=>{const e=$('mvEnd').value;return !!(e&&(!stuOut||e<stuOut));};
+  function retInfo(){
+    const c=$('mvRet'),info=$('mvRetInfo');
+    if(c.checked&&!retOk()){
+      info.innerHTML=`<span style="color:var(--female)">${$('mvEnd').value?T('종료일이 퇴실일과 같거나 늦어 돌아올 기간이 없습니다.','The end date reaches checkout — nothing to return to.'):T('먼저 배정 종료일(다른 방의 마지막 날)을 넣으세요.','Enter the assignment end date (last night in the other room) first.')}</span>`;return;}
+    info.innerHTML=c.checked
+      ?T(`복귀 ${retDay()} ${$('mvTime').value||'09:30'} → 원래 방 <b>${esc((stu&&stu.room)||'현재 방')}</b> · ${stuOut||'퇴실일'} 까지. 나가는 이동을 완료해야 복귀를 완료할 수 있고, 나가는 이동을 취소하면 복귀도 함께 취소됩니다.`,
+         `Return ${retDay()} ${$('mvTime').value||'09:30'} → original room <b>${esc((stu&&stu.room)||'current room')}</b> until ${stuOut||'checkout'}. The return can be completed only after the outbound move; cancelling the outbound move cancels the return too.`)
+      :T('예: 1개월 체류 중 10일만 다른 방 → 이동일·종료일을 넣고 체크하면 돌아오는 이동까지 한 번에 등록됩니다.','e.g. 10 days of a 1-month stay in another room → set move date & end date and tick this to register the return too.');
+  }
+  $('mvRet').onchange=()=>{retInfo();check();};
+  ['mvEnd','mvTime','mvDate'].forEach(id=>$(id).addEventListener('change',retInfo));
+  retInfo();
   ['mvDate','mvTime','mvEnd'].forEach(id=>$(id).addEventListener('change',()=>{if($('mvRoom').value)fillBeds(+$('mvBed').value||0);check();}));
 
   // 필리핀 현지시각(+08:00)으로 보낸다 — 시간대 없이 보내면 DB 가 UTC 로 읽어 8시간 밀린다.
@@ -2453,6 +2476,8 @@ function mvOpenForm(prefill,after){
       $('mvSave').disabled=true;return;}
     const endD=$('mvEnd').value;
     if(endD&&endD<$('mvDate').value){box.innerHTML=`<div class="mv-box err" style="color:var(--female)">⛔ ${T('배정 종료일이 이동일보다 빠릅니다.','End date is before the move date.')}</div>`;$('mvSave').disabled=true;return;}
+    if($('mvRet').checked&&!retOk()){box.innerHTML=`<div class="mv-box err" style="color:var(--female)">⛔ ${T('원래 방 복귀: 퇴실일보다 앞선 배정 종료일이 필요합니다.','Return: needs an end date before checkout.')}</div>`;$('mvSave').disabled=true;return;}
+    famSug=null;                          // 날짜·침대가 바뀌면 가족 추천도 다시
     box.innerHTML=`<div class="note">${T('검사 중…','Checking…')}</div>`;
     const qs=new URLSearchParams({op:'validate',s_idx:stu.sid,to_r_idx:$('mvBed').value,at:plannedAt()});
     if(endD)qs.set('end_date',endD);
@@ -2479,10 +2504,90 @@ function mvOpenForm(prefill,after){
         <div style="margin-top:6px"><button type="button" class="btn" id="mvUseUntil">${T(`배정 종료일을 ${until} 로`,`Set end date to ${until}`)}</button></div></div>`;
       const ub=$('mvUseUntil');if(ub)ub.onclick=()=>{$('mvEnd').value=until;$('mvEndSame').checked=false;check();};
     }
+    mvFamilyPanel();
+    if($('mvRet').checked)box.innerHTML+=`<div class="note" style="margin-top:6px">↩ ${T('복귀 구간(원래 방)은 등록할 때 서버가 함께 검사합니다. 막히면 아무것도 저장되지 않습니다.','The return leg (original room) is checked by the server on save; if it is blocked nothing is saved.')}</div>`;
     $('mvExWrap').style.display=nw?'':'none';
     $('mvSave').disabled=nb>0;
   }
   $('mvCheck').onclick=check;
+
+  // ── 👪 가족 함께 이동 (2026-12-19) ───────────────────────────────────────
+  //  가족 = 가족 구역 방에 함께 지내는 학생(+ 명시 등록). 가족이 지내는 방은 서버가 ⛔ 로 보호하고,
+  //  가족 중 한 명만 옮기면 ⚠ FAMILY_SPLIT. 여기서는 가족 전원이 함께 들어갈 가까운 방을 추천해
+  //  구성원 이동을 한 묶음(하나라도 막히면 전부 취소)으로 등록한다.
+  function mvFamilyPanel(){
+    const box=$('mvFam');
+    const fam=(lastVal&&lastVal.info&&lastVal.info.family)||[];
+    if(!fam.length||$('mvRet').checked){box.innerHTML='';return;}
+    box.innerHTML=`<div class="mv-box info">👪 ${T('가족','Family')}: <b>${fam.map(f=>esc(f.name||('#'+f.s_idx))).join(', ')}</b>
+      — ${T('가족은 함께, 지금 방에서 가까운 방으로 옮기는 것을 권장합니다.','Families should move together to a room close to the current one.')}
+      <div style="margin-top:6px"><button type="button" class="btn" id="mvFamFind">👪 ${T(`가족 ${fam.length+1}명 함께 이동 — 가까운 방 찾기`,`Move all ${fam.length+1} together — find nearby rooms`)}</button></div>
+      <div id="mvFamList" style="margin-top:6px"></div></div>`;
+    $('mvFamFind').onclick=famFind;
+    if(famSug)famRender();
+  }
+  async function famFind(){
+    const list=$('mvFamList');if(!list||!stu)return;
+    list.innerHTML=`<div class="note">${T('가까운 방을 찾는 중…','Searching nearby rooms…')}</div>`;
+    const qs=new URLSearchParams({op:'family_suggest',s_idx:stu.sid,at:plannedAt()});
+    if($('mvEnd').value)qs.set('end_date',$('mvEnd').value);
+    const j=await mvGet(qs.toString());
+    if(!j||!j.ok){list.innerHTML=`<div class="note" style="color:var(--female)">${esc((j&&(j.message||j.error))||T('추천 실패','Failed'))}</div>`;return;}
+    famSug=j;famRender();
+  }
+  function famRender(){
+    const list=$('mvFamList');if(!list||!famSug)return;
+    const j=famSug,c=j.candidates||[];
+    const org=j.origin?`${esc(j.origin.group)} ${esc(j.origin.room_no)}`:T('현재 방 없음','no current room');
+    list.innerHTML=`<div class="note">${T(`기준: <b>${org}</b> · ${j.size}명 · ${j.day} ~ ${j.end_date} · 가까운 순`,`From <b>${org}</b> · ${j.size} people · ${j.day} ~ ${j.end_date} · nearest first`)}</div>`
+      +(c.length?c.map((r,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px dashed var(--border)">
+          <span style="flex:1"><b>${esc(r.group)} ${esc(r.room_no)}</b> <small class="chip">${esc(T(r.where,{'같은 구역':'same group','같은 건물':'same building','같은 권역':'same campus','다른 권역':'other campus','기준 방 없음':'-'}[r.where]||r.where))}</small>
+            · ${T('빈 침대','free beds')} ${r.free_cnt}/${r.i_limit}${r.strangers?` · <span style="color:#ca8a04">${T('다른 학생','others')} ${r.strangers}</span>`:''}</span>
+          <button type="button" class="btn primary" data-fi="${i}">${T('이 방으로 함께 이동','Move here together')}</button></div>`).join('')
+       :`<div class="note" style="color:var(--female)">${T('가족 전원이 함께 들어갈 빈 방이 없습니다. 기간(종료일)을 나누거나 방막기를 확인하세요.','No room fits the whole family. Try splitting the period or check room blocks.')}</div>`);
+    list.querySelectorAll('[data-fi]').forEach(b=>b.onclick=()=>famSave(c[+b.dataset.fi]));
+  }
+  async function famSave(room){
+    if(busy||!room||!famSug)return;
+    const mem=famSug.members||[];
+    // 기준 학생을 맨 앞, 나머지는 침대 번호 순으로 1명 1침대
+    const order=[].concat(mem.filter(m=>+m.s_idx===+stu.sid),mem.filter(m=>+m.s_idx!==+stu.sid));
+    const beds2=(room.free_beds||[]).slice(0,order.length);
+    if(beds2.length<order.length){toast(T('침대 부족','Not enough beds'),'',false);return;}
+    const plan=order.map((m,i)=>({s_idx:+m.s_idx,to_r_idx:+beds2[i].r_idx,name:m.name,bed:beds2[i].bed_no}));
+    if(!confirm(T(`${room.group} ${room.room_no} 로 가족 ${plan.length}명을 함께 이동 등록합니다.\n\n`,`Register ${plan.length} family members to ${room.group} ${room.room_no}:\n\n`)
+      +plan.map(p=>`· ${p.name||('#'+p.s_idx)} → Bed ${p.bed}`).join('\n')
+      +T('\n\n하나라도 막히면 아무것도 저장되지 않습니다. 진행할까요?','\n\nIf any one is blocked, nothing is saved. Continue?')))return;
+    busy=true;
+    const body={op:'family_create',moves:plan.map(p=>({s_idx:p.s_idx,to_r_idx:p.to_r_idx})),
+      planned_move_at:plannedAt(),end_date:$('mvEnd').value||null,
+      move_reason:$('mvReason').value.trim()||T('가족 함께 이동','Family move together'),
+      note:$('mvNote').value.trim()||null,staff:$('mvStaff').value.trim()||null,
+      exception_reason:($('mvEx').value||'').trim()||null,
+      idem:`fam:${stu.sid}:${room.i_idx}:${plannedAt()}:${$('mvEnd').value||''}`.replace(/[^\w:.-]/g,'')};
+    const j=await mvPost(body);
+    busy=false;
+    if(!j.ok){
+      if(j.error==='need_exception_reason'){$('mvExWrap').style.display='';
+        toast(T('예외 사유 필요','Reason required'),T('경고가 있습니다. 예외 사유를 입력한 뒤 다시 누르세요.','There are warnings. Enter an exception reason and try again.')
+          +' — '+esc([].concat(j.warnings||[]).map(x=>x.message).join(' / ')),false);return;}
+      const det=[].concat(j.blocks||[]).map(x=>x.message).join(' / ');
+      toast(T('가족 이동 실패','Family move failed'),esc(j.message||j.error||'')+(det?' — '+esc(det):''),false);return;}
+    let msg=T(`가족 ${j.count}명 이동을 등록했습니다.`,`Registered ${j.count} family moves.`);
+    if($('mvNow').checked){
+      const day=$('mvDate').value,today=mvToday();
+      let bad=0;
+      for(const mid of (j.move_ids||[])){
+        const c=await mvPost({op:'confirm',move_id:mid});
+        if(!c.ok){bad++;continue;}
+        if(day<=today){const d=await mvPost({op:'complete',move_id:mid,actual_move_at:plannedAt()});if(!d.ok)bad++;}
+      }
+      msg+=bad?T(` · ${bad}건은 [방 이동 관리]에서 확정/완료하세요.`,` · ${bad} need confirm/complete in [Room Moves].`)
+             :day<=today?T(' · 확정·완료되었습니다.',' · confirmed & completed.'):T(' · 확정되었습니다.',' · confirmed.');
+    }
+    toast(T('가족 함께 이동','Family move'),msg,true);
+    close();if(after)after();
+  }
 
   $('mvSave').onclick=async()=>{
     if(busy)return;                       // 더블서밋 가드
@@ -2495,8 +2600,11 @@ function mvOpenForm(prefill,after){
       end_date:$('mvEnd').value||null,
       move_reason:$('mvReason').value.trim()||null,note:$('mvNote').value.trim()||null,
       staff:$('mvStaff').value.trim()||null,exception_reason:($('mvEx').value||'').trim()||null,
+      // 복귀 이동: 종료일 다음날 같은 시각에 원래 침대로(서버가 두 이동을 한 트랜잭션으로 만든다)
+      return_to_origin:!!$('mvRet').checked,
+      return_at:$('mvRet').checked&&retDay()?`${retDay()}T${$('mvTime').value||'09:30'}:00+08:00`:null,
       // 멱등키: 같은 학생·침대·시각의 재전송은 서버가 최초 결과를 재생한다(중복 등록 없음)
-      idem:`mv:${stu.sid}:${$('mvBed').value}:${plannedAt()}:${$('mvEnd').value||''}`.replace(/[^\w:.-]/g,'')};
+      idem:`mv:${stu.sid}:${$('mvBed').value}:${plannedAt()}:${$('mvEnd').value||''}${$('mvRet').checked?':r':''}`.replace(/[^\w:.-]/g,'')};
     const now=$('mvNow').checked, day=$('mvDate').value, today=mvToday();
     if(now&&day<=today&&!confirm(T('이동일이 오늘(또는 지난 날짜)입니다.\n등록 → 확정 → 완료까지 한 번에 처리해 실제 방을 바꿉니다. 되돌릴 수 없습니다. 진행할까요?',
         'The move date is today (or past).\nThis registers, confirms and completes the move, changing the actual room. It cannot be undone. Continue?'))){
@@ -2518,6 +2626,13 @@ function mvOpenForm(prefill,after){
           else{ok=false;title=T('확정됨 · 완료 안 됨','Confirmed · not completed');msg=why(d);}
         }else{title=T('이동 확정','Move confirmed');msg=T(`확정했습니다. ${day} 실제 이동 후 [완료]를 누르세요.`,`Confirmed. Press [Complete] after the actual move on ${day}.`);}
       }else if(st==='COMPLETED'){title=T('이동 완료','Move completed');msg=T('이미 완료된 이동입니다.','Already completed.');}
+      // 복귀 이동: 바로 처리면 복귀도 확정까지(완료는 복귀일에 [완료])
+      if(j.return_move_id){
+        let rmsg=T(` · ↩ 복귀 이동 #${j.return_move_id} (${retDay()}) 등록됨`,` · ↩ return move #${j.return_move_id} (${retDay()}) registered`);
+        if(now&&ok){const rc=await mvPost({op:'confirm',move_id:j.return_move_id});
+          rmsg+=rc.ok?T(' · 확정 — 복귀일에 [완료]를 누르세요',' · confirmed — press [Complete] on the return day'):T(' · 확정 안 됨: ',' · not confirmed: ')+why(rc);}
+        msg+=rmsg;
+      }
       busy=false;$('mvSave').disabled=false;
       toast(title,msg,ok);
       close();if(after)after();
@@ -2889,7 +3004,7 @@ R.roomstat=()=>{
       if(x==null&&y==null){if(a.s>dateLabels[TOTAL-1]||a.e<dateLabels[0])return;x=0;y=TOTAL-1;}
       if(x==null)x=0; if(y==null)y=TOTAL-1;
       if(y<x)return;
-      const lb=a.st==='ACTIVE'?'↔MOVE':'→IN';
+      const lb=(a.st==='ACTIVE'||a.st==='COMPLETED')?'↔MOVE':'→IN';
       const stl=a.ty==='HOTEL'?' HOTEL':'';
       out+=`<span class="dfut st-${esc(a.st)}" style="left:${x*CELLW}px;width:${(y-x+1)*CELLW}px" `
          +`title="${esc(lb)} ${esc(a.nm||'')} · ${esc(a.s)}~${esc(a.e)} · ${esc(a.st)}${a.at?' · '+esc(String(a.at).slice(0,16).replace('T',' ')):''}">`
@@ -9086,7 +9201,7 @@ function rsBedInfo(rid){return rid?mvBeds().find(b=>b.rid===+rid)||null:null;}
 function rsOccupant(b,day){
   if(!b||!day)return null;
   for(const s of (b.segs||[]))if(s.s<=day&&s.e>=day)return {sid:s.si,nm:s.nm,s:s.s,e:s.e};
-  for(const a of (b.fut||[]))if(a.st==='ACTIVE'&&a.s<=day&&a.e>=day)return {sid:a.si,nm:a.nm,s:a.s,e:a.e};
+  for(const a of (b.fut||[]))if((a.st==='ACTIVE'||a.st==='COMPLETED')&&a.s<=day&&a.e>=day)return {sid:a.si,nm:a.nm,s:a.s,e:a.e};
   return null;
 }
 function rsAddDays(d,n){const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);}
@@ -9135,7 +9250,7 @@ function rsRealAction(word,c){
   const hint=c.sid||(stuRow&&+stuRow[18])||null;
   if(!bed&&hint&&(word==='퇴실'||word==='빈방'||word==='홀딩'))
     bed=mvBeds().find(b=>(b.segs||[]).some(x=>+x.si===+hint&&x.s<=day&&x.e>=day)
-                      ||(b.fut||[]).some(a=>a.st==='ACTIVE'&&+a.si===+hint&&a.s<=day&&a.e>=day))||null;
+                      ||(b.fut||[]).some(a=>(a.st==='ACTIVE'||a.st==='COMPLETED')&&+a.si===+hint&&a.s<=day&&a.e>=day))||null;
   const occ=rsOccupant(bed,day);
   const sid=c.sid||(occ&&occ.sid)||(stuRow&&stuRow[18])||null;
   const where=bed?`<b>${esc(bed.grp)} ${esc(bed.room)}</b> · Bed ${bed.bed}`:`<b>${esc(c.room||'-')}</b>`;

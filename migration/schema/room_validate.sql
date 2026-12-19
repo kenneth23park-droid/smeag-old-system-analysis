@@ -62,13 +62,21 @@ comment on view app.v_bed is '침대 → 방 → 그룹 평면화. room_key 는 
 -- ════════════════════════════════════════════════════════════════════════════
 -- 2) app.room_move_validate — 단일 진입점 검증
 -- ════════════════════════════════════════════════════════════════════════════
+-- ※ 2026-12-19 room_family_20261219.sql 적용 후: 실DB에서는 이 본문의 이름이
+--   app.room_move_validate_base 이고, app.room_move_validate 는 가족 규칙(V11)을 덧붙이는 래퍼다.
+--   이 파일을 다시 적용하면 래퍼가 덮어써지므로, 그 뒤 room_family_20261219.sql 의
+--   "2) 이동 검증" 부분을 다시 적용할 것(본문은 _base 로 이름을 바꿔 적용).
 create or replace function app.room_move_validate(
   p_s_idx              integer,
   p_to_r_idx           integer,
   p_planned_at         timestamptz,
   p_end_date           date    default null,
   p_ignore_assignment  bigint  default null,
-  p_ignore_move        bigint  default null
+  p_ignore_move        bigint  default null,
+  -- 복귀 이동(중간 구간만 다른 방 → 원래 방으로 돌아오기)의 돌아오는 구간:
+  -- 출발지를 "그때 있을 방"(= 나가는 이동의 도착 침대)으로 본다. 아직 나가는 이동이
+  -- 완료 전이면 레거시상 원래 침대에 있는 것으로 보여 SAME_BED 로 막히기 때문이다.
+  p_from_override      integer default null
 ) returns jsonb
 language plpgsql stable security definer set search_path = app, public as $$
 declare
@@ -82,6 +90,8 @@ declare
   v_info    jsonb := '[]'::jsonb;
   v_occ     record;
   v_cur     record;
+  v_from_r  integer;
+  v_from_lb text;
   v_min_gap integer;
   v_gap_min numeric;
   v_prev_out timestamptz;
@@ -126,7 +136,13 @@ begin
 
   -- ── 현재 배정(출발지) ──────────────────────────────────────────────────
   select * into v_cur from app.student_current_bed(p_s_idx, v_start);
-  if v_cur.r_idx is not null and v_cur.r_idx = p_to_r_idx then
+  v_from_r  := coalesce(p_from_override, v_cur.r_idx);
+  v_from_lb := v_cur.label;
+  if p_from_override is not null then
+    select b.group_name || ' / ' || b.room_no || ' / Bed ' || b.r_num into v_from_lb
+      from app.v_bed b where b.r_idx = p_from_override;
+  end if;
+  if v_from_r is not null and v_from_r = p_to_r_idx then
     v_blocks := v_blocks || jsonb_build_object('code','SAME_BED',
       'message','이미 그 침대를 사용 중입니다. 이동할 필요가 없습니다.');
   end if;
@@ -207,12 +223,13 @@ begin
       from app.room_assignments a
       left join legacy.student_info si on si.s_idx = a.s_idx
      where a.r_idx = p_to_r_idx
-       and a.status in ('PENDING','CONFIRMED','ACTIVE')
+       -- COMPLETED = 실제로 그 기간 머문 기록(이동해 나간 방 · 퇴실). 겹치면 막는다.
+       and a.status in ('PENDING','CONFIRMED','ACTIVE','COMPLETED')
        and a.s_idx is distinct from p_s_idx
        and (p_ignore_assignment is null or a.id <> p_ignore_assignment)
        and a.period && daterange(v_start, v_end, '[]')
   loop
-    if v_occ.status in ('CONFIRMED','ACTIVE') then
+    if v_occ.status in ('CONFIRMED','ACTIVE','COMPLETED') then
       v_blocks := v_blocks || jsonb_build_object('code','ASSIGNMENT_OVERLAP',
         'message', format('%s 학생의 확정 배정(%s~%s)과 기간이 겹칩니다.',
                           coalesce(nullif(v_occ.name,''),'다른'), v_occ.start_date, v_occ.end_date),
@@ -249,7 +266,11 @@ begin
        and b.start_date <= v_end
        and least(b.end_date, coalesce(t.end_date, b.end_date)) >= v_start;
     if v_cnt > 0 then
-      if v_bed.g_type = 'C' then
+      if v_bed.g_type = 'C' and p_from_override is not null then
+        -- 복귀 이동: 원래 지내던 가족실로 돌아오는 것이라 이미 확인된 구성 → 참고 안내만
+        v_notes := v_notes || jsonb_build_object('code','FAMILY_ROOM_MIXED',
+          'message', format('가족실 %s 에 다른 성별 %s명이 함께 지냅니다(원래 방 복귀).', v_bed.room_no, v_cnt));
+      elsif v_bed.g_type = 'C' then
         -- 가족실: 관계 정보(app.family_groups)는 2차. 지금은 넘길 수 있는 경고로 둔다.
         v_warns := v_warns || jsonb_build_object('code','FAMILY_ROOM_MIXED',
           'message', format('가족실 %s 에 다른 성별 %s명이 같은 기간에 있습니다. 가족 관계를 확인하세요.',
@@ -282,7 +303,11 @@ begin
     from app.room_moves m
    where m.s_idx = p_s_idx
      and m.move_status in ('REVIEW','PLANNED','CONFIRMED')
-     and (p_ignore_move is null or m.id <> p_ignore_move);
+     and (p_ignore_move is null or m.id <> p_ignore_move)
+     -- 복귀 이동 짝(나가는 이동 ↔ 돌아오는 이동)은 한 묶음이라 중복으로 세지 않는다
+     and (p_ignore_move is null or (
+           m.return_of_move_id is distinct from p_ignore_move
+           and m.id is distinct from (select x.return_of_move_id from app.room_moves x where x.id = p_ignore_move)));
   if v_cnt > 0 then
     v_warns := v_warns || jsonb_build_object('code','DUPLICATE_FUTURE',
       'message', format('이 학생에게 아직 완료되지 않은 이동이 %s건 더 있습니다.', v_cnt));
@@ -290,7 +315,7 @@ begin
 
   -- ── V3 신규 입실 예정자 도착시각(정보) ──────────────────────────────────
   --  2026-12-08: 확정을 막지 않는 참고 안내(notes)로 내림.
-  if v_stu.arrival_at is null and v_cur.r_idx is null then
+  if v_stu.arrival_at is null and v_from_r is null then
     v_notes := v_notes || jsonb_build_object('code','ARRIVAL_TIME',
       'message', format('%s 학생의 도착 예정 시각이 확인되지 않았습니다.', v_stu.name));
   end if;
@@ -307,9 +332,10 @@ begin
                                     'gender', v_stu.gender_raw, 'nation', v_stu.s_nation,
                                     'checkout_date', v_stu.checkout_date,
                                     'requested_room_type', v_stu.requested_room_type),
-      'from', case when v_cur.r_idx is null then null else
-              jsonb_build_object('r_idx', v_cur.r_idx, 'label', v_cur.label,
-                                 'source', v_cur.source, 'end_date', v_cur.end_date) end,
+      'from', case when v_from_r is null then null else
+              jsonb_build_object('r_idx', v_from_r, 'label', v_from_lb,
+                                 'source', case when p_from_override is not null then 'return' else v_cur.source end,
+                                 'end_date', v_cur.end_date) end,
       'to',   jsonb_build_object('r_idx', v_bed.r_idx, 'bed_no', v_bed.r_num,
                                  'room_no', v_bed.room_no, 'group', v_bed.group_name,
                                  'i_limit', v_bed.i_limit, 'g_type', v_bed.g_type),
@@ -334,7 +360,8 @@ language sql stable security definer set search_path = app, public as $$
            'app'::text as source, a.start_date, a.end_date, 1 as pri
       from app.room_assignments a
       join app.v_bed b on b.r_idx = a.r_idx, asof
-     where a.s_idx = p_s_idx and a.status = 'ACTIVE'
+     -- COMPLETED 도 포함: 그 기간(start~end)에는 실제로 그 침대에 있었다(복귀 이동의 중간 구간 등)
+     where a.s_idx = p_s_idx and a.status in ('ACTIVE','COMPLETED')
        and a.start_date <= asof.d and a.end_date >= asof.d
     union all
     -- ② 레거시 정본(조기종료 오버레이 반영)
@@ -355,5 +382,5 @@ language sql stable security definer set search_path = app, public as $$
   limit 1;
 $$;
 
-revoke all on function app.room_move_validate(integer,integer,timestamptz,date,bigint,bigint) from public, anon, authenticated;
+revoke all on function app.room_move_validate(integer,integer,timestamptz,date,bigint,bigint,integer) from public, anon, authenticated;
 revoke all on function app.student_current_bed(integer,date) from public, anon, authenticated;
