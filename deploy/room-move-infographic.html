@@ -99,6 +99,23 @@
     .dot.good{background:var(--good)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--danger)}
     .dot.info{background:var(--accent2)} .dot.purple{background:var(--purple)}
     .full{grid-column:1/-1}
+    /* 9. 복귀 이동 */
+    .ret-bar{display:grid;grid-template-columns:4fr 11fr 15fr;gap:4px;margin:14px 0 6px}
+    .ret-seg{padding:14px 12px;border-radius:14px;font-size:13px;font-weight:800;line-height:1.4;border:1px solid var(--line)}
+    .ret-seg small{display:block;font-weight:500;color:var(--muted);font-size:11.5px;margin-top:4px}
+    .ret-seg.x{background:rgba(57,208,191,.14);color:#adfff6}
+    .ret-seg.y{background:rgba(120,166,255,.16);color:#c7d8ff}
+    .ret-axis{display:grid;grid-template-columns:4fr 11fr 15fr;gap:4px;font-size:11px;color:var(--faint)}
+    .ret-axis span:not(:first-child){border-left:1px dashed rgba(255,255,255,.25);padding-left:6px}
+    .ret-moves{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;margin-top:16px}
+    .ret-move{padding:14px;border-radius:18px;background:var(--card2);border:1px solid var(--line)}
+    .ret-move .n{font-size:12px;color:var(--accent);font-weight:800;letter-spacing:.08em}
+    .ret-move h3{margin:6px 0 6px;font-size:15px}
+    .ret-move p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+    .ret-link{display:flex;align-items:center;justify-content:center;color:var(--warn);font-size:12px;font-weight:700;text-align:center;line-height:1.5}
+    .ret-move .tag{display:inline-flex;margin-top:10px;padding:6px 9px;border-radius:999px;font-size:11px;font-weight:700}
+    @media (max-width:900px){.ret-moves{grid-template-columns:1fr}.ret-link{padding:4px 0}
+      .ret-bar,.ret-axis{grid-template-columns:1fr 1fr 1fr}}
     .wide8{grid-column:span 8}
     .wide7{grid-column:span 7}
     .wide5{grid-column:span 5}
@@ -147,6 +164,7 @@
           <span class="pill">요청서: §1 ~ §21</span>
           <span class="pill">원칙: 원본 불가침</span>
           <span class="pill">원장: `app.room_moves`</span>
+          <span class="pill" style="border-color:rgba(243,201,105,.5);color:#ffe4a6">추가 2026-12-19: ↩ 복귀 이동(중간 구간만 다른 방)</span>
         </div>
       </div>
       <div class="hero-side">
@@ -290,6 +308,10 @@
             <div class="k">화면</div>
             <div class="v">배치도, 이동 보드, 등록 모달, 타임라인, 이력 탭.</div>
           </div>
+          <div class="flow-item">
+            <div class="k">복귀</div>
+            <div class="v">중간 구간만 다른 방 → 종료일 다음날 원래 방. 이동 2건이 한 묶음(9번).</div>
+          </div>
         </div>
       </article>
 
@@ -348,6 +370,61 @@
           그래서 운영자는 배치도를 보면서도, 필요하면 보드와 모달과 이력으로 내려가 원인을 추적할 수 있습니다.
         </div>
       </article>
+    </section>
+
+    <section class="panel card full" style="margin-top:14px">
+      <h2>9. ↩ 복귀 이동 — 한 달 중 가운데 기간만 다른 방으로 (2026-12-19 추가)</h2>
+      <p class="sub">체류 기간 중간에만 잠시 다른 방을 쓰고, 그 뒤 원래 방으로 돌아오는 경우입니다. 이동 등록 창에서 <b>배정 종료일</b>을 넣고 <b>「↩ 중간 구간만 이동 — 종료일 다음날 원래 방으로 복귀」</b>를 체크하면, 나가는 이동과 돌아오는 이동이 한 번에 등록됩니다.</p>
+      <div class="ret-bar">
+        <div class="ret-seg x">원래 방 X<small>입실 ~ 이동 전날</small></div>
+        <div class="ret-seg y">다른 방 Y<small>이동일 ~ 배정 종료일 (예: 10박)</small></div>
+        <div class="ret-seg x">원래 방 X<small>종료일 다음날 ~ 퇴실일</small></div>
+      </div>
+      <div class="ret-axis"><span>예) 1/1</span><span>1/10 이동일</span><span>1/21 복귀일 → 1/31 퇴실</span></div>
+
+      <div class="ret-moves">
+        <div class="ret-move">
+          <div class="n">MOVE ① 나가는 이동</div>
+          <h3>X → Y · 1/10 ~ 1/20</h3>
+          <p>평소 이동과 같습니다. 종료일(1/20)까지만 Y 침대를 잡으므로, 그 뒤에 다른 학생이 예약돼 있어도 등록할 수 있습니다.</p>
+          <span class="tag info">배정 종료일 필수</span>
+        </div>
+        <div class="ret-link">depends_on<br/>①이 완료돼야<br/>②를 완료</div>
+        <div class="ret-move">
+          <div class="n">MOVE ② 돌아오는 이동 (자동 생성)</div>
+          <h3>Y → X · 1/21 ~ 퇴실일</h3>
+          <p>종료일 다음날, 나가는 이동과 같은 시각으로 자동 설정됩니다. 목록에 <b>“↩ 원래 방 복귀 · #① 완료 후”</b>로 표시됩니다.</p>
+          <span class="tag good">return_of_move_id = ①</span>
+        </div>
+      </div>
+
+      <div class="steps" style="margin-top:14px">
+        <div class="step">
+          <div class="n">RULE 01</div>
+          <h3>둘 다 통과해야 저장</h3>
+          <p>Y 구간과 X 복귀 구간을 한 트랜잭션에서 함께 검사합니다. 하나라도 막히면(예: 원래 침대에 그사이 다른 예약) 아무것도 저장되지 않고 “[복귀]” 사유가 표시됩니다.</p>
+          <span class="tag bad">한 묶음</span>
+        </div>
+        <div class="step">
+          <div class="n">RULE 02</div>
+          <h3>순서 강제</h3>
+          <p>② 복귀 이동은 ① 나가는 이동이 [완료]된 뒤에만 완료됩니다. “바로 확정·완료”를 켜면 ②는 확정까지만 하고, 복귀일에 [완료]를 누릅니다.</p>
+          <span class="tag warn">선행 이동</span>
+        </div>
+        <div class="step">
+          <div class="n">RULE 03</div>
+          <h3>취소는 함께</h3>
+          <p>① 나가는 이동을 취소하면 ② 복귀 이동도 자동으로 취소됩니다. 원래 방은 그대로 유지됩니다.</p>
+          <span class="tag info">연쇄 취소</span>
+        </div>
+        <div class="step">
+          <div class="n">RULE 04</div>
+          <h3>중간 기록은 남는다</h3>
+          <p>복귀가 끝나도 Y 침대에 머문 기간(COMPLETED 배정)은 배치도·침대 타임라인에 그대로 보이고, 그 기간엔 다른 배정이 겹칠 수 없습니다. 원래 가족실로 돌아올 때의 동숙 경고는 참고 안내로 낮춥니다.</p>
+          <span class="tag good">이력 보존</span>
+        </div>
+      </div>
+      <div class="footer" style="margin-top:12px">원본(구전산 room_reserve)은 자르지 않습니다. X 의 레거시 구간은 이동 전날까지로 <code>assignment_terminations</code> 오버레이에서만 끊고, 복귀 이후 구간은 신전산 배정(<code>app.room_assignments</code>)으로 이어 그립니다.</div>
     </section>
   </div>
 </body>
