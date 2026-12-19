@@ -1181,3 +1181,5 @@
 - 2026-12-18 인포그래픽 **현재 데이터베이스 처리 관계**(deploy/db-flow-infographic.html, EN/한): 구전산 MySQL(쓰기 0·1회성 이관·watch 화면읽기) ↔ Supabase(app=저장, legacy=잠금, cms·dorm=조회·잠금 대기) ↔ /api 8개 ↔ 외부(모의고사DB·카카오·AviationStack), 저장 기능별 행선지 표·차단 흐름. 라이브 배포·alias 확인.
 - 2026-12-18 **Pick-up Schedule 표기 정리**(사용자 지시, deploy/ops/index.html): ①CAMPUS 칸 ENCANTO=초록(#00b050, CAPITAL 은 빨강 유지) ②"No need" 도 항공편과 같은 초록(전 캠퍼스, Outsider 만 빨강) ③미성년자 나이 빨간색 구분 제거(픽업·셋업) ④ENCANTO 는 emergency room 남녀 통합 1칸(M · F, 셋업 "Emergency room : TBA"), Landline 칸 encanto ⑤PICKUP 칸 뒤에 붙은 에이전트 메모 중 "with husband pick up" 만 항공편 아래 표시(_add bed 등 나머지 숨김, 묶음 칸이면 해당 학생 이름 괄호). 모바일엔 이 화면 없음. 배포·alias·라이브(ENCANTO 12-17~23) 확인.
 - 2026-12-18 Pick-up Schedule **Room change 표 COURSE 칸 삭제**(사용자 지시, 전 캠퍼스 공통 렌더): NO·Name·Before·After 만. 배포·alias·라이브 확인.
+
+- 2026-12-19 **구전산 MySQL 직접 접속 점검**: `.env` MYSQL_HOST 를 phpMyAdmin URL → `smeadmin.com`(211.41.79.97) 으로 정정. 3306 포트 외부 개방 확인(nc OK). 로그인 시도 결과 `ERROR 1130 Host '112.208.65.74' is not allowed` — 계정(sunjae2117)이 접속 허용 호스트 제한. 해결 = 호스팅/서버 관리자에게 112.208.65.74 허용(또는 읽기 전용 계정 `'계정'@'%'`/특정IP 발급) 요청. 허용 후 `legacy_delta_sync.py` dry-run → 보고 → --apply.
