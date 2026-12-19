@@ -1183,3 +1183,4 @@
 - 2026-12-18 Pick-up Schedule **Room change 표 COURSE 칸 삭제**(사용자 지시, 전 캠퍼스 공통 렌더): NO·Name·Before·After 만. 배포·alias·라이브 확인.
 
 - 2026-12-19 **구전산 MySQL 직접 접속 점검**: `.env` MYSQL_HOST 를 phpMyAdmin URL → `smeadmin.com`(211.41.79.97) 으로 정정. 3306 포트 외부 개방 확인(nc OK). 로그인 시도 결과 `ERROR 1130 Host '112.208.65.74' is not allowed` — 계정(sunjae2117)이 접속 허용 호스트 제한. 해결 = 호스팅/서버 관리자에게 112.208.65.74 허용(또는 읽기 전용 계정 `'계정'@'%'`/특정IP 발급) 요청. 허용 후 `legacy_delta_sync.py` dry-run → 보고 → --apply.
+- 2026-12-19 (이어서) phpMyAdmin 3.2.5 로그인 성공 → 서버 = MySQL 5.1.45, 호스트명 `hpdm-small-p5-0014.cafe24.com` (**카페24 호스팅 확인** — 12-17 '카페24 아님' 정정). 권한 = `sunjae2117@localhost` 만, DB 단위 ALL + 전역 USAGE(GRANT OPTION 없음). 사용자 승인 하에 `GRANT SELECT … TO 'sunjae2117'@'112.208.65.74'` 1회 시도 → `#1044 Access denied`(변경 없음). 해결 경로 = 카페24 호스팅 관리 화면의 DB 외부 IP 접속 허용 설정 또는 카페24 고객센터 요청.
