@@ -38,6 +38,9 @@ main{padding:18px 22px;min-width:0}
 .ph{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .ph h1{margin:0;font-size:20px}.ph .sub{color:var(--dim);font-size:13px}.ph .act{margin-left:auto;display:flex;gap:8px}
 .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:12px;margin-bottom:12px}
+.field label.chk{display:inline-flex;align-items:center;gap:4px;margin:0 0 0 8px;font-size:12px;color:var(--text,#333);font-weight:600;cursor:pointer;vertical-align:middle}.field label.chk input{margin:0}
+.locknote{display:block;margin-top:4px;font-size:11.5px;color:#9a6700;background:#fff8c5;border-radius:6px;padding:3px 6px}
+.cokeep{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
 .field label{display:block;font-size:11.5px;color:var(--dim);font-weight:600;margin-bottom:3px}
 .field input,.field select{padding:7px 9px;border:1px solid var(--border);border-radius:7px;font:inherit;background:#fff}
 .updinfo{font-size:12px;color:var(--dim);align-self:center;flex:1;min-width:240px}
@@ -201,6 +204,15 @@ let CAMPUS=(function(){try{return localStorage.getItem('smeag-ops-campus')||'CAP
 const CAMPS=[['CAPITAL','CAPITAL'],['ENCANTO','ENCANTO'],['CLASSIC','CLASSIC'],['ALL','ALL']];
 const campOf=x=>String((x&&x.campus)||(CAMPUS==='ALL'?'':CAMPUS)||'').replace(/^SPARTA$/i,'ENCANTO').toUpperCase();
 let [FROM,TO]=weekOf(ph());
+// 12-21 기간 고정: 켜면 직접 정한 기간을 저장 → 새로고침·토요일 자동 전환에도 그대로
+const LOCKK='smeag-ops-period-lock';
+const getLock=()=>{try{const o=JSON.parse(localStorage.getItem(LOCKK)||'null');return o&&/^\d{4}-\d\d-\d\d$/.test(o.from)&&/^\d{4}-\d\d-\d\d$/.test(o.to)?o:null;}catch(e){return null;}};
+const setLock=o=>{try{o?localStorage.setItem(LOCKK,JSON.stringify(o)):localStorage.removeItem(LOCKK);}catch(e){}};
+{const lk=getLock();if(lk){FROM=lk.from;TO=lk.to;}}
+// 12-21 CHECK OUT 기존 파일 계속 사용: 켜면 고른 가져오기 파일(id)을 기간이 바뀌어도 계속 DEP. TIME 에 씀(캠퍼스별)
+const keepK=()=>'smeag-ops-cokeep:'+CAMPUS;
+const getKeep=()=>{try{return JSON.parse(localStorage.getItem(keepK())||'null');}catch(e){return null;}};
+const setKeep=o=>{try{o?localStorage.setItem(keepK(),JSON.stringify(o)):localStorage.removeItem(keepK());}catch(e){}};
 const hashV=()=>{const h=location.hash.replace('#','');if(['weekly','pickup','setup'].includes(h))V=h;};hashV();
 window.addEventListener('hashchange',()=>{hashV();render();stuFromHash();});
 // 엑셀의 학생 이름 링크(/ops/#stu=이름) → 로그인 후 수강정보 조회창(읽기 전용, 수정 기능 없음)
@@ -284,7 +296,8 @@ const sortNew=a=>[...a].sort((p,q)=>order(p)-order(q)||(arrDate(p)+String(arrTim
 
 function head(title,sub,file){return `<div class="ph"><h1>${title}</h1><span class="sub">${sub}</span><div class="act">
  <button class="btn primary" data-xls="${esc(file)}">📊 ${t('Export Excel','엑셀 내보내기')}</button><button class="btn" onclick="window.print()">🖨 ${t('Print','인쇄')}</button></div></div>
- <div class="filters"><div class="field"><label>${t('Period (Thu → Wed)','기간 (목 → 수)')}</label><input type="date" id="fFrom" value="${FROM}"> ~ <input type="date" id="fTo" value="${TO}"></div>
+ <div class="filters"><div class="field"><label>${t('Period (Thu → Wed)','기간 (목 → 수)')}</label><input type="date" id="fFrom" value="${FROM}"> ~ <input type="date" id="fTo" value="${TO}">
+ <label class="chk" title="${t('Keep this period after reload and the Saturday auto-switch','새로고침·토요일 자동 전환에도 이 기간 유지')}"><input type="checkbox" id="fLock" ${getLock()?'checked':''}> 📌 ${t('Lock period','기간 고정')}</label>${lockNote()}</div>
  <div class="field"><label>${t('Campus','캠퍼스')}</label><select id="fCamp">${CAMPS.map(([v,l])=>`<option value="${v}" ${v===CAMPUS?'selected':''}>${v==='ALL'?t('All campuses','전체 캠퍼스'):l}</option>`).join('')}</select></div>
  <div class="field"><label>&nbsp;</label><button class="btn primary" id="go" ${LOADING?'disabled':''}>${LOADING?'⏳ '+t('Searching latest…','최신 데이터 검색 중…'):'🔄 '+t('Search · Update','검색 · 업데이트')}</button></div>
  <div class="updinfo">${LAST?`${t('Last update','마지막 업데이트')}: <b>${LAST.toLocaleString(L==='ko'?'ko-KR':'en-GB',{timeZone:'Asia/Manila',hour12:false})}</b> (PH)`:''}${diffHtml()}</div></div>
@@ -294,6 +307,8 @@ function diffHtml(){if(!DIFF)return '';const n=DIFF.add.length+DIFF.del.length;
  const f=s=>esc(s.split(' | ').slice(0,5).join(' · '));
  return `<div class="diff">${t('Changes vs previous list','직전 명단 대비 변경')}: +${DIFF.add.length} / −${DIFF.del.length}\n${DIFF.del.slice(0,8).map(s=>'－ '+f(s)).join('\n')}${DIFF.del.length?'\n':''}${DIFF.add.slice(0,8).map(s=>'＋ '+f(s)).join('\n')}</div>`;}
 function staleHtml(){return '';}
+function lockNote(){if(!getLock())return '';const [a,b]=weekOf(ph());if(a===FROM&&b===TO)return '';
+ return `<span class="locknote">${t('This week','이번 주')}: ${a} ~ ${b} <button class="btn sm" id="fNow">${t('Go to this week','이번 주로')}</button></span>`;}
 const src=()=>`<div class="src">※ Source: ${DATA&&DATA.source==='smeadmin'?'smeadmin live (ROOM M-LIST · 학생등록통합 · 연장통합)':'SMEAG DB (legacy ROOM M-LIST · room_move)'} · ${t('period','기간')} ${FROM} ~ ${TO}${LAST?' · '+t('updated','업데이트')+' '+LAST.toLocaleString('en-GB',{timeZone:'Asia/Manila',hour12:false})+' (PH)':''}</div>`;
 const rangeTitle=()=>{const a=FROM,b=TO;return `${+a.slice(8)}/${mon(a).charAt(0)+mon(a).slice(1).toLowerCase()} - ${+b.slice(8)}/${mon(b)}/${b.slice(0,4)}`;};
 const empty=n=>`<tr><td colspan="${n}" class="empty">${LOADING?'…':t('No rows','해당 없음')}</td></tr>`;
@@ -364,6 +379,10 @@ function coCell(x){const c=coFind(x);if(!c)return '<td class="c"></td><td class=
  const ext=/extend/i.test(c.checkout)||/extend/i.test(c.note);
  return `<td class="c"${ext?' style="color:#ff0000"':''}>${esc(c.checkout||'')}${c.note&&!/^extend$/i.test(c.note)?`<div style="color:#ff0000;font-size:10.5px">${esc(c.note)}</div>`:''}</td><td class="c"></td>`;}
 function coNote(){const hb=`<button class="btn sm" data-cohist>📂 ${t('Import history','가져온 기록')}</button>`;
+ const kn=CO.keep?(CO.keep.missing?`<br><b style="color:#c00">🔒 ${t('The kept file was deleted — untick “Keep file”.','계속 사용 파일이 삭제됐습니다 — “기존 파일 계속 사용” 체크를 해제해 주세요.')}</b>`
+  :`<br>🔒 ${t('Keeping file','계속 사용 파일')}: <b>${esc(CO.keep.file)}</b> (${esc(CO.keep.week.slice(5))}${t(' week',' 주')} · ${esc(CO.keep.at)}) · ${t('filled','채움')} ${CO.keep.n}`):'';
+ return coNote0(hb)+(kn?`<div class="src" style="margin-top:-6px">${kn.slice(4)}</div>`:'');}
+function coNote0(hb){
  if(!CO.rows.length)return `<div class="src">📥 ${t('No CHECK OUT file imported for this period.','이 기간에 가져온 CHECK OUT 파일이 없습니다.')} ${hb}</div>`;
  const used=new Set((DATA&&DATA.graduates||[]).map(x=>coFind(x)).filter(Boolean));
  const miss=CO.rows.filter(r=>!used.has(r));
@@ -373,7 +392,23 @@ async function coLoad(){CO={map:new Map(),rows:[],at:'',by:'',weeks:[]};
  try{const r=await fetch(`/api/watch?mode=checkout&from=${FROM}&to=${TO}&campus=${CAMPUS}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});const j=await r.json();
   if(j&&j.ok){CO.rows=j.rows||[];CO.rows.forEach(x=>{for(const k of new Set([coKey(x.name),coKey2(x.name)])){if(!CO.map.has(k))CO.map.set(k,[]);CO.map.get(k).push(x);}});
    CO.weeks=[...new Set(CO.rows.map(x=>x.week))].sort();const l=CO.rows.reduce((a,x)=>x.at>a.at?x:a,{at:''});CO.at=l.at||'';CO.by=l.updated_by||'';}}catch(e){}
+ // 기존 파일 계속 사용: 이 기간 파일에 없는 이름은 고정한 파일 값으로 채움(이 기간 파일이 있으면 그 값이 우선)
+ const kp=getKeep();CO.keep=null;
+ if(kp&&kp.id){try{const r=await fetch(`/api/watch?mode=checkout&op=hist&id=${kp.id}&campus=${CAMPUS}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});const j=await r.json();
+  if(j&&j.ok&&j.item){const it=j.item;CO.keep={id:it.id,week:it.week,file:it.file_name||'',at:it.at,n:0};
+   (it.rows||[]).forEach(x0=>{const x={...x0,week:it.week,at:it.at,updated_by:it.created_by,_keep:1};const ks=[...new Set([coKey(x.name),coKey2(x.name)])];
+    if(ks.some(k=>CO.map.has(k)))return;CO.keep.n++;CO.rows.push(x);for(const k of ks){CO.map.set(k,[x]);}});
+   CO.weeks=[...new Set(CO.rows.map(x=>x.week))].sort();if(!CO.at){CO.at=it.at;CO.by=it.created_by||'';}}
+  else{CO.keep={id:kp.id,missing:1};}}catch(e){}}
  if(V==='weekly')render();}
+// 체크 → 지금 적용 중인 가장 최근 파일을 고정
+async function coKeepToggle(on){
+ if(!on){setKeep(null);toast(t('Using only this period\'s file','이 기간 파일만 사용'));await coLoad();return;}
+ try{const r=await fetch(`/api/watch?mode=checkout&op=hist&campus=${CAMPUS}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});const j=await r.json();
+  const it=(j&&j.items||[]).find(x=>x.active)||(j&&j.items||[])[0];
+  if(!it){toast('⚠ '+t('No imported file yet','가져온 파일이 없습니다'));render();return;}
+  setKeep({id:it.id});toast(t(`Keeping ${it.file_name||'file'} (${it.week} week)`,`${it.file_name||'파일'} (${it.week} 주) 계속 사용`));await coLoad();}
+ catch(e){toast('⚠ '+(e.message||e));render();}}
 // .xlsx 읽기(외부 라이브러리 없이): ZIP 중앙 디렉터리 → 압축 해제(DecompressionStream) → sharedStrings·sheet1
 async function readXlsx(buf){const dv=new DataView(buf),u8=new Uint8Array(buf);let e=u8.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('not a zip');
  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const files={};const dec=new TextDecoder();
@@ -477,11 +512,17 @@ async function coHistOp(op,id){
 function render(){const v=$('view');if(!v||!ME)return;
  document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v===V));
  v.innerHTML=V==='setup'?vSetup():V==='pickup'?vPickup():vWeekly();
- const go=$('go');if(go)go.onclick=()=>{const a=$('fFrom').value,b=$('fTo').value;if(a)FROM=a;if(b)TO=b;load(true);};
- const fc=$('fCamp');if(fc)fc.onchange=()=>{CAMPUS=fc.value;try{localStorage.setItem('smeag-ops-campus',CAMPUS);}catch(e){}DATA=null;DIFF=null;const a=$('fFrom').value,b=$('fTo').value;if(a)FROM=a;if(b)TO=b;load(true);};
+ const go=$('go');if(go)go.onclick=()=>{const a=$('fFrom').value,b=$('fTo').value;if(a)FROM=a;if(b)TO=b;if(getLock())setLock({from:FROM,to:TO});load(true);};
+ const fc=$('fCamp');if(fc)fc.onchange=()=>{CAMPUS=fc.value;try{localStorage.setItem('smeag-ops-campus',CAMPUS);}catch(e){}DATA=null;DIFF=null;const a=$('fFrom').value,b=$('fTo').value;if(a)FROM=a;if(b)TO=b;if(getLock())setLock({from:FROM,to:TO});load(true);};
  const ff=$('fFrom');if(ff)ff.onchange=()=>{const d=new Date(ff.value+'T00:00:00Z');if(!isNaN(d)){$('fTo').value=ymd(new Date(d.getTime()+6*864e5));}};
  if(V==='weekly'){const act=v.querySelector('.ph .act');if(act&&!act.querySelector('#coImp')){const b=document.createElement('button');b.className='btn';b.id='coImp';b.textContent='📥 '+t('Import CHECK OUT','CHECK OUT 가져오기');
-   const f=document.createElement('input');f.type='file';f.accept='.pdf,.xlsx,.csv';f.style.display='none';f.onchange=()=>{const fl=f.files&&f.files[0];f.value='';if(fl)coImport(fl);};b.onclick=()=>f.click();act.prepend(f);act.prepend(b);}}
+   const f=document.createElement('input');f.type='file';f.accept='.pdf,.xlsx,.csv';f.style.display='none';f.onchange=()=>{const fl=f.files&&f.files[0];f.value='';if(fl)coImport(fl);};b.onclick=()=>f.click();
+   const k=document.createElement('label');k.className='cokeep';k.title=t('Keep filling DEP. TIME from the current file even when the period changes','기간이 바뀌어도 지금 파일로 DEP. TIME 계속 채움');
+   k.innerHTML=`<input type="checkbox" id="coKeep" ${getKeep()?'checked':''}> 🔒 ${t('Keep file','기존 파일 계속 사용')}`;k.querySelector('input').onchange=e=>coKeepToggle(e.target.checked);
+   act.prepend(f);act.prepend(k);act.prepend(b);}}
+ const lk=$('fLock');if(lk)lk.onchange=()=>{if(lk.checked){const a=$('fFrom').value,b=$('fTo').value;if(a)FROM=a;if(b)TO=b;setLock({from:FROM,to:TO});toast(t('Period locked','기간 고정'));load(true);}
+   else{setLock(null);[FROM,TO]=weekOf(ph());toast(t('Period follows this week again','이번 주 기간으로 돌아감'));load(true);}};
+ const fn=$('fNow');if(fn)fn.onclick=()=>{setLock(null);[FROM,TO]=weekOf(ph());load(true);};
  const x=v.querySelector('[data-xls]');if(x)x.onclick=()=>exportXls(x.dataset.xls);
  v.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>openList(+b.dataset.st,b.dataset.k));
  v.querySelectorAll('[data-cohist]').forEach(b=>b.onclick=coHistOpen);}
