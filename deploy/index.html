@@ -966,6 +966,7 @@ table.grid.mlg-tbl.agl-tbl td.mlg-c{white-space:nowrap}
 </div>
 <div class="toasts" id="toasts"></div>
 
+<script src="/visa-guide.js"></script>
 <script>
 // ─── 메뉴 모델 — 레거시(smeadmin.com) 메뉴 100% 정합 ───
 //  · 카테고리 9개·순서·명칭: 레거시 상단바 그대로 (Setting → Member's → Board → Agency → Record → Student's → Dormitory → Financial → Cash Cards)
@@ -1019,6 +1020,7 @@ const MENU={
     {k:'stdlist',t:'STUDENT LIST',u:'student.php'},
     {k:'enroll',t:'1.수강등록관리',u:'student_list.php',tag:'90,533'},
     {k:'spec',t:'1.1.멀티수강관리',u:'student_list3.php',tag:'8,308',cols:['유학원명','국적','이름(영문)','이름','나이','성별','등록일','출발일','시작일','종료일','기간','상태','코스시작일','연수코스','객실']},
+    {k:'visaguide',t:'1.6 비자 안내 (여행·공휴일)',u:'visa_guide',ext:1,note:'신전산 전용 — 4주 학생 입교 전/졸업 후 여행 시 무비자 초과·연장 마감(이민국 휴무 반영)·필리핀 공휴일 겹침 확인, 학생 안내문'},
     {k:'mcreport1',t:'1.2 MC Report 1',u:'student_list3_en1.php'},
     {k:'spec',t:'1.3 MC Report 2',u:'student_list3_en2.php',note:'코스×주차 매트릭스'},
     {k:'spec',t:'1.4 Graduate',u:'student_list3_en3.php',cols:['Num','Campus','Name','Gender','Nation','Start','End','Week','Info','ID']},
@@ -1223,6 +1225,7 @@ const LIVE_PARTS={
   roomstat:['roomstat','students'], roommove:['roomstat','students'], dormlist:['roomstat'],
   moveboard:['roomstat','students'],                     // ROOM MOVES — 침대 선택·학생 검색에 배치도/학생 필요
   unassigned:['students','roomstat','courses'],           // 미배정 학생 — HAS_ROOM + 배치도 신규배정(moveIn)으로 판정
+  visaguide:['students'],                                 // 비자 안내 — 학생 입국·종료일 + 여행 일정(/api/visa)
   dsearch:['roomstat'],                                  // DORM SEARCH — 배치도 예약 세그먼트로 빈 침대 계산
   dailyio:['roomstat','students'], dash:['students','roomstat'],
   pickup:['pickup','students'], groups:['groups','students'], deposit:['deposits','students'],
@@ -2828,6 +2831,151 @@ R.unassigned__init=function(m){
     if(window.adminAuthLog)try{window.adminAuthLog('unassigned_'+b.dataset.uact,{name:name,sid:r[18]||''},b.dataset.uact==='room'?'update':'read');}catch(_){}
   });
   paintUnas();
+};
+
+/* ===== 1.6 비자 안내 (여행·공휴일) — 2026-12-21 =====================================
+   4주 학생 = 28일 체류(일 입국~토 퇴실, 2025~ 실측). 무비자 30일 대비 여유 2일 →
+   입교 전/졸업 후 여행 일정을 받아 총 체류일로 연장 필요·마감(이민국 휴무 반영)·공휴일 겹침을 판정.
+   계산·공휴일·안내문 = /visa-guide.js (모바일·인포그래픽 공용). 여행 일정 저장 = /api/visa → 없으면 이 브라우저. */
+let visaState={q:'',nat:'',need:'',short:true,travel:false,page:0,per:50,loaded:false};
+const VISA_ACTIVE=['normal','checking','extend','holdinguse','waiting'];
+function visaRows(){
+  const V=window.SMEAG_VISA,sf=REAL&&REAL.studentsFull;if(!V||!sf||!sf.rows||!sf.rows.length)return null;
+  const today=V.today(),out=[];
+  sf.rows.forEach(r=>{
+    if(VISA_ACTIVE.indexOf((r[11]||'').toLowerCase())<0)return;
+    if((''+(r[0]||'')).trim().toLowerCase()==='room')return;
+    const sid=r[18],tv=sid?V.store.get(sid):null;
+    const cs=V.ok(r[8])?r[8]:(V.ok(r[7])?r[7]:''),ce=V.ok(r[9])?r[9]:'';
+    const dep=(tv&&tv.ph_departure)||ce;if(!dep||dep<today)return;   // 이미 출국 → 제외
+    const c=V.calc({nat:r[1],arr:(tv&&tv.ph_arrival)||(V.ok(r[7])?r[7]:''),dep,cs,ce});
+    out.push({r,sid,tv,c,weeks:parseInt(r[10],10)||0});
+  });
+  return out;
+}
+function visaFiltered(){const all=visaRows();if(!all)return all;const s=visaState;let f=all;
+  if(s.short)f=f.filter(o=>o.weeks&&o.weeks<=5||o.tv);
+  if(s.travel)f=f.filter(o=>o.tv||o.c.pre>0);
+  if(s.nat)f=f.filter(o=>(o.r[1]||'').toLowerCase()===s.nat);
+  if(s.need)f=f.filter(o=>s.need==='need'?['ext1','ext2','noext','visa'].indexOf(o.c.need)>=0:o.c.need===s.need);
+  if(s.q){const q=s.q.toLowerCase();f=f.filter(o=>[o.r[2],o.r[3],o.r[0],o.sid].some(v=>(''+(v||'')).toLowerCase().indexOf(q)>=0));}
+  const rank={noext:0,visa:0,ext2:1,ext1:1,ok:2,unknown:3};
+  return f.slice().sort((a,b)=>(rank[a.c.need]-rank[b.c.need])||((a.c.deadline||a.c.arr||'9')<(b.c.deadline||b.c.arr||'9')?-1:1));}
+R.visaguide=(m)=>`
+  <div class="ph"><h1>${mlabel(m)}</h1><span class="sub">${T('4주 학생 입교 전·졸업 후 여행 → 무비자 초과·연장 마감·필리핀 공휴일 확인','4-week students travelling before/after the course → visa-free overrun, extension deadline, PH holidays')}</span><span class="url">${m.u}</span>
+    <span class="actions" style="margin-left:auto"><a class="btn" href="/visa-infographic" target="_blank" rel="noopener">📖 ${T('비자 안내 인포그래픽','Visa infographic')}</a> <button class="btn" id="visaReload">${T('↻ 새로고침','↻ Refresh')}</button></span></div>
+  <div class="kpis" id="visaKpis"></div>
+  <div class="filters">
+    <div class="field"><label>${T('국적','NAT')}</label><select id="vsNat">${ddOpts(DICT.nation,'ALL')}</select></div>
+    <div class="field"><label>${T('판정','Result')}</label><select id="vsNeed"><option value="">${T('전체','All')}</option><option value="need">${T('조치 필요 (연장·비자)','Action needed')}</option><option value="ext1">${T('1차 연장','1st extension')}</option><option value="ext2">${T('연장+I-Card','Ext + I-Card')}</option><option value="ok">${T('연장 불필요','No extension')}</option></select></div>
+    <div class="field"><label>${T('검색 (이름·유학원·SID)','Search (name · agency · SID)')}</label><input id="vsQ" type="search"></div>
+    <div class="field"><label>&nbsp;</label><label class="dl-chk"><input type="checkbox" id="vsShort"> ${T('5주 이하만','≤ 5 weeks only')}</label></div>
+    <div class="field"><label>&nbsp;</label><label class="dl-chk"><input type="checkbox" id="vsTravel"> ${T('여행 있는 학생만','With travel only')}</label></div>
+  </div>
+  <div id="visaBody"></div>
+  <div class="banner">${T(
+    '판정: 필리핀 총 체류일(입국일·출국일 포함) vs 국적별 무비자 일수(한·일·태·러 30, 베 21, 대만 14, 중국 14·연장불가, 몽골 비자확인). 입국일 기본값 = DEPA, 출국일 기본값 = 수업 종료일 — <b>여행 입력</b>으로 실제 날짜를 넣으세요. 연장 마감 = 무비자 만료일이 토·일·필리핀 공휴일(이민국 휴무)이면 직전 영업일, 여권 접수 권장 = 그 영업일 5일 전. 공휴일 = 2026-12 + 2027(Proclamation 1427) · 학교 = 2027 CAPITAL 포스터. 국적 규정은 참고값이며 이민국 공지로 최종 확인.',
+    'Rule: total days in the Philippines (arrival & departure included) vs visa-free days by nationality (KOR/JPN/THA/RUS 30, VNM 21, TWN 14, CHN 14 not extendible, MNG check visa). Arrival defaults to DEPA, departure to course end — use <b>Travel</b> to enter real dates. Deadline = visa-free expiry moved to the previous Immigration working day if it falls on a weekend / PH holiday; passport hand-in = 5 working days earlier. Holidays = Dec 2026 + 2027 (Proclamation 1427) · school = 2027 CAPITAL poster. Nationality rules are references — confirm with BI.')}</div>`;
+function paintVisa(){
+  const V=window.SMEAG_VISA,box=document.getElementById('visaBody'),kp=document.getElementById('visaKpis');if(!box)return;
+  if(!V){box.innerHTML='<div class="banner">visa-guide.js not loaded</div>';return;}
+  const all=visaRows();
+  if(all===null){kp.innerHTML='';box.innerHTML=stdNoDataPanel();bindStdNoData(box);return;}
+  const L=LANG==='en'?'en':'ko',s=visaState,base=all.filter(o=>!s.short||(o.weeks&&o.weeks<=5)||o.tv);
+  const n=k=>base.filter(o=>k.indexOf(o.c.need)>=0).length;
+  kp.style.gridTemplateColumns='repeat(5,1fr)';
+  const card=(lab,v,col,need)=>`<div class="kpi" data-vneed="${need}" style="cursor:pointer${s.need===need&&need?';outline:2px solid var(--accent)':''}"><div class="k">${esc(lab)}</div><div class="v mono"${col?` style="color:${col}"`:''}>${v}</div></div>`;
+  kp.innerHTML=card(T('대상 학생','Students'),base.length,'','')+card(T('조치 필요','Action needed'),n(['ext1','ext2','noext','visa']),'var(--female)','need')
+    +card(T('1차 연장','1st extension'),n(['ext1']),'var(--warn)','ext1')+card(T('연장 불필요','No extension'),n(['ok']),'var(--good)','ok')
+    +card(T('여행 입력됨','Travel entered'),base.filter(o=>o.tv).length,'',''); 
+  const f=visaFiltered(),pages=Math.max(1,Math.ceil(f.length/s.per));if(s.page>=pages)s.page=pages-1;if(s.page<0)s.page=0;
+  const pg=f.slice(s.page*s.per,s.page*s.per+s.per);window._visaPage=pg;
+  const pillC={good:'good',warn:'install',bad:'female',neutral:'neutral'};
+  const tb=pg.map((o,i)=>{const r=o.r,c=o.c,cls=V.needCls(c.need);
+    const holC=c.hol.filter(h=>h.nat==='R'||h.nat==='S'||h.nat==='T').length,holS=c.hol.filter(h=>h.sch).length;
+    const tr=(c.pre?T('전 ','pre ')+c.pre+T('일','d'):'')+(c.pre&&c.post?' · ':'')+(c.post?T('후 ','post ')+c.post+T('일','d'):'');
+    return `<tr><td><span class="pill ${pillC[cls]||'neutral'}">${esc(V.needLabel(c.need,L))}</span></td>`
+      +`<td class="std-name visa-name" data-i="${i}">${esc(r[2]||'')||'—'}</td><td>${r[3]?esc(r[3]):'—'}</td><td class="mono">${esc((r[1]||'').toUpperCase())||'—'}</td>`
+      +`<td>${esc(r[0]||'')||'—'}</td><td class="mono">${periW(r[10])}</td>`
+      +`<td class="mono">${dL(c.arr)}</td><td class="mono">${dL(r[8])}</td><td class="mono">${dL(r[9])}</td><td class="mono">${dL(c.dep)}</td>`
+      +`<td>${tr?`<span class="pill install">${esc(tr)}</span>`:'—'}</td>`
+      +`<td class="num mono">${c.stay||'—'}</td><td class="num mono">${c.vf==null?'—':c.vf}</td><td class="mono">${dL(c.expiry)}</td>`
+      +`<td class="mono"${c.deadline?' style="color:var(--female);font-weight:700"':''}>${c.deadline?dL(c.deadline)+(c.flags.indexOf('expiry_closed')>=0?' <span title="'+escA(T('만료일이 이민국 휴무일 → 직전 영업일','Expiry on a BI-closed day → previous working day'))+'">⚠</span>':''):'—'}</td>`
+      +`<td class="mono" title="${escA(c.hol.map(h=>h.d+' '+V.holName(h,L)).join('\n'))}">${holC||holS?`🇵🇭 ${holC} · 🏫 ${holS}`:'—'}</td>`
+      +`<td class="th-act"><button class="btn xs" data-vact="edit" data-i="${i}">✈ ${T('여행·안내','Travel · notice')}</button></td></tr>`;}).join('');
+  const head=`<thead><tr><th>${T('판정','RESULT')}</th><th>NAME</th><th>KOR</th><th>NAT</th><th>AGENCY</th><th>PERI</th><th>${T('PH 입국','PH IN')}</th><th>BEGIN</th><th>END</th><th>${T('PH 출국','PH OUT')}</th><th>${T('여행','TRAVEL')}</th><th class="num">${T('체류','STAY')}</th><th class="num">${T('무비자','FREE')}</th><th>${T('무비자 만료','EXPIRY')}</th><th>${T('연장 마감','DEADLINE')}</th><th title="${escA(T('체류 중 국가 공휴일(이민국 휴무) · 학교 휴일','National holidays (BI closed) · school holidays in stay'))}">${T('공휴일','HOLIDAYS')}</th><th></th></tr></thead>`;
+  box.innerHTML=`<div class="chips" style="margin-bottom:8px">${REALBADGE} <span class="chip">${T('기준일','As of')} ${V.today()} (Manila)</span> <span class="chip">${V.store.shared?T('여행 일정: 서버 공유 저장','Travel dates: shared on server'):T('여행 일정: 이 브라우저에 저장 (서버 테이블 준비 전)','Travel dates: saved in this browser (server table pending)')}</span></div>`
+    +`<div class="twrap"><table class="grid">${head}<tbody>${tb||`<tr><td colspan="17" style="text-align:center;color:var(--dim);padding:18px">${T('조건에 맞는 학생이 없습니다.','No students match the filter.')}</td></tr>`}</tbody></table></div>`
+    +`<div class="pager"><button class="btn" id="vsPrev" ${s.page<=0?'disabled':''}>◀</button><span class="pginfo">${T('페이지','Page')} <b>${s.page+1}</b> / ${pages} · ${T('결과','Results')} <b>${f.length}</b></span><button class="btn" id="vsNext" ${s.page>=pages-1?'disabled':''}>▶</button></div>`;
+  makeSortable(box);
+  box.querySelector('#vsPrev').onclick=()=>{s.page--;paintVisa();};box.querySelector('#vsNext').onclick=()=>{s.page++;paintVisa();};
+}
+function openVisaTravel(o){
+  const V=window.SMEAG_VISA,r=o.r,sid=o.sid,tv=o.tv||{},name=r[2]||r[3]||'';
+  const cs=V.ok(r[8])?r[8]:(V.ok(r[7])?r[7]:''),ce=V.ok(r[9])?r[9]:'';
+  let ml=LANG==='en'?'en':'ko';
+  const ov=el('div','modal-ov');
+  const lab=t=>`<label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${t}</label>`;
+  ov.innerHTML=`<div class="modal" style="max-width:760px">
+    <div class="modal-h"><b>✈ ${T('여행 일정 · 비자 안내','Travel · visa notice')} — ${esc(name)} <span class="mono" style="color:var(--dim)">${esc((r[1]||'').toUpperCase())} · SID ${esc(sid||'—')}</span></b><button class="modal-x" data-x>✕</button></div>
+    <div class="modal-body" style="display:block">
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:10px">
+        <div>${lab(T('필리핀 입국일','PH arrival'))}<input type="date" id="vtArr" class="rs-ctrl" style="width:100%" value="${escA(tv.ph_arrival||(V.ok(r[7])?r[7]:''))}"></div>
+        <div>${lab(T('수업 시작','Course start'))}<input class="rs-ctrl" style="width:100%" value="${escA(cs)}" disabled></div>
+        <div>${lab(T('수업 종료','Course end'))}<input class="rs-ctrl" style="width:100%" value="${escA(ce)}" disabled></div>
+        <div>${lab(T('필리핀 출국일','PH departure'))}<input type="date" id="vtDep" class="rs-ctrl" style="width:100%" value="${escA(tv.ph_departure||ce)}"></div>
+      </div>
+      <div style="margin-bottom:10px">${lab(T('메모 (여행지·항공편 등)','Memo (destination, flight…)'))}<input id="vtMemo" class="rs-ctrl" style="width:100%" maxlength="300" value="${escA(tv.memo||'')}"></div>
+      <div id="vtRes" style="margin-bottom:8px"></div>
+      <textarea id="vtMsg" readonly style="width:100%;min-height:200px;font-size:12.5px;line-height:1.55;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel2,transparent);color:inherit"></textarea>
+      <div style="display:flex;gap:8px;justify-content:space-between;margin-top:10px;flex-wrap:wrap">
+        <span><button class="btn" id="vtLang">KO ⇄ EN</button> <button class="btn" id="vtCopy">📋 ${T('안내문 복사','Copy notice')}</button> <a class="btn" id="vtInfo" target="_blank" rel="noopener">📖 ${T('인포그래픽으로 열기','Open as infographic')}</a></span>
+        <span><button class="btn" data-x>${T('닫기','Close')}</button> <button class="btn primary" id="vtSave">💾 ${T('여행 일정 저장','Save travel dates')}</button></span>
+      </div>
+    </div></div>`;
+  document.body.appendChild(ov);
+  const close=()=>ov.remove(),$=q=>ov.querySelector(q);
+  ov.querySelectorAll('[data-x]').forEach(x=>x.onclick=close);ov.onclick=e=>{if(e.target===ov)close();};
+  const paint=()=>{const c=V.calc({nat:r[1],arr:$('#vtArr').value,dep:$('#vtDep').value,cs,ce});
+    const cls={good:'good',warn:'install',bad:'female',neutral:'neutral'}[V.needCls(c.need)];
+    $('#vtRes').innerHTML=`<span class="pill ${cls}">${esc(V.needLabel(c.need,LANG==='en'?'en':'ko'))}</span> `
+      +(c.stay?`<span class="chip">${T('총','Total')} ${c.stay}${T('일','d')}</span> <span class="chip">${T('무비자','Visa-free')} ${c.vf==null?'—':c.vf+T('일','d')} → ${esc(V.fmt(c.expiry,LANG==='en'?'en':'ko'))}</span>`:'')
+      +(c.deadline?` <span class="chip" style="color:var(--female)">${T('연장 마감','Deadline')} ${esc(V.fmt(c.deadline,LANG==='en'?'en':'ko'))} · ${T('여권 접수','Passport by')} ${esc(V.fmt(c.apply,LANG==='en'?'en':'ko'))}</span>`:'');
+    $('#vtMsg').value=V.message(name,c,ml);
+    const q=new URLSearchParams({name,nat:(r[1]||'').toLowerCase(),arr:$('#vtArr').value,cs,ce,dep:$('#vtDep').value,lang:LANG==='en'?'en':'ko'});
+    $('#vtInfo').href='/visa-infographic?'+q.toString();};
+  ['#vtArr','#vtDep'].forEach(q=>$(q).addEventListener('input',paint));
+  $('#vtLang').onclick=()=>{ml=ml==='ko'?'en':'ko';paint();};
+  $('#vtCopy').onclick=()=>{const ta=$('#vtMsg');ta.select();try{navigator.clipboard.writeText(ta.value);}catch(_){document.execCommand('copy');}toast(T('복사됨','Copied'),'',true);};
+  const sv=$('#vtSave');
+  sv.onclick=async()=>{
+    if(sv.disabled)return;
+    const a=$('#vtArr').value,d=$('#vtDep').value;
+    if(a&&d&&d<a){toast(T('날짜 오류','Date error'),T('출국일이 입국일보다 빠릅니다','Departure is before arrival'),false);return;}
+    if(!sid){toast(T('저장 불가','Cannot save'),T('SID 없음','No SID'),false);return;}
+    sv.disabled=true;
+    // 기본값(DEPA·종료일)과 같으면 저장하지 않고 지움 → 목록이 '여행 입력됨'으로 오인하지 않게
+    const same=(!a||a===(V.ok(r[7])?r[7]:''))&&(!d||d===ce)&&!$('#vtMemo').value.trim();
+    const shared=await V.store.save(sid,same?{}:{ph_arrival:a,ph_departure:d,memo:$('#vtMemo').value.trim()});
+    if(window.adminAuthLog)try{window.adminAuthLog('visa_travel_save',{sid,name,arr:a,dep:d},'update');}catch(_){}
+    toast(T('저장됨','Saved'),shared?T('전 직원 공유','shared with all staff'):T('이 브라우저에 저장 (서버 테이블 준비 전)','saved in this browser (server table pending)'),true);
+    close();paintVisa();};
+  paint();
+}
+R.visaguide__init=function(m){
+  const V=window.SMEAG_VISA,s=visaState,v=q=>(m.querySelector(q)||{}).value||'';
+  m.querySelector('#vsNat').value=s.nat;m.querySelector('#vsNeed').value=s.need;m.querySelector('#vsQ').value=s.q;
+  m.querySelector('#vsShort').checked=s.short;m.querySelector('#vsTravel').checked=s.travel;
+  const upd=()=>{s.nat=v('#vsNat');s.need=v('#vsNeed');s.q=v('#vsQ').trim();s.short=m.querySelector('#vsShort').checked;s.travel=m.querySelector('#vsTravel').checked;s.page=0;paintVisa();};
+  ['#vsNat','#vsNeed','#vsShort','#vsTravel'].forEach(q=>m.querySelector(q).addEventListener('change',upd));
+  m.querySelector('#vsQ').addEventListener('input',upd);
+  m.querySelector('#visaKpis').addEventListener('click',e=>{const k=e.target.closest('[data-vneed]');if(!k)return;const n=k.dataset.vneed;s.need=(s.need===n)?'':n;m.querySelector('#vsNeed').value=s.need;s.page=0;paintVisa();});
+  m.querySelector('#visaReload').addEventListener('click',e=>{e.target.disabled=true;V&&V.store.load().then(()=>liveSync({parts:['students'],force:true})).then(()=>{if(curKey==='visaguide')renderMain();});});
+  m.querySelector('#visaBody').addEventListener('click',e=>{
+    const t=e.target.closest('.visa-name,button[data-vact]');if(!t)return;
+    const o=(window._visaPage||[])[+t.dataset.i];if(o)openVisaTravel(o);});
+  paintVisa();
+  if(V&&!s.loaded){s.loaded=true;V.store.load().then(()=>{if(curKey==='visaguide')paintVisa();});}
 };
 
 R.roomstat=()=>{
@@ -7621,7 +7769,7 @@ const MENU_EN={
   '세션 삭제':'Session Delete',
   '회원관리':'Members','포인트관리':'Points','회원메일발송':'Member Mail','접속자현황':'Visitors',
   '투표관리':'Polls','게시판관리':'Boards','게시판그룹관리':'Board Groups',
-  '1.수강등록관리':'1.Course Registration','2.1.미배정 학생 (방배정 대기)':'2.1.Unassigned Students (awaiting room)','1.1.멀티수강관리':'1.1.Multi-Course Mgmt',
+  '1.수강등록관리':'1.Course Registration','2.1.미배정 학생 (방배정 대기)':'2.1.Unassigned Students (awaiting room)','1.6 비자 안내 (여행·공휴일)':'1.6 Visa Guide (travel · holidays)','1.1.멀티수강관리':'1.1.Multi-Course Mgmt',
   '2.변경환불홀딩':'2.Change/Refund/Hold','2.1.학비표 (연도별)':'2.1.Tuition Prices (by year)','3.수금관리':'3.Collection Mgmt',
   '5.1.GYM 리포트':'5.1.GYM Report','5.2.FARM 리포트':'5.2.FARM Report',
   'AGENCY PAGE (유학원 포털)':'AGENCY PAGE (Portal)',

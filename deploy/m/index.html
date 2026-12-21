@@ -255,6 +255,7 @@ main.mv-main.has-search{top:calc(105px + env(safe-area-inset-top,0px))}
   </form>
 </div></div>
 
+<script src="/visa-guide.js"></script>
 <script>
 /* ================= 데이터 ================= */
 let REAL=null; /*__REALDATA__*/
@@ -267,7 +268,7 @@ setTimeout(function(){try{window.REAL=REAL;window.DICT=DICT;}catch(e){}},0);
    · 미로그인(쿠키 없음)·실패 시에는 기존 데이터로 계속 표시.                                */
 const MVLIVE={at:{},etags:{},inflight:{},truncated:{},ttls:{students:60000,roomstat:300000,pickup:120000,changelog:60000,deposits:120000},ttl:60000,month:'',ts:0,off:false,err:''};
 const MVPARTS={dash:['students','roomstat'],enroll:['students'],stdlist:['students'],
-  roomstat:['roomstat','students'],unassigned:['students','roomstat'],pickup:['pickup','students'],changelog:['changelog'],cash:['students'],agencies:['agencies']};
+  roomstat:['roomstat','students'],unassigned:['students','roomstat'],visaguide:['students'],pickup:['pickup','students'],changelog:['changelog'],cash:['students'],agencies:['agencies']};
 // 공용 표 화면(M_table)은 레거시 URL 로 갈리므로 URL → 조각 매핑을 함께 둔다(데스크톱 PART_TABLES 와 동일 대응).
 const MVPARTS_URL={
   'member_list.php':['members'], 'point_list.php':['points'], 'visit_list.php':['visits'],
@@ -891,6 +892,7 @@ const MENU=[
   {id:'student',label:"Student's",icon:'👤',items:[
     {k:'stdlist',t:'STUDENT LIST',u:'student.php',tab:'std'},
     {k:'enroll',t:'1.수강등록관리',en:'1.Course Registration',u:'student_list.php',tab:'std'},
+    {k:'visaguide',t:'1.6 비자 안내 (여행·공휴일)',en:'1.6 Visa Guide (travel · holidays)',u:'visa_guide',tab:'std',ext:1},
     {k:'table',t:'1.1.멀티수강관리',en:'1.1.Multi-Course Mgmt',u:'student_list3.php'},
     {k:'table',t:'1.2 MC Report 1',u:'student_list3_en1.php'},
     {k:'table',t:'1.3 MC Report 2',u:'student_list3_en2.php'},
@@ -963,7 +965,7 @@ const TABS=[
 function itemsForTab(tab){const out=[];MENU.forEach(g=>g.items.forEach(it=>{if((it.tab||'more')===tab)out.push(it);}));return out;}
 
 let CUR={k:'dash',u:'',t:'Dashboard',tab:'home'};
-const SCOPE_FN={M_unassigned:'s',M_dash:'d',M_students:'s',M_roomstat:'r',M_pickup:'p',M_cash:'c',M_table:'t',M_changelog:'g',M_admission:'g'};
+const SCOPE_FN={M_unassigned:'s',M_visaguide:'s',M_dash:'d',M_students:'s',M_roomstat:'r',M_pickup:'p',M_cash:'c',M_table:'t',M_changelog:'g',M_admission:'g'};
 /* 레거시 라벨(t) 기준 · 기본 언어 영어면 en 우선 */
 function titleFor(it){return (LANG==='en'&&it.en)||it.t||({dash:'Dashboard',enroll:'Course Registration',stdlist:'STUDENT LIST',roomstat:'Dormitory Status',pickup:'Weekly Pickup',cash:'CASH',changelog:'BACK-UP LOG',admission:'Admission'}[it.k])||it.k;}
 
@@ -987,13 +989,14 @@ function render(it){
     else if(it.k==='stdlist') body=win('M_students')({mode:'list'});
     else if(it.k==='roomstat') body=win('M_roomstat')({});
     else if(it.k==='unassigned') body=win('M_unassigned')({});
+    else if(it.k==='visaguide') body=win('M_visaguide')({});
     else if(it.k==='pickup') body=win('M_pickup')({});
     else if(it.k==='cash') body=win('M_cash')({});
     else if(it.k==='changelog') body=win('M_changelog')({});
     else if(it.k==='admission') body=win('M_admission')({});
     else body=win('M_table')({url:it.u,title:titleFor(it)});
   }catch(e){body='<div class="mv-empty"><span class="ico">⚠️</span>렌더 오류: '+esc(e.message)+'</div>';console.error(e);}
-  const fnName={dash:'M_dash',enroll:'M_students',stdlist:'M_students',roomstat:'M_roomstat',unassigned:'M_unassigned',pickup:'M_pickup',cash:'M_cash',changelog:'M_changelog',admission:'M_admission'}[it.k]||'M_table';
+  const fnName={dash:'M_dash',enroll:'M_students',stdlist:'M_students',roomstat:'M_roomstat',unassigned:'M_unassigned',visaguide:'M_visaguide',pickup:'M_pickup',cash:'M_cash',changelog:'M_changelog',admission:'M_admission'}[it.k]||'M_table';
   window.CUR_SCOPE=SCOPE_FN[fnName]||'t';
   main.innerHTML=sw+'<div id="mvSecRoot" class="mvsc-'+window.CUR_SCOPE+'">'+body+'</div>';
   main.scrollTop=0;
@@ -1725,6 +1728,107 @@ function mvMoveOpen(o){
   if(stu)loadFacts();
   check();
 }
+
+/* ===== M_visaguide — 1.6 비자 안내 (여행·공휴일) · 데스크톱 R.visaguide 와 같은 판정 (2026-12-21) =====
+   계산·공휴일·안내문 = /visa-guide.js 공용. 여행 일정 저장 = /api/visa → 없으면 이 브라우저. */
+window.M_visaguide=(function(){
+  var ACTIVE=['normal','checking','extend','holdinguse','waiting'];
+  var st={need:'need',q:'',shown:30,loaded:false},cache=null;
+  var COL={good:'var(--good)',warn:'var(--warn)',bad:'var(--female)',neutral:'var(--dim)'};
+  function L(){return LANG==='en'?'en':'ko';}
+  function list(){
+    var V=window.SMEAG_VISA,sf=window.REAL&&REAL.studentsFull;if(!V||!sf||!sf.rows||!sf.rows.length)return null;
+    var t=V.today(),out=[];
+    sf.rows.forEach(function(r){
+      if(ACTIVE.indexOf(String(r[11]||'').toLowerCase())<0)return;
+      if(String(r[0]||'').trim().toLowerCase()==='room')return;
+      var sid=r[18],tv=sid?V.store.get(sid):null,w=parseInt(r[10],10)||0;
+      if(!(w&&w<=5)&&!tv)return;                                   // 5주 이하 + 여행 입력된 학생
+      var cs=V.ok(r[8])?r[8]:(V.ok(r[7])?r[7]:''),ce=V.ok(r[9])?r[9]:'',dep=(tv&&tv.ph_departure)||ce;
+      if(!dep||dep<t)return;
+      out.push({r:r,sid:sid,tv:tv,cs:cs,ce:ce,c:V.calc({nat:r[1],arr:(tv&&tv.ph_arrival)||(V.ok(r[7])?r[7]:''),dep:dep,cs:cs,ce:ce})});
+    });
+    var rank={noext:0,visa:0,ext2:1,ext1:1,ok:2,unknown:3};
+    return out.sort(function(a,b){return (rank[a.c.need]-rank[b.c.need])||((a.c.deadline||a.c.arr||'9')<(b.c.deadline||b.c.arr||'9')?-1:1);});
+  }
+  function filt(all){var f=all;
+    if(st.need==='need')f=f.filter(function(o){return ['ext1','ext2','noext','visa'].indexOf(o.c.need)>=0;});
+    else if(st.need==='travel')f=f.filter(function(o){return o.tv||o.c.pre>0;});
+    if(st.q){var q=st.q.toLowerCase();f=f.filter(function(o){return [o.r[2],o.r[3],o.r[0],o.sid].some(function(v){return String(v||'').toLowerCase().indexOf(q)>=0;});});}
+    return f;}
+  function card(o,i){var V=window.SMEAG_VISA,r=o.r,c=o.c,col=COL[V.needCls(c.need)];
+    var hc=c.hol.filter(function(h){return h.nat==='R'||h.nat==='S'||h.nat==='T';}).length;
+    return '<div class="mv-std-card" data-vi="'+i+'" style="border-left:4px solid '+col+'">'
+      +'<div class="mv-r1"><span class="mv-kv" style="color:'+col+';border-color:'+col+'">'+esc(V.needLabel(c.need,L()))+'</span><span class="mv-nm">'+esc(r[2]||'—')+'</span>'
+      +(r[3]?'<span class="mv-kor">'+esc(r[3])+'</span>':'')+'<span class="mv-natchip">'+esc(String(r[1]||'').toUpperCase()||'—')+'</span></div>'
+      +'<div class="mv-r3">'+esc(c.arr||'—')+' → '+esc(c.dep||'—')+' · '+(c.stay||'—')+mvT('일','d')+' / '+mvT('무비자 ','free ')+(c.vf==null?'—':c.vf)
+      +(c.pre||c.post?' · ✈ '+(c.pre?mvT('전','pre')+c.pre:'')+(c.pre&&c.post?'/':'')+(c.post?mvT('후','post')+c.post:''):'')+'</div>'
+      +'<div class="mv-r2">'+(c.deadline?'<span class="mv-kv" style="color:var(--female)">'+mvT('연장 마감 ','Deadline ')+esc(c.deadline)+'</span>':'')
+      +(hc?'<span class="mv-kv">🇵🇭 '+hc+'</span>':'')+'<span class="mv-kv mv-muted">'+esc(r[0]||'')+'</span></div></div>';}
+  function fn(){
+    var all=list();cache=all;
+    if(all===null)return '<div class="mv-students"><div class="mv-empty">'+mvT('학생 데이터를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.','Student data not loaded yet. Reopen in a moment.')+'</div></div>';
+    var need=all.filter(function(o){return ['ext1','ext2','noext','visa'].indexOf(o.c.need)>=0;}).length;
+    var chip=function(id,lab){return '<button class="mv-chip'+(st.need===id?' on':'')+'" data-vn="'+id+'">'+esc(lab)+'</button>';};
+    return '<div class="mv-students"><div class="mv-head">'
+      +'<div class="mv-kpi"><div class="mv-kpi-b"><span class="mv-kpi-n">'+all.length+'</span><span class="mv-kpi-l">'+mvT('5주 이하·여행 학생','≤5 wk · travel')+'</span></div>'
+      +'<div class="mv-kpi-b"><span class="mv-kpi-n" style="color:var(--female)">'+need+'</span><span class="mv-kpi-l">'+mvT('연장·비자 조치 필요','Action needed')+'</span></div>'
+      +'<div class="mv-kpi-b"><a href="/visa-infographic" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="mv-kpi-n">📖</span><span class="mv-kpi-l">'+mvT('인포그래픽 안내','Infographic')+'</span></a></div></div>'
+      +'<div class="mv-search"><input class="mv-sinput" id="vgQ" type="search" placeholder="'+esc(mvT('이름 · 유학원 · SID','Name · agency · SID'))+'" value="'+esc(st.q)+'"></div>'
+      +'<div class="mv-chips">'+chip('need',mvT('조치 필요','Action needed'))+chip('travel',mvT('여행 있음','With travel'))+chip('',mvT('전체','All'))+'</div></div>'
+      +'<div id="vgList"></div></div>';
+  }
+  function paint(root){var el=root.querySelector('#vgList');if(!el||!Array.isArray(cache))return;
+    var f=filt(cache),pg=f.slice(0,st.shown);window._mvVisa=pg;
+    el.innerHTML='<div class="mv-cnt">'+mvT('결과','Results')+' <b>'+f.length+'</b> · '+(window.SMEAG_VISA.store.shared?mvT('여행 일정 서버 공유','travel dates shared'):mvT('여행 일정 이 기기 저장','travel dates on this device'))+'</div>'
+      +(pg.length?'<div class="mv-list">'+pg.map(card).join('')+'</div>':'<div class="mv-empty">'+mvT('해당 학생이 없습니다','No students')+'</div>')
+      +(f.length>pg.length?'<button class="mv-more" id="vgMore">'+mvT('더 보기','Show more')+' ('+pg.length+'/'+f.length+')</button>':'');}
+  function openDetail(o,root){
+    var V=window.SMEAG_VISA,r=o.r,nm=r[2]||r[3]||'',tv=o.tv||{},ml=L();
+    var inp='width:100%;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit;background:var(--bg);color:var(--text)';
+    var html='<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+      +'<label style="font-size:12px;color:var(--dim)">'+mvT('필리핀 입국일','PH arrival')+'<input type="date" id="vgArr" style="'+inp+'" value="'+esc(tv.ph_arrival||(V.ok(r[7])?r[7]:''))+'"></label>'
+      +'<label style="font-size:12px;color:var(--dim)">'+mvT('필리핀 출국일','PH departure')+'<input type="date" id="vgDep" style="'+inp+'" value="'+esc(tv.ph_departure||o.ce)+'"></label></div>'
+      +'<div style="font-size:12px;color:var(--dim);margin:6px 0">'+mvT('수업','Course')+' '+esc(o.cs||'—')+' → '+esc(o.ce||'—')+'</div>'
+      +'<input id="vgMemo" style="'+inp+'" maxlength="300" placeholder="'+esc(mvT('메모 (여행지·항공편)','Memo (destination, flight)'))+'" value="'+esc(tv.memo||'')+'">'
+      +'<div id="vgRes" style="margin:10px 0 6px;font-weight:800"></div>'
+      +'<textarea id="vgMsg" readonly style="'+inp+';min-height:220px;font-size:12.5px;line-height:1.5"></textarea>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">'
+      +'<button id="vgLang" class="mv-btn">KO ⇄ EN</button><button id="vgCopy" class="mv-btn">📋 '+mvT('안내문 복사','Copy notice')+'</button>'
+      +'<a id="vgInfo" class="mv-btn" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">📖 '+mvT('인포그래픽','Infographic')+'</a>'
+      +'<button id="vgSave" class="mv-btn primary">💾 '+mvT('저장','Save')+'</button></div>';
+    openSheet(mvT('비자 안내 · ','Visa · ')+nm,html);
+    var $=function(id){return document.getElementById(id);};
+    function p(){var c=V.calc({nat:r[1],arr:$('vgArr').value,dep:$('vgDep').value,cs:o.cs,ce:o.ce});
+      $('vgRes').innerHTML='<span style="color:'+COL[V.needCls(c.need)]+'">'+esc(V.needLabel(c.need,L()))+'</span>'+(c.deadline?' · '+mvT('마감 ','Deadline ')+esc(c.deadline):'');
+      $('vgMsg').value=V.message(nm,c,ml);
+      $('vgInfo').href='/visa-infographic?'+new URLSearchParams({name:nm,nat:String(r[1]||'').toLowerCase(),arr:$('vgArr').value,cs:o.cs,ce:o.ce,dep:$('vgDep').value,lang:L()}).toString();}
+    $('vgArr').oninput=p;$('vgDep').oninput=p;
+    $('vgLang').onclick=function(){ml=ml==='ko'?'en':'ko';p();};
+    $('vgCopy').onclick=function(){var ta=$('vgMsg');ta.select();try{navigator.clipboard.writeText(ta.value);}catch(e){document.execCommand('copy');}toast(mvT('복사됨','Copied'),'',true);};
+    $('vgSave').onclick=function(){var b=this;if(b.disabled)return;
+      var a=$('vgArr').value,d=$('vgDep').value;if(a&&d&&d<a){toast(mvT('날짜 오류','Date error'),mvT('출국일이 입국일보다 빠릅니다','Departure before arrival'),false);return;}
+      if(!o.sid){toast(mvT('저장 불가','Cannot save'),'SID',false);return;}
+      b.disabled=true;var same=(!a||a===(V.ok(r[7])?r[7]:''))&&(!d||d===o.ce)&&!$('vgMemo').value.trim();
+      V.store.save(o.sid,same?{}:{ph_arrival:a,ph_departure:d,memo:$('vgMemo').value.trim()}).then(function(sh){
+        toast(mvT('저장됨','Saved'),sh?mvT('전 직원 공유','shared'):mvT('이 기기에 저장','saved on this device'),true);
+        try{window.adminAuthLog&&window.adminAuthLog('visa_travel_save',{sid:o.sid,name:nm,arr:a,dep:d},'update');}catch(e){}
+        closeSheet();cache=list();paint(root);});};
+    p();
+  }
+  fn.init=function(root){
+    paint(root);
+    var q=root.querySelector('#vgQ');if(q)q.addEventListener('input',function(){st.q=q.value.trim();st.shown=30;paint(root);});
+    root.addEventListener('click',function(e){
+      var c=e.target.closest('[data-vn]');
+      if(c){st.need=c.getAttribute('data-vn');st.shown=30;root.querySelectorAll('[data-vn]').forEach(function(x){x.classList.toggle('on',x===c);});paint(root);return;}
+      if(e.target.closest('#vgMore')){st.shown+=30;paint(root);return;}
+      var k=e.target.closest('[data-vi]');if(k){var o=(window._mvVisa||[])[+k.getAttribute('data-vi')];if(o)openDetail(o,root);}
+    });
+    if(!st.loaded&&window.SMEAG_VISA){st.loaded=true;window.SMEAG_VISA.store.load().then(function(){cache=list();paint(root);});}
+  };
+  return fn;
+})();
 
 /* ===== M_unassigned — 2.1.미배정 학생 (방배정 대기) · 데스크톱 R.unassigned 와 같은 판정 (2026-12-17) =====
    대상: 상태 normal·checking·extend·holdinguse + 체류 미종료(END ≥ 오늘, END 없으면 DEPA ≥ 오늘)
