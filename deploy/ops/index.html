@@ -385,7 +385,8 @@ function coNote(){const hb=`<button class="btn sm" data-cohist>📂 ${t('Import 
 function coNote0(hb){
  if(!CO.rows.length)return `<div class="src">📥 ${t('No CHECK OUT file imported for this period.','이 기간에 가져온 CHECK OUT 파일이 없습니다.')} ${hb}</div>`;
  const used=new Set((DATA&&DATA.graduates||[]).map(x=>coFind(x)).filter(Boolean));
- const miss=CO.rows.filter(r=>!used.has(r));
+ const w0=thuOf(FROM);
+ const miss=CO.rows.filter(r=>!used.has(r)&&!(r.week&&(r.week<w0||r.week>TO)));   // 기간이 지난(또는 다음) 주 줄은 '명단에 없음'에 안 보임(12-21)
  const wk=CO.weeks.map(w=>`${w.slice(5)}${t(' week',' 주')}`).join(', ');
  return `<div class="src">📥 ${t('CHECK OUT imported','CHECK OUT 가져옴')}: ${CO.rows.length}${t(' rows',' 줄')} (${wk}) · ${t('matched','일치')} ${CO.rows.length-miss.length} · ${esc(CO.at)} ${esc(CO.by)} ${hb}${miss.length?`<br><b style="color:#c00">${t('not on the graduate list','졸업자 명단에 없음')} ${miss.length}: ${miss.map(r=>esc(r.name)+(r.room?' ('+esc(r.room)+')':'')).join(', ')}</b>`:''}</div>`;}
 async function coLoad(){CO={map:new Map(),rows:[],at:'',by:'',weeks:[]};
@@ -436,15 +437,18 @@ function coFromPdfItems(items){
  if(!hN||!hR||!hC)throw new Error('NAME/ROOM/CHECK OUT header not found');
  const col=x=>x<(hT?hT.x+15:hN.x-60)?'no':x<hR.x-20?'name':x<hC.x-15?'room':x<hC.x+60?'co':'note';
  const skip=new Set([hN,hR,hC,hT,H('NO')].filter(Boolean));
+ const HDR=/^(NO|NAT|NAME|ROOM|CHECK\s*OUT)$/i;   // 페이지마다 반복되는 머리행 글자
  const out=[];
  for(const page of [...new Set(items.map(i=>i.page))]){
-  const its=items.filter(i=>i.page===page&&!skip.has(i)&&!/graduates|^\(\d{4}-\d\d-\d\d\)$/i.test(i.s)).sort((a,b)=>b.y-a.y||a.x-b.x);
+  // 페이지 제목 “Next Week's Graduates (YYYY-MM-DD)” = 그 페이지 명단의 주(토요일) — 여러 주가 든 PDF 를 주별로 나눈다(12-21)
+  const ptxt=items.filter(i=>i.page===page).map(i=>i.s).join(' '),sm=ptxt.match(/graduates\W*\(?\s*(\d{4}-\d\d-\d\d)/i),sec=sm?sm[1]:'';
+  const its=items.filter(i=>i.page===page&&!skip.has(i)&&!HDR.test(i.s.trim())&&!/graduates|^\(\d{4}-\d\d-\d\d\)$/i.test(i.s)).sort((a,b)=>b.y-a.y||a.x-b.x);
   const groups=[];for(const it of its){const g=groups.find(g=>Math.abs(g.y-it.y)<=9);if(g){g.items.push(it);g.y=(g.y*(g.items.length-1)+it.y)/g.items.length;}else groups.push({y:it.y,items:[it]});}
   for(const g of groups){const c={no:[],name:[],room:[],co:[],note:[]};g.items.sort((a,b)=>a.x-b.x).forEach(i=>c[col(i.x)].push(i.s.trim()));
-   const name=c.name.join(' ').trim();if(!name)continue;
+   const name=c.name.join(' ').replace(/^\d{1,3}\s+/,'').trim();if(!name||HDR.test(name))continue;
    let room=c.room.join(' ').trim(),co=c.co.join(' ').trim();
    const m=room.match(/^(\S+?)(extend)$/i);if(m){room=m[1];co=co||'extend';}
-   out.push({name,nat:'',room,checkout:co,note:/^extend$/i.test(co)?'extend':c.note.join(' ')});}
+   out.push({name,nat:'',room,checkout:co,note:/^extend$/i.test(co)?'extend':c.note.join(' '),_sec:sec});}
  }
  return out;}
 
@@ -460,13 +464,14 @@ async function coImport(file){try{
   // ① 졸업자 명단과 대조 → 줄마다 주(목요일) 정하기
   const g=(DATA&&DATA.graduates)||[];const gm=new Map();g.forEach(x=>coKeys(x).forEach(k=>{if(!gm.has(k))gm.set(k,x);}));
   const hitOf=r=>gm.get(coKey(r.name))||gm.get(coKey2(r.name));
-  const cnt={};list.forEach(r=>{const h=hitOf(r);r._w=h?thuOf(h.date):'';if(r._w)cnt[r._w]=(cnt[r._w]||0)+1;});
-  const hit=list.filter(r=>r._w).length;
+  // 주 = PDF 페이지 제목 날짜가 있으면 그것, 없으면 일치한 졸업자의 졸업일 주
+  const cnt={};let hit=0;list.forEach(r=>{const h=hitOf(r);r._w=r._sec?thuOf(r._sec):h?thuOf(h.date):'';delete r._sec;if(h){hit++;if(r._w)cnt[r._w]=(cnt[r._w]||0)+1;}});
+  const secd=list.some(r=>r._w&&!hitOf(r))||Object.keys(cnt).length>1;
   const main=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||thuOf(FROM);
   const parts={};list.forEach(r=>{const w=r._w||main;delete r._w;(parts[w]=parts[w]||[]).push(r);});
   const P=Object.keys(parts).sort().map(w=>({week:w,rows:parts[w],matched:cnt[w]||0,grads:g.filter(x=>thuOf(x.date)===w).length}));
   const wtxt=P.map(p=>`  · ${p.week} ${t('week','주')}: ${p.rows.length}${t(' rows',' 줄')} (${t('matched','일치')} ${p.matched}${p.grads?' / '+t('graduates','졸업자')+' '+p.grads:''})`).join('\n');
-  const low=hit<list.length*0.5;
+  const low=!secd&&hit<list.length*0.5;   // 페이지 제목으로 주를 나눈 파일은 경고 없음
   const msg=low
    ?t(`⚠ This looks like a file for ANOTHER week.\n\nOnly ${hit} of ${list.length} rows match the graduates of ${FROM} ~ ${TO} (${CAMPUS}).\nCheck the file date (“Next Week's Graduates”).\n\nSave it anyway?\n${wtxt}`,
       `⚠ 다른 주 파일 같습니다.\n\n${list.length}줄 중 ${hit}줄만 ${FROM} ~ ${TO} (${CAMPUS}) 졸업자와 일치합니다.\n파일 날짜(“Next Week's Graduates”)를 확인해 주세요.\n\n그래도 저장할까요?\n${wtxt}`)
