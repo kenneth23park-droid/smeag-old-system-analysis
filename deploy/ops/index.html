@@ -243,7 +243,7 @@ async function load(user){
  if(LOADING)return;LOADING=true;ERR='';render();
  try{
   // 1순위: smeadmin 실시간(서버가 읽기만) · 실패 시 신전산 DB 사본
-  let j=null,r=await fetch(`/api/watch?mode=live&from=${FROM}&to=${TO}&campus=${CAMPUS}`,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+  let j=null,r=await fetch(`/api/watch?mode=live&from=${FROM}&to=${TO}&campus=${CAMPUS}${user?'&fresh=1':''}`,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
   if(r.status===401){LOADING=false;showLogin(t('Session expired. Please sign in again.','세션이 만료되었습니다. 다시 로그인하세요.'));return;}
   try{j=await r.json();}catch(e){j=null;}
   if(!(j&&j.ok&&j.schedule)){LIVEERR='';throw new Error(t('smeadmin could not be read','smeadmin 을 읽지 못했습니다')+' ('+((j&&j.error)||('HTTP '+r.status))+')');}
@@ -253,7 +253,7 @@ async function load(user){
   if(prev&&prev.lines){const P=new Set(prev.lines),N=new Set(cur);const add=cur.filter(x=>!P.has(x)),del=prev.lines.filter(x=>!N.has(x));
    DIFF={at:prev.at,add,del};}else DIFF=null;
   try{localStorage.setItem(key(),JSON.stringify({at:now.toISOString(),lines:cur}));}catch(e){}
-  if(user)toast(DIFF&&(DIFF.add.length||DIFF.del.length)?t(`Updated · ${DIFF.add.length} added, ${DIFF.del.length} removed`,`업데이트 · 추가 ${DIFF.add.length} · 빠짐 ${DIFF.del.length}`):t('Updated · no changes','업데이트 · 변경 없음'));
+  if(user)toast(DIFF&&(DIFF.add.length||DIFF.del.length)?t(`Updated · ${DIFF.add.length} added, ${DIFF.del.length} removed`,`업데이트 · 추가 ${DIFF.add.length} · 빠짐 ${DIFF.del.length}`):t('Updated · no changes','업데이트 · 변경 없음')+(j.cached?t(` (result from ${new Date(j.cachedAt).toTimeString().slice(0,5)}, reused to save smeadmin traffic)`,` (smeadmin 부하 절감: ${new Date(j.cachedAt).toTimeString().slice(0,5)} 조회 결과 재사용)`):''));
   checkFlights();
  }catch(e){ERR=String(e.message||e);}
  LOADING=false;render();}

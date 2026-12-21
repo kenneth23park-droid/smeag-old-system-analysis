@@ -12,6 +12,11 @@ import crypto from "node:crypto";
 export const maxDuration = 60;   // 화면 실시간 조회는 페이지 수가 많아 동시 4페이지로 읽는다
 const BASE = "http://smeadmin.com/gnuboard4";
 let ROOMCATS = null;   // 기숙사 현황판 방구분(g_idx) 목록 캐시(1시간)
+// Weekly Report 실시간 조회 결과 캐시(12-21: smeadmin Cafe24 트래픽 초과 차단 뒤 부하 절감)
+//  · 화면 열기 = 15분 안 결과 재사용 · 검색·업데이트(fresh) = 2분 안 결과 재사용(연타·여러 직원 동시 검색)
+//  · 같은 조건 조회가 진행 중이면 새로 읽지 않고 그 결과를 같이 기다린다
+const LIVE = new Map(), LIVE_RUN = new Map();
+const LIVE_TTL = 15 * 60e3, LIVE_TTL_FRESH = 2 * 60e3;
 const PG = {
   host: process.env.PG_HOST, port: Number(process.env.PG_PORT || 5432), database: process.env.PG_DB || "postgres",
   user: process.env.PG_USER, password: process.env.PG_PASS, ssl: { rejectUnauthorized: false },
@@ -184,8 +189,17 @@ const CAMP = {
   CLASSIC: { q: "CLASSIC", re: /CLASSIC/i, not: /CAPITAL|ENCANTO/i },
 };
 async function liveScheduleAll(from, to, campus) {
-  if (campus !== "ALL") return liveSchedule(from, to, campus);
-  const parts = await Promise.all(Object.keys(CAMP).map((c) => liveSchedule(from, to, c)));
+  // 한 번의 검색 = smeadmin 로그인 1회 + 같은 화면(주소)은 한 번만 읽기(캠퍼스 간 공유)
+  const jar = {}; await login(jar);
+  const memo = new Map();
+  const rd = (path, re, hk) => {
+    if (!memo.has(path)) memo.set(path, readAll(jar, path, re, hk).catch((e) => { memo.delete(path); throw e; }));
+    return memo.get(path);
+  };
+  const ctx = { jar, rd };
+  if (campus !== "ALL") return liveSchedule(from, to, campus, ctx);
+  const parts = [];   // 캠퍼스는 차례로(동시에 3배로 몰리지 않게)
+  for (const c of Object.keys(CAMP)) parts.push(await liveSchedule(from, to, c, ctx));
   const out = { ...parts[0], campus: "ALL", status: [] };
   for (const k of ["newIn", "checking", "extend", "roomChange", "transfer", "graduates"]) out[k] = parts.flatMap((p) => p[k]);
   out.gradOutOnly = parts.flatMap((p) => p.gradOutOnly || []); out.gradBasis = parts.every((p) => p.gradBasis === "end") ? "end" : "out";
@@ -197,23 +211,23 @@ async function liveScheduleAll(from, to, campus) {
   });
   return out;
 }
-async function liveSchedule(from, to, campus = "CAPITAL") {
+async function liveSchedule(from, to, campus = "CAPITAL", ctx) {
   const CP = CAMP[campus] || CAMP.CAPITAL;
-  const jar = {}; await login(jar);
+  const rd = ctx.rd;
   const sat = addDays(from, (6 - new Date(from + "T00:00:00Z").getUTCDay() + 7) % 7);
   const mFrom = addDays(sat, -2) < from ? addDays(sat, -2) : from, mTo = addDays(addDays(sat, 25) > to ? addDays(sat, 25) : to, 3);   // +3일: 기간 끝 퇴실 뒤 이어지는 연장 입실 확인용
-  const A = await readAll(jar, `/adm/room_move_list2.php?s_campus=${CP.q}&check_name=&now_status=&s_date=${mFrom}&e_date=${mTo}&uhak=&stx=`, /PICKUP/, "NAME");
+  const A = await rd(`/adm/room_move_list2.php?s_campus=${CP.q}&check_name=&now_status=&s_date=${mFrom}&e_date=${mTo}&uhak=&stx=`, /PICKUP/, "NAME");
   const ix = (k) => A.H.findIndex((h) => h.replace(/0/g, "O").toUpperCase() === k);
   const fee = [];
   for (const [fn, kind] of [["student_tution_fee_list3.php", "reg"], ["student_tution_fee_list4.php", "ext"]]) {
-    const B = await readAll(jar, `/adm/${fn}?search_condition=departure&s_date=${from}&e_date=${to}&pay_status=&bank=&uhak=&stx=`, /객실/, "이름");
+    const B = await rd(`/adm/${fn}?search_condition=departure&s_date=${from}&e_date=${to}&pay_status=&bank=&uhak=&stx=`, /객실/, "이름");
     const j = (k) => B.H.indexOf(k);
     B.rows.forEach((r) => fee.push({ kind, name: r[j("이름")], nat: r[j("국적")], age: r[j("나이")], sex: r[j("성별")], dep: r[j("출발일")], end: r[j("종료일")], weeks: r[j("기간")], status: r[j("상태")], room: r[j("객실")] }));
   }
   // 과정명·시작~종료일: 수강등록관리(student_list) — 출발일 범위(신입·연장) 우선, 그다음 CAPITAL 재학생(졸업자 등)
   const course = new Map(); const slTabs = [];
   for (const q of [`search_condition=departure&s_date=${from}&e_date=${to}&campus_condition=${CP.q}`, `search_condition=present&campus_condition=${CP.q}`]) {
-    const C = await readAll(jar, `/adm/student_list.php?${q}`, /연수코스/, "연수코스");
+    const C = await rd(`/adm/student_list.php?${q}`, /연수코스/, "연수코스");
     if (/present/.test(q)) slTabs.push(C);
     const ci = (f) => C.H.findIndex(f);
     const iEn = ci((h) => /^이름\(영문\)/.test(h)), iKo = ci((h) => h === "이름"), iC = ci((h) => h === "연수코스"),
@@ -259,7 +273,7 @@ async function liveSchedule(from, to, campus = "CAPITAL") {
     //  출발일 범위 [오늘 또는 기간 시작, 끝+14일] 은 '이어지는 등록'(연장은 출발일=시작일) 확인에도 쓴다.
     const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
     const qs = [`search_condition=departure&s_date=${mFrom < today ? mFrom : today}&e_date=${pTo}`];   // 오늘~기간 시작 사이에 오는 학생도 후보(아직 재학생 목록에 없음)
-    const got = await Promise.all(qs.map((q) => readAll(jar, `/adm/student_list.php?${q}`, /연수코스/, "연수코스")));
+    const got = await Promise.all(qs.map((q) => rd(`/adm/student_list.php?${q}`, /연수코스/, "연수코스")));
     const PA = got[0];
     const cols = (T) => { const c = (f) => T.H.findIndex(f); return { en: c((h) => /^이름\(영문\)/.test(h)), ko: c((h) => h === "이름"), nat: c((h) => h === "국적"),
       age: c((h) => h === "나이"), sex: c((h) => h === "성별"), dep: c((h) => h === "출발일"), s: c((h) => h === "시작일"), e: c((h) => h === "종료일"),
@@ -274,7 +288,7 @@ async function liveSchedule(from, to, campus = "CAPITAL") {
     const inRange = new Set(cand.filter((x) => x.end && x.end >= mFrom && x.end <= gEnd).map((x) => norm(x.name)));
     const look = [...new Set(all.filter((x) => x.date >= mFrom && x.date <= gEnd && grad(x) && !inRange.has(norm(x.name))).map((x) => x.name))].slice(0, 8);
     for (let i = 0; i < look.length; i += 4) {
-      const T = await Promise.all(look.slice(i, i + 4).map((nm) => readAll(jar, `/adm/student_list.php?stx=${encodeURIComponent(nm)}`, /연수코스/, "연수코스").catch(() => null)));
+      const T = await Promise.all(look.slice(i, i + 4).map((nm) => rd(`/adm/student_list.php?stx=${encodeURIComponent(nm)}`, /연수코스/, "연수코스").catch(() => null)));
       T.filter(Boolean).forEach((t, z) => { const want = norm(look[i + z]); rowsOf(t).filter((x) => norm(x.name) === want).forEach((x) => { cand.push(x); every.push(x); }); });
     }
     const dead = /취소|cancel/i;
@@ -328,7 +342,7 @@ async function liveSchedule(from, to, campus = "CAPITAL") {
   for (let i = 0; i < miss.length; i += 4) {
     await Promise.all(miss.slice(i, i + 4).map(async (nm) => {
       try {
-        const C = await readAll(jar, `/adm/student_list.php?stx=${encodeURIComponent(nm)}`, /연수코스/, "연수코스");
+        const C = await rd(`/adm/student_list.php?stx=${encodeURIComponent(nm)}`, /연수코스/, "연수코스");
         const ci = (f) => C.H.findIndex(f);
         const iEn = ci((h) => /^이름\(영문\)/.test(h)), iC = ci((h) => h === "연수코스"), iS = ci((h) => h === "시작일"), iE = ci((h) => h === "종료일");
         const hit = C.rows.filter((r) => norm(r[iEn]) === norm(nm) && r[iC]).sort((p, q) => String(q[iS]).localeCompare(String(p[iS])))[0];
@@ -520,7 +534,16 @@ export default async function handler(req, res) {
     DIAG.length = 0;
     const campus = String(url.searchParams.get("campus") || "CAPITAL").toUpperCase();
     if (!["CAPITAL", "ENCANTO", "CLASSIC", "ALL"].includes(campus)) { res.statusCode = 400; return res.end(JSON.stringify({ ok: false, error: "bad_campus" })); }
-    try { const sc = await liveScheduleAll(from, to, campus); return res.end(JSON.stringify({ ok: true, schedule: sc, ...(bySecret && req.headers["x-watch-debug"] ? { diag: DIAG } : {}) })); }
+    const fresh = url.searchParams.get("fresh") === "1", lk = `${campus}|${from}|${to}`, hit = LIVE.get(lk);
+    if (hit && Date.now() - hit.at < (fresh ? LIVE_TTL_FRESH : LIVE_TTL))
+      return res.end(JSON.stringify({ ok: true, schedule: hit.data, cached: true, cachedAt: new Date(hit.at).toISOString() }));
+    try {
+      if (!LIVE_RUN.has(lk)) LIVE_RUN.set(lk, liveScheduleAll(from, to, campus).finally(() => LIVE_RUN.delete(lk)));
+      const sc = await LIVE_RUN.get(lk);
+      LIVE.set(lk, { at: Date.now(), data: sc });
+      for (const [k, v] of LIVE) if (Date.now() - v.at > LIVE_TTL) LIVE.delete(k);
+      return res.end(JSON.stringify({ ok: true, schedule: sc, ...(bySecret && req.headers["x-watch-debug"] ? { diag: DIAG } : {}) }));
+    }
     catch (e) { res.statusCode = 502; return res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) })); }
   }
   const secret = process.env.WATCH_SECRET;
