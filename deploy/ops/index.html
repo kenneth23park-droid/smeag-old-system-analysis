@@ -246,7 +246,7 @@ async function load(user){
   let j=null,r=await fetch(`/api/watch?mode=live&from=${FROM}&to=${TO}&campus=${CAMPUS}${user?'&fresh=1':''}`,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
   if(r.status===401){LOADING=false;showLogin(t('Session expired. Please sign in again.','세션이 만료되었습니다. 다시 로그인하세요.'));return;}
   try{j=await r.json();}catch(e){j=null;}
-  if(!(j&&j.ok&&j.schedule)){LIVEERR='';throw new Error(t('smeadmin could not be read','smeadmin 을 읽지 못했습니다')+' ('+((j&&j.error)||('HTTP '+r.status))+')');}
+  if(!(j&&j.ok&&j.schedule)){LIVEERR='';throw new Error(/BOT_CHECK/.test((j&&j.error)||'')?t('smeadmin is temporarily blocked by its hosting (Cafe24 traffic/bot protection). Please try again later.','smeadmin 이 호스팅(Cafe24) 트래픽·봇 차단 상태라 지금은 읽을 수 없습니다. 잠시 뒤 다시 시도하세요.'):t('smeadmin could not be read','smeadmin 을 읽지 못했습니다')+' ('+((j&&j.error)||('HTTP '+r.status))+')');}
   LIVEERR='';   // 구전산(smeadmin) 데이터만 사용 — 신전산 DB 사본은 쓰지 않는다(2026-12-17 지시)
   DATA=j.schedule;const now=new Date();LAST=now;coLoad();
   const cur=lines(DATA);let prev=null;try{prev=JSON.parse(localStorage.getItem(key())||'null');}catch(e){}

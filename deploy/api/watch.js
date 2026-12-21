@@ -45,6 +45,7 @@ async function login(jar) {
     headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: cookieStr(jar), Referer: `${BASE}/bbs/login.php` }, body });
   mergeCookies(jar, r);
   const lt = await decode(r).catch(() => "");
+  if (/slowAES|CUPID=/.test(lt)) throw new Error("SMEADMIN_BOT_CHECK");   // Cafe24 봇 차단 페이지(우회하지 않음)
   DIAG.push({ step: "login", r0: r0.status, status: r.status, location: r.headers.get("location"), cookies: Object.keys(jar),
     alert: (lt.match(/alert\((['"])(.*?)\1/) || [])[2] || "", replace: ((lt.match(/location\.(?:replace|href)\s*[=(]\s*['"]([^'"]+)/) || [])[1] || "").split("?")[0], len: lt.length });
 }
@@ -54,6 +55,8 @@ async function getPage(jar, path) {
   if (r.status >= 300 && r.status < 400) { DIAG.push({ step: "get", path: path.split("?")[0], status: r.status, location: String(r.headers.get("location") || "").split("?")[0] }); throw new Error("LOGGED_OUT"); }
   if (!r.ok) throw new Error("HTTP " + r.status);
   const txt = await decode(r);
+  // Cafe24 봇 차단(자바스크립트 쿠키 검사 CUPID) 페이지 — 우회하지 않고 오류로 멈춘다(빈 명단을 정상으로 보이지 않게, 12-21)
+  if (/slowAES|CUPID=/.test(txt)) { DIAG.push({ step: "get", path: path.split("?")[0], blocked: "cafe24_bot_check" }); throw new Error("SMEADMIN_BOT_CHECK"); }
   if (/login|로그인/i.test(txt) && !/ROOM|객실/.test(txt)) { DIAG.push({ step: "get", path: path.split("?")[0], status: r.status, title: (txt.match(/<title>([^<]*)/i) || [])[1] || "", alert: (txt.match(/alert\((['"])(.*?)\1/) || [])[2] || "", len: txt.length }); throw new Error("LOGGED_OUT"); }
   return txt;
 }
