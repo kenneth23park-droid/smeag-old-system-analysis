@@ -189,7 +189,8 @@ document.querySelectorAll('.lang button').forEach(b=>b.onclick=()=>{L=b.dataset.
 // ── 날짜(필리핀 시간) ──
 const ph=()=>new Date(Date.now()+8*3600e3);
 const ymd=d=>d.toISOString().slice(0,10);
-function weekOf(d){const back=(d.getUTCDay()+7-4)%7;const a=new Date(d.getTime()-back*864e5);return [ymd(a),ymd(new Date(a.getTime()+6*864e5))];}
+// 목~수 주간. 그 주 토요일이 지나면(일·월·화·수) 다음 주 목~수로 넘어감
+function weekOf(d){let back=(d.getUTCDay()+7-4)%7;if(back>=3)back-=7;const a=new Date(d.getTime()-back*864e5);return [ymd(a),ymd(new Date(a.getTime()+6*864e5))];}
 const todayPH=()=>ymd(ph());
 const DOW=s=>['SUN','MON','TUE','WED','THU','FRI','SAT'][new Date(s+'T00:00:00Z').getUTCDay()];
 const mon=s=>['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][+s.slice(5,7)-1];
