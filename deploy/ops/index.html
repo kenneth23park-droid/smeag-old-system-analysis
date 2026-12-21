@@ -666,12 +666,12 @@ function xStyle(el,isCell){const cs=getComputedStyle(el);
 function buildXlsx(sheetEl,title){
  const rows=[];let r=0;const merges=[];const colW=[];const occ={};
  const put=(rr,cc,text,st)=>{(rows[rr]=rows[rr]||[])[cc]={text,st};};
- const textRows=[];const links=[];   // [행,열,주소] — 엑셀 셀 하이퍼링크(학생 → 우리 사이트 조회 화면, 항공편 → 항공편 정보)
+ const textRows=[];const links=[];   // 하이퍼링크 없음(12-21) — 아래 rels/hyperlinks 는 비어 있어 생략됨
  const cellTxt=td=>{const c=td.cloneNode(true);c.querySelectorAll('.live').forEach(e=>e.remove());c.querySelectorAll('br').forEach(b=>b.replaceWith(' '));return c.textContent.replace(/\s+/g,' ').trim();};
  const emitTable=tb=>{const trs=[...tb.rows];const base=r;
    trs.forEach((tr,ri)=>{let c=0;[...tr.cells].forEach(td=>{while(occ[(base+ri)+':'+c])c++;
      const rs=td.rowSpan||1,cspan=td.colSpan||1;const txt=cellTxt(td);const st=xStyle(td,true);
-     put(base+ri,c,txt,st);{const su=td.querySelector('.stu[data-n]'),fa=td.querySelector('a.fl');const url=su?`${location.origin}/ops/#stu=${encodeURIComponent(su.dataset.n)}`:fa?fa.href:'';if(url&&txt)links.push([base+ri,c,url]);}
+     put(base+ri,c,txt,st);   // 셀 하이퍼링크는 넣지 않음(12-21 사용자 지시: 엑셀 내보내기에서 하이퍼링크 삭제)
      for(let i=0;i<rs;i++)for(let j=0;j<cspan;j++){occ[(base+ri+i)+':'+(c+j)]=1;if(i||j)put(base+ri+i,c+j,'',st);}
      if(rs>1||cspan>1)merges.push([base+ri,c,base+ri+rs-1,c+cspan-1]);
      if(cspan===1){const w=td.getBoundingClientRect().width;colW[c]=Math.max(colW[c]||0,w);}c+=cspan;});});
