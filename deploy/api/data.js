@@ -755,7 +755,7 @@ async function loadChgref(q, scope) {
             ${L("sc.apply_sme_manager")} manager,
             ${L("sc.origin_period")} period,
             ${L("sc.change_gap_price")} gap
-       from legacy.student_change sc
+       from app.v_student_change sc   -- legacy(과거) ∪ app(신전산 접수, 12-21)
        left join legacy.student_info si on si.s_idx = sc.s_idx
       where left(coalesce(sc.apply_date,''),10) >= $1${agencyWhere}
       order by sc.change_idx desc
@@ -1631,7 +1631,7 @@ async function loadStamp(q, parts) {
             coalesce((select max(s_idx) from legacy.student_info)::text,'')      si_max,
             coalesce((select max(rr_idx) from legacy.room_reserve)::text,'')     rr_max,
             coalesce((select max(change_idx) from legacy.room_change_log)::text,'') cl_max,
-            coalesce((select max(change_idx) from legacy.student_change)::text,'') sc_max,
+            coalesce((select max(change_idx) from app.v_student_change)::text,'') sc_max,
             coalesce((select max(student_payment_ctr) from legacy.student_payment)::text,'') sp_max,
             -- 행정팀 수정(약속기한·확정·센터수납)은 새 행을 만들지 않고 기존 행의 칸만 바꾼다.
             -- 위 max(PK) 들로는 그 변경을 감지할 수 없어 저장 후에도 캐시가 옛 값을 돌려줬다.

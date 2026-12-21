@@ -5377,7 +5377,8 @@ R.chgref__init=function(root){
     else toast(T('일괄 확정 완료','Bulk confirm done'),T(ok+'건 저장',ok+' saved'),true);
     if(crs.length){
       var why={already:['이미 새 코스로 등록됨','already on the new course'],student_course_differs:['학생 코스가 접수 후 다시 바뀌어 덮어쓰지 않음','student course changed since — not overwritten'],
-        bad_period:['새 코스 주수 형식 오류 — 수동 확인','bad new-course weeks — check manually'],student_not_found:['학생 없음','student not found']};
+        bad_period:['새 코스 주수 형식 오류 — 수동 확인','bad new-course weeks — check manually'],student_not_found:['학생 없음','student not found'],
+        legacy_readonly:['테스트 모드: 수강등록(과거 데이터) 잠금이라 코스는 바꾸지 않음 — 확정만 저장','Test mode: enrollment (past data) is locked — confirm saved, course not changed']};
       msgBox(T('수강등록 코스 자동 변경','Enrollment course auto-update'),
         '<div style="font-size:13px">'+T('코스변경 건을 확정해 학생 수강등록의 코스를 아래와 같이 바꿨습니다.','Confirmed course changes were applied to the student enrollment:')
         +'<table class="grid" style="font-size:12px;margin-top:8px"><thead><tr><th>#</th><th>'+T('학생','Student')+'</th><th>'+T('결과','Result')+'</th></tr></thead><tbody>'

@@ -1214,3 +1214,13 @@
 - /api/visa: 조회 기준 Lv7 → Lv8 로 상향, Ops 계정은 page 만 허용(list·save 403).
 - 데스크톱/모바일 메뉴 1.6: lv:8 속성으로 Lv8 미만에서 숨김·직접 진입 시 "접근 권한 없음". /ops/ 사이드 메뉴에 "Visa Guide (simulator) ↗" 추가.
 - 검증(라이브): 비로그인 /visa-infographic·.html 401, api 하위 경로 404 · master(Lv10) 페이지 200·메뉴 표시(데스크톱·모바일) · manager(Lv7) 페이지 403·메뉴 숨김 · Ops/유학원은 로컬 핸들러 테스트(Ops 페이지 200·list/save 403, 유학원 403).
+
+### 2026-12-21 (추가) 변경·환불 신규 접수 → 별도 테이블 저장
+- 증상: hong seul(#900000005, 12-18 신규 등록)의 변경/환불이 「변경·환불·홀딩 접수」에 안 나옴. 원인 = 12-18 테스트 모드 잠금 후 신청서 저장이 legacy.student_change INSERT 에서 막혀 아예 저장되지 않았음(목록 버그 아님).
+- 사용자 결정: 신전산 접수는 별도 테이블에 저장. `migration/schema/change_refund_app_table.sql` 적용:
+  app.student_change(legacy 와 같은 모양, 900,000,001~) + 뷰 app.v_student_change(legacy ∪ app).
+  student_change_create → app 테이블 INSERT · 중복확인은 뷰. student_change_set → 행이 app 쪽이면 app UPDATE(과거 행은 계속 잠금).
+  확정 시 코스 자동 변경(legacy.student_info)은 잠금이면 건너뛰고 확정만 저장(course.reason=legacy_readonly, 화면 안내 문구 추가).
+- API: data.js(목록·스탬프)·edit.js(지난 접수 ETC 이력)가 뷰를 읽음. 모바일엔 해당 화면 없음.
+- 검증: DB 트랜잭션(롤백) 안에서 hong seul 접수 생성→뷰 표시→수금완료 확정(코스 건너뜀) 정상. 라이브 배포 smeag-c1kf8o53u → smeag-bay alias, 로그인 후 /api/data?parts=chgref 2,248행 정상.
+- 남은 점: 신규 학생 등록(student_create)도 legacy.student_info 에 쓰므로 현재 잠금으로 막힘 — 같은 방식 전환 필요 여부 미정.

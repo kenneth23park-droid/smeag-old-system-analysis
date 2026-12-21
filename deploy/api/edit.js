@@ -368,7 +368,7 @@ export async function feeBase(c, sidx) {
             coalesce(sc.info_etc_price,'') p, lower(coalesce(sc.info_result,'')) result,
             coalesce(sc.change_gap_price,'') gap, coalesce(sc.info_refund_amount,'') refund,
             coalesce(sc.info_course_new_detail,'') new_course, coalesce(f.kind,'') kind
-       from legacy.student_change sc left join app.student_change_fees f on f.change_idx = sc.change_idx
+       from app.v_student_change sc left join app.student_change_fees f on f.change_idx = sc.change_idx
       where sc.s_idx = $1 order by sc.change_idx`, [sidx]);
   for (const h of hist.rows) {
     if (h.result === "cancel" || h.kind === "refund") continue;
