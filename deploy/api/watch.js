@@ -200,7 +200,7 @@ async function liveSchedule(from, to, campus = "CAPITAL") {
   const CP = CAMP[campus] || CAMP.CAPITAL;
   const jar = {}; await login(jar);
   const sat = addDays(from, (6 - new Date(from + "T00:00:00Z").getUTCDay() + 7) % 7);
-  const mFrom = addDays(sat, -2) < from ? addDays(sat, -2) : from, mTo = addDays(sat, 25) > to ? addDays(sat, 25) : to;
+  const mFrom = addDays(sat, -2) < from ? addDays(sat, -2) : from, mTo = addDays(addDays(sat, 25) > to ? addDays(sat, 25) : to, 3);   // +3일: 기간 끝 퇴실 뒤 이어지는 연장 입실 확인용
   const A = await readAll(jar, `/adm/room_move_list2.php?s_campus=${CP.q}&check_name=&now_status=&s_date=${mFrom}&e_date=${mTo}&uhak=&stx=`, /PICKUP/, "NAME");
   const ix = (k) => A.H.findIndex((h) => h.replace(/0/g, "O").toUpperCase() === k);
   const fee = [];
@@ -241,8 +241,12 @@ async function liveSchedule(from, to, campus = "CAPITAL") {
   const inWin = all.filter((x) => x.date >= from && x.date <= to);
   const ext = (x) => x.status === "extend", chk = (x) => x.status === "checking";
   const hasRoom = (x) => String(x.after || "").replace(/[\s\/-]/g, "") !== "";   // 방 비어 있음(예: 수업이 기간 뒤 시작) → 메모로
-  const extNames = new Set(all.filter((x) => x.kind === "IN" && ext(x)).map((x) => norm(x.name)));
-  const grad = (x) => x.kind === "OUT" && !ext(x) && !extNames.has(norm(x.name));
+  // 졸업 = 퇴실(OUT) 후 3일 안에 같은 이름의 입실(IN·연장 등)이 이어지지 않는 경우.
+  //  연장생의 마지막 퇴실 줄도 COND 가 EXTEND(연장)이라 예전엔 졸업에서 빠졌다(12-21 수정: GE CHEN BO 등 4명).
+  const inDates = new Map();
+  //  단, 퇴실 뒤 '관리' 기간을 두고 연장 입실하는 경우(예: WANG TINGLIN 12-26 퇴실 → 01-03 연장 입실)는 날짜가 멀어도 졸업 아님.
+  all.filter((x) => x.kind === "IN").forEach((x) => { const k = norm(x.name); if (!inDates.has(k)) inDates.set(k, []); inDates.get(k).push(x); });
+  const grad = (x) => x.kind === "OUT" && !(inDates.get(norm(x.name)) || []).some((y) => y.date >= x.date && (ext(y) || y.date <= addDays(x.date, 3)));
   const out = {
     source: "smeadmin", campus, at: new Date().toISOString(), window: { from, to },
     newIn: inWin.filter((x) => x.kind === "IN" && !ext(x) && !chk(x) && hasRoom(x)),

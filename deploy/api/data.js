@@ -453,7 +453,7 @@ async function loadSchedule(q, from, to) {
       where m.check_date between $1 and $2
         and (coalesce(pc.g_name,'') ~* $3 or coalesce(nc.g_name,'') ~* $3)
         and lower(coalesce(si.now_status,'')) not in ('cancel','paycancel')
-      order by m.check_date, si.e_name`, [statFrom < from ? statFrom : from, statTo > to ? statTo : to, CAP_RE]);
+      order by m.check_date, si.e_name`, [statFrom < from ? statFrom : from, ymd(new Date(Date.parse((statTo > to ? statTo : to) + "T00:00:00Z") + 3 * 864e5)), CAP_RE]);
   const isCap = (g) => new RegExp(CAP_RE, "i").test(g);
   const room = (g, r) => (r ? `${g} / ${r}` : g);
   const all = rows.map((r) => ({
@@ -477,15 +477,20 @@ async function loadSchedule(q, from, to) {
     graduates: [],
     status: [],
   };
-  // 졸업 = 퇴실(OUT) 중 같은 학생 이름으로 연장 입실(IN·extend)이 이어지지 않는 경우
-  const extNames = new Set(all.filter((x) => x.kind === "IN" && ext(x)).map((x) => x.name.trim().toLowerCase()));
-  out.graduates = inWin.filter((x) => x.kind === "OUT" && x.fromCapital && x.status !== "extend" && !extNames.has(x.name.trim().toLowerCase()));
+  // 졸업 = 퇴실(OUT) 후 3일 안에 같은 이름의 입실(IN·연장 등)이 이어지지 않는 경우.
+  //  연장 등록분의 마지막 퇴실은 상태가 extend 여도 졸업이다(12-21 수정: 연장생 최종 퇴실이 졸업에서 빠지던 문제).
+  const inDates = new Map();
+  //  단, 퇴실 뒤 '관리' 기간을 두고 연장 입실하는 경우는 날짜가 멀어도 졸업 아님.
+  all.filter((x) => x.kind === "IN").forEach((x) => { const k = x.name.trim().toLowerCase(); if (!inDates.has(k)) inDates.set(k, []); inDates.get(k).push(x); });
+  const plus3 = (d) => ymd(new Date(Date.parse(d + "T00:00:00Z") + 3 * 864e5));
+  const isGrad = (x) => x.kind === "OUT" && x.fromCapital && !(inDates.get(x.name.trim().toLowerCase()) || []).some((y) => y.date >= x.date && (ext(y) || y.date <= plus3(x.date)));
+  out.graduates = inWin.filter(isGrad);
   for (let w = 0; w < 4; w++) {          // 토요일 주차 = 그 토요일이 든 픽업 주간(목~수)
     const s = new Date(sat.getTime() + w * 7 * 864e5), a = ymd(new Date(s.getTime() - 2 * 864e5)), b = ymd(s), e = ymd(new Date(s.getTime() + 4 * 864e5));
     const wk = all.filter((x) => x.date >= a && x.date <= e);
     const L = { new: wk.filter((x) => x.kind === "IN" && x.toCapital && !ext(x) && !chk(x)),
       extension: wk.filter((x) => x.kind === "IN" && x.toCapital && ext(x)),
-      graduation: wk.filter((x) => x.kind === "OUT" && x.fromCapital && x.status !== "extend" && !extNames.has(x.name.trim().toLowerCase())) };
+      graduation: wk.filter(isGrad) };
     const pick = (x) => ({ date: x.date, kind: x.kind, name: x.name, kor: x.kor, nat: x.nat, age: x.age, sex: x.sex, depart: x.depart, flight: x.flight,
       weeks: x.weeks, period: x.period, course: x.course, agency: x.agency, before: x.before, after: x.after, cond: x.status, sidx: x.sidx });
     out.status.push({ date: b, from: a, new: L.new.length, extension: L.extension.length, graduation: L.graduation.length,
