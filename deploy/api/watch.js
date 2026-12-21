@@ -173,7 +173,7 @@ function sessionOf(req) {
   } catch { return null; }
 }
 // Students' status 숫자 클릭 → 명단(화면 표시용 최소 필드)
-const stuPick = (x) => ({ date: x.date, kind: x.kind, campus: x.campus, name: x.name, kor: x.kor, nat: x.nat, age: x.age, sex: x.sex, depart: x.depart, flight: x.flight,
+const stuPick = (x) => ({ warn: x.warn || "", outDate: x.outDate || "", date: x.date, kind: x.kind, campus: x.campus, name: x.name, kor: x.kor, nat: x.nat, age: x.age, sex: x.sex, depart: x.depart, flight: x.flight,
   weeks: x.weeks, period: x.period, course: x.course, agency: x.agency, before: x.before, after: x.after, cond: x.cond || "", sidx: x.sidx || 0 });
 const isYmd = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || ""));
 const addDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
@@ -188,6 +188,7 @@ async function liveScheduleAll(from, to, campus) {
   const parts = await Promise.all(Object.keys(CAMP).map((c) => liveSchedule(from, to, c)));
   const out = { ...parts[0], campus: "ALL", status: [] };
   for (const k of ["newIn", "checking", "extend", "roomChange", "transfer", "graduates"]) out[k] = parts.flatMap((p) => p[k]);
+  out.gradOutOnly = parts.flatMap((p) => p.gradOutOnly || []); out.gradBasis = parts.every((p) => p.gradBasis === "end") ? "end" : "out";
   out.status = parts[0].status.map((s0, i) => {
     const ps = parts.map((p) => p.status[i]);
     return { date: s0.date, from: s0.from, new: ps.reduce((a, p) => a + p.new, 0), extension: ps.reduce((a, p) => a + p.extension, 0),
@@ -210,9 +211,10 @@ async function liveSchedule(from, to, campus = "CAPITAL") {
     B.rows.forEach((r) => fee.push({ kind, name: r[j("이름")], nat: r[j("국적")], age: r[j("나이")], sex: r[j("성별")], dep: r[j("출발일")], end: r[j("종료일")], weeks: r[j("기간")], status: r[j("상태")], room: r[j("객실")] }));
   }
   // 과정명·시작~종료일: 수강등록관리(student_list) — 출발일 범위(신입·연장) 우선, 그다음 CAPITAL 재학생(졸업자 등)
-  const course = new Map();
+  const course = new Map(); const slTabs = [];
   for (const q of [`search_condition=departure&s_date=${from}&e_date=${to}&campus_condition=${CP.q}`, `search_condition=present&campus_condition=${CP.q}`]) {
     const C = await readAll(jar, `/adm/student_list.php?${q}`, /연수코스/, "연수코스");
+    if (/present/.test(q)) slTabs.push(C);
     const ci = (f) => C.H.findIndex(f);
     const iEn = ci((h) => /^이름\(영문\)/.test(h)), iKo = ci((h) => h === "이름"), iC = ci((h) => h === "연수코스"),
           iS = ci((h) => h === "시작일"), iE = ci((h) => h === "종료일");
@@ -247,14 +249,73 @@ async function liveSchedule(from, to, campus = "CAPITAL") {
   //  단, 퇴실 뒤 '관리' 기간을 두고 연장 입실하는 경우(예: WANG TINGLIN 12-26 퇴실 → 01-03 연장 입실)는 날짜가 멀어도 졸업 아님.
   all.filter((x) => x.kind === "IN").forEach((x) => { const k = norm(x.name); if (!inDates.has(k)) inDates.set(k, []); inDates.get(k).push(x); });
   const grad = (x) => x.kind === "OUT" && !(inDates.get(norm(x.name)) || []).some((y) => y.date >= x.date && (ext(y) || y.date <= addDays(x.date, 3)));
+  // ── 종료일 기준 졸업(12-21 사용자 지시: 종료일로 정하고 퇴실일과 교차확인) ──
+  //  수강 종료일이 범위 안 + 7일 안에 이어지는 등록(또는 이후 연장 등록) 없음 = 졸업.
+  //  이어지는 등록은 캠퍼스 무관(다른 캠퍼스로 옮기는 학생 제외). 퇴실(OUT) 줄과 날짜가 다르거나 없으면 warn.
+  const gEnd = addDays(mTo, -3), pTo = addDays(mTo, 14);
+  let dateGrads = null, gradOutOnly = [];
+  try {
+    // 구전산 Period 검색은 '시작일' 범위라 쓸 수 없다 → 후보 = 재학생(CAPITAL) + 출발일 범위 등록(캠퍼스 무관, 객실로 판정).
+    //  출발일 범위 [오늘 또는 기간 시작, 끝+14일] 은 '이어지는 등록'(연장은 출발일=시작일) 확인에도 쓴다.
+    const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+    const qs = [`search_condition=departure&s_date=${mFrom < today ? mFrom : today}&e_date=${pTo}`];   // 오늘~기간 시작 사이에 오는 학생도 후보(아직 재학생 목록에 없음)
+    const got = await Promise.all(qs.map((q) => readAll(jar, `/adm/student_list.php?${q}`, /연수코스/, "연수코스")));
+    const PA = got[0];
+    const cols = (T) => { const c = (f) => T.H.findIndex(f); return { en: c((h) => /^이름\(영문\)/.test(h)), ko: c((h) => h === "이름"), nat: c((h) => h === "국적"),
+      age: c((h) => h === "나이"), sex: c((h) => h === "성별"), dep: c((h) => h === "출발일"), s: c((h) => h === "시작일"), e: c((h) => h === "종료일"),
+      wk: c((h) => h === "기간"), st: c((h) => h === "상태"), co: c((h) => h === "연수코스"), rm: c((h) => h === "객실"), ag: c((h) => h === "유학원명") }; };
+    const rowsOf = (T) => { const k = cols(T); return T.rows.map((r) => ({ name: String(r[k.en] || r[k.ko] || "").trim(), kor: r[k.ko] || "", nat: r[k.nat] || "", age: r[k.age] || "",
+      sex: /여|F/i.test(r[k.sex] || "") ? "F" : r[k.sex] ? "M" : "", start: isYmd(r[k.s]) ? r[k.s] : (isYmd(r[k.dep]) ? r[k.dep] : ""), end: isYmd(r[k.e]) ? r[k.e] : "",
+      weeks: r[k.wk] || "", st: r[k.st] || "", course: r[k.co] || "", room: r[k.rm] || "", agency: r[k.ag] || "" })).filter((x) => x.name); };
+    const every = rowsOf(PA);
+    const cand = slTabs.flatMap(rowsOf).concat(got.slice(1).flatMap(rowsOf), every.filter((x) => okRoom(x.room)));
+    if (!slTabs.length || !cand.length) throw new Error("no_candidates");
+    // 퇴실(OUT) 졸업 후보인데 종료일 후보에 없는 학생(과거 주 등) → 이름으로 수강등록 조회해 보충(최대 8명, 동시 4건 — 응답시간 때문. 못 찾으면 ⚠ no_reg)
+    const inRange = new Set(cand.filter((x) => x.end && x.end >= mFrom && x.end <= gEnd).map((x) => norm(x.name)));
+    const look = [...new Set(all.filter((x) => x.date >= mFrom && x.date <= gEnd && grad(x) && !inRange.has(norm(x.name))).map((x) => x.name))].slice(0, 8);
+    for (let i = 0; i < look.length; i += 4) {
+      const T = await Promise.all(look.slice(i, i + 4).map((nm) => readAll(jar, `/adm/student_list.php?stx=${encodeURIComponent(nm)}`, /연수코스/, "연수코스").catch(() => null)));
+      T.filter(Boolean).forEach((t, z) => { const want = norm(look[i + z]); rowsOf(t).filter((x) => norm(x.name) === want).forEach((x) => { cand.push(x); every.push(x); }); });
+    }
+    const dead = /취소|cancel/i;
+    const regsBy = new Map(); every.concat(cand).filter((x) => !dead.test(x.st)).forEach((x) => { const k = norm(x.name); if (!regsBy.has(k)) regsBy.set(k, []); regsBy.get(k).push(x); });
+    const outsBy = new Map(); all.filter((x) => x.kind === "OUT").forEach((x) => { const k = norm(x.name); if (!outsBy.has(k)) outsBy.set(k, []); outsBy.get(k).push(x); });
+    const best = new Map();
+    cand.filter((x) => x.end && x.end >= mFrom && x.end <= gEnd && !/취소|cancel|보류|홀딩|관리/i.test(x.st) && !/&|_.*use\b/i.test(x.name))
+      .forEach((x) => { const k = norm(x.name); if (!best.has(k) || best.get(k).end < x.end) best.set(k, x); });
+    dateGrads = [];
+    for (const [k, x] of best) {
+      const cont = (regsBy.get(k) || []).some((y) => y.start && y.start > x.end && (y.start <= addDays(x.end, 7) || /연장|extend/i.test(y.st)));
+      if (cont) continue;
+      const outs = (outsBy.get(k) || []).filter((o) => o.date >= addDays(x.end, -14) && o.date <= addDays(x.end, 14))
+        .sort((p, q) => Math.abs(Date.parse(p.date) - Date.parse(x.end)) - Math.abs(Date.parse(q.date) - Date.parse(x.end)));
+      const o = outs[0];
+      const warn = !o ? "no_out" : (o.date === x.end || o.date === addDays(x.end, 1)) ? "" : "out:" + o.date;
+      const base = o || { kind: "OUT", name: x.name, kor: x.kor, nat: x.nat, age: x.age, sex: x.sex, depart: "", flight: "", weeks: x.weeks, agency: x.agency,
+        campus, before: x.room, after: "-", cond: x.st, status: "normal", toCapital: false, fromCapital: true };
+      const cs = course.get(k);
+      dateGrads.push({ ...base, date: x.end, outDate: o ? o.date : "", warn, course: base.course || x.course || (cs && cs.course) || "",
+        period: base.period || (x.start ? `${x.start}~${x.end}` : (cs && cs.period) || "") });
+    }
+    dateGrads.sort((p, q) => p.date.localeCompare(q.date) || String(p.name).localeCompare(String(q.name)));
+    const dg = new Set(dateGrads.map((x) => norm(x.name)));
+    // 종료일 데이터를 찾은 학생만 '졸업 아님'으로 본다. 등록을 못 찾은 퇴실자는 퇴실 기준으로 졸업에 넣고 ⚠ no_reg.
+    const outG = all.filter((x) => x.date >= mFrom && x.date <= gEnd && grad(x) && !dg.has(norm(x.name)));
+    const hasReg = (x) => (regsBy.get(norm(x.name)) || []).some((y) => y.end && y.end >= addDays(x.date, -14) && y.end <= addDays(x.date, 14));   // 퇴실일 근처에 끝나는 등록
+    outG.filter((x) => !hasReg(x)).forEach((x) => { dateGrads.push({ ...x, outDate: x.date, warn: "no_reg" }); dg.add(norm(x.name)); });
+    dateGrads.sort((p, q) => p.date.localeCompare(q.date) || String(p.name).localeCompare(String(q.name)));
+    gradOutOnly = outG.filter((x) => x.date >= from && x.date <= to && hasReg(x) && !dg.has(norm(x.name)))
+      .map((x) => ({ date: x.date, name: x.name, before: x.before, sidx: x.sidx || 0 }));
+  } catch (e) { dateGrads = null; console.warn("dateGrads", e && e.message); }
+  const gradIn = (a, b) => (dateGrads ? dateGrads.filter((x) => x.date >= a && x.date <= b) : all.filter((x) => x.date >= a && x.date <= b && grad(x)));
   const out = {
-    source: "smeadmin", campus, at: new Date().toISOString(), window: { from, to },
+    source: "smeadmin", campus, at: new Date().toISOString(), window: { from, to }, gradBasis: dateGrads ? "end" : "out", gradOutOnly,
     newIn: inWin.filter((x) => x.kind === "IN" && !ext(x) && !chk(x) && hasRoom(x)),
     checking: inWin.filter((x) => x.kind === "IN" && (chk(x) || (!ext(x) && !hasRoom(x)))),
     extend: inWin.filter((x) => x.kind === "IN" && ext(x)),
     roomChange: inWin.filter((x) => x.kind === "MOVE" && x.toCapital),
     transfer: inWin.filter((x) => x.kind === "MOVE" && !x.toCapital),
-    graduates: inWin.filter(grad), status: [],
+    graduates: gradIn(from, to), status: [],
   };
   // M-LIST 에 없는 방 미배정(Outsider 등) 신규 등록 학생
   const seen = new Set(all.flatMap((x) => [norm(x.name), norm(x.kor)]));
@@ -281,7 +342,7 @@ async function liveSchedule(from, to, campus = "CAPITAL") {
   for (let w = 0; w < 4; w++) {
     // 토요일 주차 = 그 토요일이 든 픽업 주간(목~수): 토·일·월 도착 신입이 같은 주로 묶인다
     const b = addDays(sat, w * 7), a = addDays(b, -2), e = addDays(b, 4), wk = all.filter((x) => x.date >= a && x.date <= e);
-    const L = { new: wk.filter((x) => x.kind === "IN" && !ext(x) && !chk(x)), extension: wk.filter((x) => x.kind === "IN" && ext(x)), graduation: wk.filter(grad) };
+    const L = { new: wk.filter((x) => x.kind === "IN" && !ext(x) && !chk(x)), extension: wk.filter((x) => x.kind === "IN" && ext(x)), graduation: gradIn(a, e) };
     for (const arr of Object.values(L)) arr.forEach((x) => { if (x.course) return; const c = course.get(norm(String(x.name || "").replace(/^for\s+/i, ""))) || course.get(norm(x.kor)); if (c) { x.course = c.course; if (!x.period) x.period = c.period; } });
     out.status.push({ date: b, from: a, new: L.new.length, extension: L.extension.length, graduation: L.graduation.length, lists: { new: L.new.map(stuPick), extension: L.extension.map(stuPick), graduation: L.graduation.map(stuPick) } });
   }
@@ -372,32 +433,79 @@ export default async function handler(req, res) {
     try { return res.end(JSON.stringify({ ok: true, source: "smeadmin", ...(await liveStudent(nm)) })); }
     catch (e) { res.statusCode = 502; return res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) })); }
   }
-  if (url.searchParams.get("mode") === "checkout") {          // Weekly Report CHECK OUT 가져오기(직원 업로드 값만 저장·조회)
+  if (url.searchParams.get("mode") === "checkout") {          // Weekly Report CHECK OUT 가져오기(직원 업로드 값만 저장·조회) + 가져오기 기록(12-21)
     const ses = sessionOf(req);
     if (!ses) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: "no_session" })); }
     if (ses.role !== "ops_schedule" && Number(ses.mb_level || 0) < 8) { res.statusCode = 403; return res.end(JSON.stringify({ ok: false, error: "forbidden" })); }
-    const week = url.searchParams.get("week"), campus = String(url.searchParams.get("campus") || "CAPITAL").toUpperCase().slice(0, 12);
-    if (!isYmd(week)) { res.statusCode = 400; return res.end(JSON.stringify({ ok: false, error: "bad_week" })); }
+    const campus = String(url.searchParams.get("campus") || "CAPITAL").toUpperCase().slice(0, 12);
+    const op = String(url.searchParams.get("op") || ""), hid = Number(url.searchParams.get("id") || 0);
+    const key = (n) => String(n || "").toLowerCase().replace(/\s+/g, " ").trim();
+    const clip = (r) => ({ name: String(r.name || "").trim().slice(0, 120), nat: String(r.nat || "").trim().slice(0, 20), room: String(r.room || "").trim().slice(0, 40),
+      checkout: String(r.checkout || "").trim().slice(0, 60), note: String(r.note || "").trim().slice(0, 120) });
+    const by = String(ses.mb_id || "").slice(0, 40);
+    // 한 주(목요일)의 적용값 = 가져온 줄 그대로 교체
+    const applyWeek = async (c, week, rows) => {
+      await c.query("delete from app.ops_checkout where week = $1 and campus = $2", [week, campus]);
+      for (const r of rows) await c.query(`insert into app.ops_checkout(week, campus, name_key, name, nat, room, checkout, note, updated_by)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (week, campus, name_key) do update set name=excluded.name, nat=excluded.nat, room=excluded.room,
+        checkout=excluded.checkout, note=excluded.note, updated_by=excluded.updated_by, updated_at=now()`,
+        [week, campus, key(r.name), r.name, r.nat, r.room, r.checkout, r.note, by]);
+    };
     const c = new pg.Client(PG); await c.connect();
     try {
-      if (req.method === "POST") {
+      if (op === "hist") {                                      // 가져오기 기록(최근 80건) · id 주면 그 파일의 줄까지
+        if (hid) {
+          const { rows } = await c.query(`select id, week::text week, file_name, total, matched, grads, rows, created_by,
+            to_char(created_at at time zone 'Asia/Manila','YYYY-MM-DD HH24:MI') at from app.ops_checkout_import where id = $1 and campus = $2`, [hid, campus]);
+          return res.end(JSON.stringify({ ok: true, item: rows[0] || null }));
+        }
+        const { rows } = await c.query(`select i.id, i.week::text week, i.file_name, i.total, i.matched, i.grads, i.created_by,
+            to_char(i.created_at at time zone 'Asia/Manila','YYYY-MM-DD HH24:MI') at,
+            i.id = (select j.id from app.ops_checkout_import j where j.week = i.week and j.campus = i.campus and j.applied_at is not null order by j.applied_at desc limit 1) active
+          from app.ops_checkout_import i where i.campus = $1 order by i.created_at desc limit 80`, [campus]);
+        return res.end(JSON.stringify({ ok: true, items: rows }));
+      }
+      if (req.method === "POST" && (op === "apply" || op === "del")) {
+        const { rows: [it] } = await c.query("select id, week::text week, rows from app.ops_checkout_import where id = $1 and campus = $2", [hid, campus]);
+        if (!it) { res.statusCode = 404; return res.end(JSON.stringify({ ok: false, error: "not_found" })); }
+        await c.query("begin");
+        if (op === "apply") {
+          await applyWeek(c, it.week, (it.rows || []).map(clip).filter((r) => r.name));
+          await c.query("update app.ops_checkout_import set applied_at = now() where id = $1", [it.id]);
+        } else {
+          const { rows: [act] } = await c.query(`select id from app.ops_checkout_import where week = $1 and campus = $2 and applied_at is not null order by applied_at desc limit 1`, [it.week, campus]);
+          await c.query("delete from app.ops_checkout_import where id = $1", [it.id]);
+          if (act && Number(act.id) === Number(it.id)) {         // 적용 중이던 파일을 지움 → 그 주의 직전 파일로 되돌림(없으면 비움)
+            const { rows: [prev] } = await c.query(`select id, rows from app.ops_checkout_import where week = $1 and campus = $2 order by coalesce(applied_at, created_at) desc limit 1`, [it.week, campus]);
+            await applyWeek(c, it.week, prev ? (prev.rows || []).map(clip).filter((r) => r.name) : []);
+            if (prev) await c.query("update app.ops_checkout_import set applied_at = now() where id = $1", [prev.id]);
+          }
+        }
+        await c.query("commit");
+        return res.end(JSON.stringify({ ok: true, week: it.week }));
+      }
+      if (req.method === "POST") {                             // 새 파일 가져오기: 주(목요일)별로 나눠 보냄 → 주마다 기록 1건 + 적용
         const chunks = []; for await (const ch of req) chunks.push(ch);
         let body = {}; try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch (_) {}
-        const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 500).map((r) => ({
-          name: String(r.name || "").trim().slice(0, 120), nat: String(r.nat || "").trim().slice(0, 20), room: String(r.room || "").trim().slice(0, 40),
-          checkout: String(r.checkout || "").trim().slice(0, 60), note: String(r.note || "").trim().slice(0, 120) })).filter((r) => r.name);
-        const key = (n) => n.toLowerCase().replace(/\s+/g, " ").trim();
+        const file = String(body.file || "").slice(0, 160);
+        let parts = Array.isArray(body.parts) ? body.parts : [{ week: url.searchParams.get("week"), rows: body.rows, matched: body.matched, grads: body.grads }];
+        parts = parts.map((p) => ({ week: p.week, rows: (Array.isArray(p.rows) ? p.rows : []).slice(0, 500).map(clip).filter((r) => r.name),
+          matched: Math.max(0, Number(p.matched) || 0), grads: Math.max(0, Number(p.grads) || 0) })).filter((p) => p.rows.length);
+        if (!parts.length || parts.length > 6 || parts.some((p) => !isYmd(p.week))) { res.statusCode = 400; return res.end(JSON.stringify({ ok: false, error: "bad_week" })); }
         await c.query("begin");
-        await c.query("delete from app.ops_checkout where week = $1 and campus = $2", [week, campus]);
-        for (const r of rows) await c.query(`insert into app.ops_checkout(week, campus, name_key, name, nat, room, checkout, note, updated_by)
-          values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (week, campus, name_key) do update set name=excluded.name, nat=excluded.nat, room=excluded.room,
-          checkout=excluded.checkout, note=excluded.note, updated_by=excluded.updated_by, updated_at=now()`,
-          [week, campus, key(r.name), r.name, r.nat, r.room, r.checkout, r.note, String(ses.mb_id || "").slice(0, 40)]);
+        for (const p of parts) {
+          await applyWeek(c, p.week, p.rows);
+          await c.query(`insert into app.ops_checkout_import(week, campus, file_name, total, matched, grads, rows, created_by, applied_at)
+            values ($1,$2,$3,$4,$5,$6,$7,$8, now())`, [p.week, campus, file, p.rows.length, p.matched, p.grads, JSON.stringify(p.rows), by]);
+        }
         await c.query("commit");
-        return res.end(JSON.stringify({ ok: true, saved: rows.length }));
+        return res.end(JSON.stringify({ ok: true, saved: parts.reduce((a, p) => a + p.rows.length, 0), weeks: parts.map((p) => p.week) }));
       }
-      const { rows } = await c.query(`select name, nat, room, checkout, note, updated_by, to_char(updated_at at time zone 'Asia/Manila','YYYY-MM-DD HH24:MI') at
-        from app.ops_checkout where week = $1 and campus = $2 order by name`, [week, campus]);
+      // 조회: from~to 기간에 걸치는 모든 주(목요일 = from-6 ~ to) · 예전 방식(week=) 도 받음
+      const from = url.searchParams.get("from") || url.searchParams.get("week"), to = url.searchParams.get("to") || url.searchParams.get("week");
+      if (!isYmd(from) || !isYmd(to)) { res.statusCode = 400; return res.end(JSON.stringify({ ok: false, error: "bad_week" })); }
+      const { rows } = await c.query(`select week::text week, name, nat, room, checkout, note, updated_by, to_char(updated_at at time zone 'Asia/Manila','YYYY-MM-DD HH24:MI') at
+        from app.ops_checkout where campus = $1 and week >= $2::date - 6 and week <= $3::date order by week desc, name`, [campus, from, to]);
       return res.end(JSON.stringify({ ok: true, rows }));
     } catch (e) { await c.query("rollback").catch(() => {}); res.statusCode = 500; return res.end(JSON.stringify({ ok: false, error: "db_error" })); }
     finally { await c.end().catch(() => {}); }

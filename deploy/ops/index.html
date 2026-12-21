@@ -137,6 +137,7 @@ a.fl{color:inherit;text-decoration:underline dotted;text-underline-offset:2px}a.
 .sm-b{padding:14px 18px;overflow:auto;font-size:13px}.sm-b h4{margin:14px 0 6px;font-size:13px;color:var(--accent-ink)}
 .sm-b table{border-collapse:collapse;width:100%}.sm-b th,.sm-b td{border:1px solid var(--border);padding:5px 7px;text-align:left;vertical-align:top}.sm-b th{background:var(--surface-2);font-weight:600;white-space:nowrap}
 .sm-b .cur{background:#fff8db}
+.gwarn{color:#c60;font-size:11px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -300,13 +301,14 @@ const empty=n=>`<tr><td colspan="${n}" class="empty">${LOADING?'…':t('No rows'
 function vWeekly(){const d=DATA||{status:[],graduates:[],extend:[],roomChange:[]};
  const nb=(r,i,k)=>{const n=+r[k]||0;return n&&r.lists?`<td class="c num"><button data-st="${i}" data-k="${k}" title="${t('Show students','학생 보기')}">${n}</button></td>`:`<td class="c${n?'':' num zero'}">${n}</td>`;};
  const st=d.status.map((r,i)=>`<tr><td class="g"></td><td class="g"></td><td class="c">${r.date}</td>${nb(r,i,'new')}${nb(r,i,'extension')}${nb(r,i,'graduation')}</tr>`).join('');
- const gr=d.graduates.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${x.date}</td><td class="c">${esc(x.nat)}</td><td class="c">${nm(x)}</td><td class="c">${rmA(x.before,x)}</td>${coCell(x)}<td class="c${minor(x.age)?' ylw':''}">${esc(+x.age>0?x.age:'')}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(9);
+ const gw=x=>x.warn==='no_reg'?` <b class="gwarn" title="${esc(t('Course end date not found — counted by check-out','수강 종료일을 찾지 못함 — 퇴실 기준으로 포함'))}">⚠ ${esc(t('no end date','종료일?'))}</b>`:x.warn==='no_out'?` <b class="gwarn" title="${esc(t('No check-out (OUT) record in the room-move list','방이동 목록에 퇴실(OUT) 기록 없음'))}">⚠</b>`:x.warn?` <b class="gwarn" title="${esc(t('Check-out date differs: ','퇴실일 다름: ')+x.outDate)}">⚠ ${esc(t('out ','퇴실 ')+String(x.outDate).slice(5))}</b>`:'';
+ const gr=d.graduates.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${x.date}${gw(x)}</td><td class="c">${esc(x.nat)}</td><td class="c">${nm(x)}</td><td class="c">${rmA(x.before,x)}</td>${coCell(x)}<td class="c${minor(x.age)?' ylw':''}">${esc(+x.age>0?x.age:'')}</td><td>${esc(x.course)}</td></tr>`).join('')||empty(9);
  const ex=d.extend.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${x.date}</td><td class="c">${esc(x.nat)}</td><td class="c">${nm(x)}</td><td class="c">${rmA(x.before,x)}</td><td class="c">${rmA(x.after,x,1)}</td><td class="c">${esc(x.course)}</td><td class="c">${esc(x.weeks)}</td></tr>`).join('')||empty(8);
  const mv=d.roomChange.map(x=>`<tr><td class="c">${nm(x)}</td><td class="c">${rmA(x.before,x)}</td><td class="c">${rmA(x.after,x)}</td></tr>`).join('')||empty(3);
  return head('Weekly Report',t('Same layout as the hand-made WEEKLY REPORT.xlsx','수기 WEEKLY REPORT.xlsx 와 같은 양식'),`${FROM.replace(/-/g,'.')} WEEKLY REPORT`)+
  `<div class="xsheet wr" id="sheet"><div class="xtitle">${rangeTitle()}</div>
  <div class="xsec">■ Students' status</div><table class="x" style="width:auto;min-width:520px"><thead><tr><th style="width:50px">NO.</th><th style="width:60px"></th><th style="width:170px">date</th><th>New</th><th>Extension</th><th>Graduation</th></tr></thead><tbody>${st||empty(6)}</tbody></table>
- <div class="xsec">■ The List of graduate students</div><table class="x"><thead><tr><th>NO.</th><th>Date</th><th>Nat</th><th>Name</th><th>Room No.</th><th>DEP. TIME</th><th>sending</th><th>age</th><th>course</th></tr></thead><tbody>${gr}</tbody></table>
+ <div class="xsec">■ The List of graduate students</div><table class="x"><thead><tr><th>NO.</th><th>Date</th><th>Nat</th><th>Name</th><th>Room No.</th><th>DEP. TIME</th><th>sending</th><th>age</th><th>course</th></tr></thead><tbody>${gr}</tbody></table>${d.gradBasis==='end'?`<div class="src">${t('Graduates = course END date in the period, with no following registration (cross-checked with check-out). ⚠ = check-out date differs/missing, or end date not found.','졸업 = 기간 안에 수강 종료일이 있고 이어지는 등록이 없는 학생(퇴실일과 교차확인). ⚠ = 퇴실일이 다르거나 없음, 또는 종료일 못 찾음.')}${(d.gradOutOnly||[]).length?` · <b style="color:#c00">${t('Checked out but NOT graduating by end date','퇴실 기록은 있으나 종료일 기준 졸업 아님')}: ${d.gradOutOnly.map(x=>esc(x.name)+' ('+esc(String(x.date).slice(5))+(x.before?' · '+esc(x.before):'')+')').join(', ')}</b>`:''}</div>`:d.gradBasis==='out'?`<div class="src" style="color:#c00">${t('End-date check unavailable — graduates shown by check-out (OUT) only.','종료일 확인 실패 — 퇴실(OUT) 기준으로만 표시')}</div>`:''}
  <div class="xsec">extend</div><table class="x"><thead><tr><th>NO.</th><th class="hl">Starting date</th><th>Nat</th><th>Name</th><th>Room</th><th>After</th><th>COURSE</th><th>PERI</th></tr></thead><tbody>${ex}</tbody></table>
  <div class="xsec">ROOM CHANGE</div><table class="x" style="width:auto"><tbody>${mv}</tbody></table>
  ${coNote()}<div class="src">${t('DEP. TIME comes from the imported “Next Week\'s Graduates” file (📥 Import CHECK OUT). sending is filled by hand.','DEP. TIME 은 가져온 “Next Week\'s Graduates” 파일(📥 CHECK OUT 가져오기) 값입니다. sending 은 직접 입력.')}</div>${src()}</div>`;}
@@ -350,19 +352,27 @@ function vPickup(){const d=DATA||{newIn:[],extend:[],roomChange:[],transfer:[]};
 
 
 // ── Weekly Report: CHECK OUT 가져오기(“Next Week's Graduates” 양식: NO · NAT · NAME · ROOM · CHECK OUT [+ 메모]) ──
-let CO={map:new Map(),rows:[],at:'',by:''};
+//  12-21: ① 가져올 때 졸업자 명단과 대조(절반 미만 일치 = 다른 주 파일 경고) ② 가져오기 기록(보기·다시 적용·삭제) ③ 기간에 걸친 모든 주 불러오기
+//  저장 주(목요일) = 일치한 졸업자의 졸업일이 속한 주. 일치가 없으면 기간 시작 주.
+let CO={map:new Map(),rows:[],at:'',by:'',weeks:[]};
 const coKey=n=>String(n||'').toLowerCase().replace(/\s+/g,' ').trim();
 const coKey2=n=>coKey(n).replace(/\s*\(.*?\)\s*/g,' ').replace(/^for\s+/,'').trim();
-function coFind(x){return CO.map.get(coKey(x.name))||CO.map.get(coKey2(x.name))||CO.map.get(coKey(x.kor));}
+const thuOf=s=>{const d=new Date(String(s).slice(0,10)+'T00:00:00Z');if(isNaN(d))return '';return ymd(new Date(d.getTime()-((d.getUTCDay()+3)%7)*864e5));};
+const coKeys=x=>[coKey(x.name),coKey2(x.name),coKey(x.kor)].filter(Boolean);
+function coFind(x){const wk=thuOf(x.date);let any=null;for(const k of coKeys(x)){const L2=CO.map.get(k);if(!L2)continue;const m=L2.find(r=>r.week===wk);if(m)return m;any=any||L2[0];}return any;}
 function coCell(x){const c=coFind(x);if(!c)return '<td class="c"></td><td class="c"></td>';
  const ext=/extend/i.test(c.checkout)||/extend/i.test(c.note);
  return `<td class="c"${ext?' style="color:#ff0000"':''}>${esc(c.checkout||'')}${c.note&&!/^extend$/i.test(c.note)?`<div style="color:#ff0000;font-size:10.5px">${esc(c.note)}</div>`:''}</td><td class="c"></td>`;}
-function coNote(){if(!CO.rows.length)return '';const used=new Set((DATA&&DATA.graduates||[]).map(x=>coFind(x)).filter(Boolean));
+function coNote(){const hb=`<button class="btn sm" data-cohist>📂 ${t('Import history','가져온 기록')}</button>`;
+ if(!CO.rows.length)return `<div class="src">📥 ${t('No CHECK OUT file imported for this period.','이 기간에 가져온 CHECK OUT 파일이 없습니다.')} ${hb}</div>`;
+ const used=new Set((DATA&&DATA.graduates||[]).map(x=>coFind(x)).filter(Boolean));
  const miss=CO.rows.filter(r=>!used.has(r));
- return `<div class="src">📥 ${t('CHECK OUT imported','CHECK OUT 가져옴')}: ${CO.rows.length}${t(' rows',' 줄')} · ${esc(CO.at)} ${esc(CO.by)}${miss.length?` · <b style="color:#c00">${t('not on the graduate list','졸업자 명단에 없음')}: ${miss.map(r=>esc(r.name)+(r.room?' ('+esc(r.room)+')':'')).join(', ')}</b>`:''}</div>`;}
-async function coLoad(){CO={map:new Map(),rows:[],at:'',by:''};
- try{const r=await fetch(`/api/watch?mode=checkout&week=${FROM}&campus=${CAMPUS}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});const j=await r.json();
-  if(j&&j.ok){CO.rows=j.rows||[];CO.rows.forEach(x=>{CO.map.set(coKey(x.name),x);CO.map.set(coKey2(x.name),x);});const l=CO.rows.reduce((a,x)=>x.at>a.at?x:a,{at:''});CO.at=l.at||'';CO.by=l.updated_by||'';}}catch(e){}
+ const wk=CO.weeks.map(w=>`${w.slice(5)}${t(' week',' 주')}`).join(', ');
+ return `<div class="src">📥 ${t('CHECK OUT imported','CHECK OUT 가져옴')}: ${CO.rows.length}${t(' rows',' 줄')} (${wk}) · ${t('matched','일치')} ${CO.rows.length-miss.length} · ${esc(CO.at)} ${esc(CO.by)} ${hb}${miss.length?`<br><b style="color:#c00">${t('not on the graduate list','졸업자 명단에 없음')} ${miss.length}: ${miss.map(r=>esc(r.name)+(r.room?' ('+esc(r.room)+')':'')).join(', ')}</b>`:''}</div>`;}
+async function coLoad(){CO={map:new Map(),rows:[],at:'',by:'',weeks:[]};
+ try{const r=await fetch(`/api/watch?mode=checkout&from=${FROM}&to=${TO}&campus=${CAMPUS}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});const j=await r.json();
+  if(j&&j.ok){CO.rows=j.rows||[];CO.rows.forEach(x=>{for(const k of new Set([coKey(x.name),coKey2(x.name)])){if(!CO.map.has(k))CO.map.set(k,[]);CO.map.get(k).push(x);}});
+   CO.weeks=[...new Set(CO.rows.map(x=>x.week))].sort();const l=CO.rows.reduce((a,x)=>x.at>a.at?x:a,{at:''});CO.at=l.at||'';CO.by=l.updated_by||'';}}catch(e){}
  if(V==='weekly')render();}
 // .xlsx 읽기(외부 라이브러리 없이): ZIP 중앙 디렉터리 → 압축 해제(DecompressionStream) → sharedStrings·sheet1
 async function readXlsx(buf){const dv=new DataView(buf),u8=new Uint8Array(buf);let e=u8.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('not a zip');
@@ -407,17 +417,61 @@ async function readPdfItems(buf){const pdfjs=await import('/ops/vendor/pdfjs/pdf
  const doc=await pdfjs.getDocument({data:new Uint8Array(buf)}).promise;const items=[];
  for(let p=1;p<=doc.numPages;p++){const tc=await (await doc.getPage(p)).getTextContent();tc.items.filter(i=>i.str&&i.str.trim()).forEach(i=>items.push({s:i.str,x:i.transform[4],y:i.transform[5],page:p}));}
  return items;}
-async function coImport(file){try{let rows;
+async function coImport(file){try{
   let list;
   if(/\.pdf$/i.test(file.name))list=coFromPdfItems(await readPdfItems(await file.arrayBuffer()));
   else if(/\.csv$/i.test(file.name))list=coParse(readCsv(await file.text()));else if(/\.xlsx$/i.test(file.name))list=coParse(await readXlsx(await file.arrayBuffer()));
   else throw new Error(t('Please use .pdf, .xlsx or .csv','.pdf · .xlsx · .csv 파일을 올려 주세요'));if(!list.length)throw new Error(t('No rows found','가져올 줄이 없습니다'));
-  const g=(DATA&&DATA.graduates)||[];const tmp=new Map();list.forEach(x=>{tmp.set(coKey(x.name),x);tmp.set(coKey2(x.name),x);});
-  const hit=g.filter(x=>tmp.get(coKey(x.name))||tmp.get(coKey2(x.name))).length;
-  if(!confirm(t(`Import ${list.length} rows for the week ${FROM} (${CAMPUS})?\nMatched to the graduate list: ${hit} / ${g.length}\nThis replaces the previous import for this week.`,`${FROM} 주(${CAMPUS})에 ${list.length}줄을 가져올까요?\n졸업자 명단과 일치: ${hit} / ${g.length}\n이 주의 이전 가져오기 값은 바뀝니다.`)))return;
-  const r=await fetch(`/api/watch?mode=checkout&week=${FROM}&campus=${CAMPUS}`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({rows:list})});
+  // ① 졸업자 명단과 대조 → 줄마다 주(목요일) 정하기
+  const g=(DATA&&DATA.graduates)||[];const gm=new Map();g.forEach(x=>coKeys(x).forEach(k=>{if(!gm.has(k))gm.set(k,x);}));
+  const hitOf=r=>gm.get(coKey(r.name))||gm.get(coKey2(r.name));
+  const cnt={};list.forEach(r=>{const h=hitOf(r);r._w=h?thuOf(h.date):'';if(r._w)cnt[r._w]=(cnt[r._w]||0)+1;});
+  const hit=list.filter(r=>r._w).length;
+  const main=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||thuOf(FROM);
+  const parts={};list.forEach(r=>{const w=r._w||main;delete r._w;(parts[w]=parts[w]||[]).push(r);});
+  const P=Object.keys(parts).sort().map(w=>({week:w,rows:parts[w],matched:cnt[w]||0,grads:g.filter(x=>thuOf(x.date)===w).length}));
+  const wtxt=P.map(p=>`  · ${p.week} ${t('week','주')}: ${p.rows.length}${t(' rows',' 줄')} (${t('matched','일치')} ${p.matched}${p.grads?' / '+t('graduates','졸업자')+' '+p.grads:''})`).join('\n');
+  const low=hit<list.length*0.5;
+  const msg=low
+   ?t(`⚠ This looks like a file for ANOTHER week.\n\nOnly ${hit} of ${list.length} rows match the graduates of ${FROM} ~ ${TO} (${CAMPUS}).\nCheck the file date (“Next Week's Graduates”).\n\nSave it anyway?\n${wtxt}`,
+      `⚠ 다른 주 파일 같습니다.\n\n${list.length}줄 중 ${hit}줄만 ${FROM} ~ ${TO} (${CAMPUS}) 졸업자와 일치합니다.\n파일 날짜(“Next Week's Graduates”)를 확인해 주세요.\n\n그래도 저장할까요?\n${wtxt}`)
+   :t(`Import ${list.length} rows (${CAMPUS})?\nMatched to the graduate list: ${hit} / ${list.length}\n${wtxt}\n\nThe previous file of each week stays in 📂 Import history.`,
+      `${list.length}줄을 가져올까요? (${CAMPUS})\n졸업자 명단과 일치: ${hit} / ${list.length}\n${wtxt}\n\n그 주의 이전 파일은 📂 가져온 기록에 남습니다.`);
+  if(!confirm(msg))return;
+  const r=await fetch(`/api/watch?mode=checkout&campus=${CAMPUS}`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({file:file.name,parts:P})});
   const j=await r.json().catch(()=>null);if(!r.ok||!j||!j.ok)throw new Error((j&&j.error)||('HTTP '+r.status));
-  toast(t(`Imported ${j.saved} rows`,`${j.saved}줄 가져옴`));await coLoad();}
+  toast(t(`Imported ${j.saved} rows`,`${j.saved}줄 가져옴`)+(low?' · ⚠ '+t('check the week','주 확인 필요'):''));await coLoad();}
+ catch(e){toast('⚠ '+(e.message||e));}}
+
+// ② 가져온 기록: 파일별(주·파일명·줄·일치·올린 사람·시각) · 보기 / 다시 적용 / 삭제
+function closeCoHist(){const o=$('coHist');if(o)o.remove();}
+async function coHistOpen(){closeCoHist();const ov=document.createElement('div');ov.className='sm-ov';ov.id='coHist';
+ ov.innerHTML=`<div class="sm" role="dialog" aria-modal="true" style="width:min(900px,100%)"><div class="sm-h"><b>📂 ${t('CHECK OUT import history','CHECK OUT 가져온 기록')}</b><span style="color:var(--dim);font-size:12.5px">${esc(CAMPUS)}</span><button class="x" aria-label="close">✕</button></div><div class="sm-b" id="coHB">⏳ ${t('Loading…','불러오는 중…')}</div></div>`;
+ ov.onclick=e=>{if(e.target===ov||e.target.closest('.x'))closeCoHist();};document.body.appendChild(ov);await coHistFill();}
+async function coHistFill(){const b=$('coHB');if(!b)return;
+ let j=null;try{const r=await fetch(`/api/watch?mode=checkout&op=hist&campus=${CAMPUS}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});j=await r.json().catch(()=>null);if(!r.ok||!j||!j.ok)throw new Error((j&&j.error)||('HTTP '+r.status));}
+ catch(e){b.innerHTML=`<div class="err">⚠ ${esc(e.message||e)}</div>`;return;}
+ const it=j.items||[];if(!it.length){b.innerHTML=`<div style="color:var(--dim)">${t('No imports yet.','가져온 기록이 없습니다.')}</div>`;return;}
+ const inR=w=>w>=thuOf(FROM)&&w<=TO;
+ b.innerHTML=`<div style="color:var(--dim);margin-bottom:8px">${t('Week = Thursday of the graduation week. “In use” is the file applied to DEP. TIME for that week.','주 = 졸업 주의 목요일. “적용 중” 파일이 그 주 DEP. TIME 에 쓰입니다.')}</div>
+ <table><thead><tr><th>${t('Week','주')}</th><th>${t('File','파일')}</th><th>${t('Rows','줄')}</th><th>${t('Matched','일치')}</th><th>${t('By','올린 사람')}</th><th>${t('Imported (PH)','가져온 시각(PH)')}</th><th></th></tr></thead><tbody>
+ ${it.map(x=>{const bad=x.grads>0&&x.matched<x.total*0.5;return `<tr${inR(x.week)?' class="cur"':''}><td>${esc(x.week)}</td><td>${esc(x.file_name||'-')}${x.active?` <b style="color:#0a7a4a">● ${t('in use','적용 중')}</b>`:''}</td><td>${x.total}</td>
+  <td${bad?' style="color:#c00;font-weight:700"':''}>${x.grads||x.matched?x.matched+' / '+x.total:'-'}${bad?' ⚠':''}</td><td>${esc(x.created_by)}</td><td style="white-space:nowrap">${esc(x.at)}</td>
+  <td style="white-space:nowrap"><button class="btn sm" data-hv="${x.id}">${t('View','보기')}</button> ${x.active?'':`<button class="btn sm" data-ha="${x.id}">${t('Apply','적용')}</button> `}<button class="btn sm" data-hd="${x.id}">${t('Delete','삭제')}</button></td></tr>
+  <tr id="hv${x.id}" style="display:none"><td colspan="7"></td></tr>`;}).join('')}</tbody></table>`;
+ b.querySelectorAll('[data-hv]').forEach(x=>x.onclick=()=>coHistView(+x.dataset.hv));
+ b.querySelectorAll('[data-ha]').forEach(x=>x.onclick=()=>coHistOp('apply',+x.dataset.ha));
+ b.querySelectorAll('[data-hd]').forEach(x=>x.onclick=()=>coHistOp('del',+x.dataset.hd));}
+async function coHistView(id){const tr=$('hv'+id);if(!tr)return;if(tr.style.display!=='none'){tr.style.display='none';return;}tr.style.display='';const td=tr.cells[0];td.textContent='⏳';
+ try{const r=await fetch(`/api/watch?mode=checkout&op=hist&id=${id}&campus=${CAMPUS}`,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});const j=await r.json();if(!j||!j.ok||!j.item)throw new Error('not_found');
+  const g=(DATA&&DATA.graduates)||[];const gm=new Set(g.flatMap(coKeys));
+  td.innerHTML=`<table><thead><tr><th>NAME</th><th>NAT</th><th>ROOM</th><th>CHECK OUT</th><th>${t('Note','메모')}</th></tr></thead><tbody>${(j.item.rows||[]).map(x=>`<tr${gm.has(coKey(x.name))||gm.has(coKey2(x.name))?'':' style="color:#c00"'}><td>${esc(x.name)}</td><td>${esc(x.nat)}</td><td>${esc(x.room)}</td><td>${esc(x.checkout)}</td><td>${esc(x.note)}</td></tr>`).join('')}</tbody></table>
+  <div style="color:var(--dim);font-size:11.5px;margin-top:4px">${t('Red = not on the graduate list of the current screen period.','빨간 줄 = 지금 화면 기간의 졸업자 명단에 없음.')}</div>`;}
+ catch(e){td.innerHTML=`<span class="err">⚠ ${esc(e.message||e)}</span>`;}}
+async function coHistOp(op,id){
+ if(!confirm(op==='apply'?t('Apply this file to its week? (replaces the file in use for that week)','이 파일을 그 주에 적용할까요? (그 주의 적용 중 파일을 바꿉니다)'):t('Delete this import? If it is in use, the previous file of that week is applied again.','이 기록을 삭제할까요? 적용 중이면 그 주의 직전 파일로 되돌립니다.')))return;
+ try{const r=await fetch(`/api/watch?mode=checkout&op=${op}&id=${id}&campus=${CAMPUS}`,{method:'POST',credentials:'same-origin',headers:{Accept:'application/json'}});const j=await r.json().catch(()=>null);if(!r.ok||!j||!j.ok)throw new Error((j&&j.error)||('HTTP '+r.status));
+  toast(op==='apply'?t('Applied','적용했습니다'):t('Deleted','삭제했습니다'));await coHistFill();await coLoad();}
  catch(e){toast('⚠ '+(e.message||e));}}
 
 function render(){const v=$('view');if(!v||!ME)return;
@@ -429,7 +483,8 @@ function render(){const v=$('view');if(!v||!ME)return;
  if(V==='weekly'){const act=v.querySelector('.ph .act');if(act&&!act.querySelector('#coImp')){const b=document.createElement('button');b.className='btn';b.id='coImp';b.textContent='📥 '+t('Import CHECK OUT','CHECK OUT 가져오기');
    const f=document.createElement('input');f.type='file';f.accept='.pdf,.xlsx,.csv';f.style.display='none';f.onchange=()=>{const fl=f.files&&f.files[0];f.value='';if(fl)coImport(fl);};b.onclick=()=>f.click();act.prepend(f);act.prepend(b);}}
  const x=v.querySelector('[data-xls]');if(x)x.onclick=()=>exportXls(x.dataset.xls);
- v.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>openList(+b.dataset.st,b.dataset.k));}
+ v.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>openList(+b.dataset.st,b.dataset.k));
+ v.querySelectorAll('[data-cohist]').forEach(b=>b.onclick=coHistOpen);}
 
 // ── 방 클릭 → 구전산 기숙사 현황판(room_stat3.php) 해당 건물·해당 월 — 화면 안에 그대로 띄우고
 //    그 학생의 블록(입실~마지막 날)을 드래그한 것처럼 선택, 마지막 블록에 커서(포커스). X·이름 클릭 = 구전산 팝업 그대로.
