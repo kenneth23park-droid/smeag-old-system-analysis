@@ -1224,3 +1224,14 @@
 - API: data.js(목록·스탬프)·edit.js(지난 접수 ETC 이력)가 뷰를 읽음. 모바일엔 해당 화면 없음.
 - 검증: DB 트랜잭션(롤백) 안에서 hong seul 접수 생성→뷰 표시→수금완료 확정(코스 건너뜀) 정상. 라이브 배포 smeag-c1kf8o53u → smeag-bay alias, 로그인 후 /api/data?parts=chgref 2,248행 정상.
 - 남은 점: 신규 학생 등록(student_create)도 legacy.student_info 에 쓰므로 현재 잠금으로 막힘 — 같은 방식 전환 필요 여부 미정.
+
+### 2026-12-21 (추가) 신규 학생 등록 → 별도 테이블 저장
+- 사용자 결정: 변경·환불과 같은 방식. `migration/schema/student_info_app_table.sql` 적용:
+  app.student_info(legacy 와 같은 모양, 900,000,001~) + 뷰 app.v_student_info(legacy ∪ app) + 뷰 INSTEAD OF UPDATE 트리거
+  (행이 app 쪽이면 app, 아니면 legacy UPDATE → 과거 학생은 계속 LEGACY_READONLY).
+  student_create → app.student_info INSERT. 함수 8개(bed_timeline·center_pay_set·room_move_validate·roomstat_overlay·student_change_create/set·student_create·student_period_set)와
+  뷰 4개(masked.student_info·public.v_students·app.v_student_stay·app.v_room_moves)가 모두 합친 뷰를 읽음.
+- API: data.js 20곳·edit.js 5곳·icard.js 1곳 legacy.student_info → app.v_student_info (student_info_invoice 는 그대로).
+- 검증(DB 롤백 트랜잭션): 신규 등록(app 쪽 저장)→기간 변경→센터수납→코스변경 접수→수금완료 확정 시 코스 자동 변경까지 정상. 과거 학생 기간 변경은 여전히 LEGACY_READONLY.
+  라이브 배포 smeag-bvqahtmxq → smeag-bay alias, 로그인 후 students(12,394명, 웜 2.5~3초)·chgref·roomstat·pickup·deposits 200.
+- 12-18 이전 신규 학생(900000001~5, hong seul 포함)은 legacy 사본에 그대로 남아 있어 수정은 잠금 대상.

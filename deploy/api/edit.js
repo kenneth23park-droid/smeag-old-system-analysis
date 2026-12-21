@@ -314,7 +314,7 @@ export async function feeBase(c, sidx) {
             coalesce(fee_prepay1,'') fee_prepay1, coalesce(fee_prepay2,'') fee_prepay2,
             coalesce(fee_gac_local,'') fee_gac_local, coalesce(exchange_rate,'') exchange_rate,
             lower(coalesce(s_nation,'')) s_nation, coalesce(room_info_detail,'') room_detail
-       from legacy.student_info where s_idx = $1`, [sidx]);
+       from app.v_student_info where s_idx = $1`, [sidx]);
   const st = rows[0];
   if (!st) return null;
   let fee = st, feeSrc = "student_info";
@@ -501,14 +501,14 @@ export default async function handler(req, res) {
         const g = await c.query(`select g_id, group_name, group_country from legacy.student_group_info
                                   where coalesce(group_status,'') <> 'deleted' order by group_name, g_id`);
         out.groups = g.rows;
-        const bk = await c.query(`select bank_name, bank_account, count(*) n from legacy.student_info
+        const bk = await c.query(`select bank_name, bank_account, count(*) n from app.v_student_info
                                    where coalesce(bank_name,'') <> '' and s_idx < 900000000
-                                     and s_idx > (select max(s_idx) - 5000 from legacy.student_info where s_idx < 900000000)
+                                     and s_idx > (select max(s_idx) - 5000 from app.v_student_info where s_idx < 900000000)
                                    group by 1,2 having count(*) >= 2 order by 3 desc limit 12`);   // 최근 학생 5천 명 기준(옛 계좌 제외)
         out.banks = bk.rows.map((r) => ({ name: r.bank_name, account: r.bank_account }));
         const uhak = S(url.searchParams.get("uhak"), 60).trim();
         if (uhak) {
-          const r = await c.query(`select bank_name, bank_account from legacy.student_info
+          const r = await c.query(`select bank_name, bank_account from app.v_student_info
                                     where lower(coalesce(uhak_id,'')) = lower($1) and coalesce(bank_name,'') <> ''
                                     order by s_idx desc limit 1`, [uhak]);
           if (r.rows[0]) out.bank = { name: r.rows[0].bank_name, account: r.rows[0].bank_account };
@@ -741,7 +741,7 @@ export default async function handler(req, res) {
     }
 
     // ── 학생 신규등록(레거시 student_modify.php 학생·과정·기숙사 칸) ─────────────
-    // legacy.student_info(Supabase 사본)에 900,000,001~ 대역으로 생성. 구전산 MySQL 불변.
+    // app.student_info(신전산 등록분, 12-21~)에 900,000,001~ 대역으로 생성. 과거 학생은 legacy.student_info(조회 전용). 구전산 MySQL 불변.
     if (body.op === "student") {
       const data = pickPatch(body.data, STUDENT_COLS, 2000);
       if (!S(data.e_name, 1).trim()) {
@@ -871,7 +871,7 @@ export default async function handler(req, res) {
                                 nullif(substring(s_date::text from '^\\d{4}-\\d{2}-\\d{2}'),''),
                                 substring(s_sdate::text from '^\\d{4}-\\d{2}-\\d{2}'),''),10) rd,
                   coalesce(substring(s_sdate::text from '^\\d{4}-\\d{2}-\\d{2}'),'') sd
-             from legacy.student_info where s_idx = $1`, [sidx]);
+             from app.v_student_info where s_idx = $1`, [sidx]);
         const rd = (rows[0] && rows[0].rd) || "";
         data.calc = { ...data.calc, price_year: rd.slice(0, 4), price_reg_date: rd,
           entry_year: (rows[0] && rows[0].sd || "").slice(0, 4),

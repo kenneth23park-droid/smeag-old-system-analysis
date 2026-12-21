@@ -252,7 +252,7 @@ async function loadStudent(c, sidx) {
             coalesce(course_info,'') course, coalesce(s_room,'') room, coalesce(uhak_id,'') agency,
             lower(coalesce(now_status,'')) status, coalesce(s_period,0) period,
             ${D("s_regdate")} regdate, ${D("s_departure")} departure, ${D("s_sdate")} sdate, ${D("s_edate")} edate
-       from legacy.student_info where s_idx = $1`, [sidx]);
+       from app.v_student_info where s_idx = $1`, [sidx]);
   return rows[0] || null;
 }
 function stayWindow(st) {

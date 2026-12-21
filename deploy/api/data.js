@@ -190,7 +190,7 @@ async function loadStudents(q, scope) {
             ${D("center_pay_date")} a29, left(coalesce(center_pay_memo,''),250) a30,
             (_res.rs_sid is not null) a31, (_inv.iv_sid is not null) a32,
             left(coalesce(course_info_detail,''),60) a33, left(coalesce(course_info_week,''),60) a34
-       from legacy.student_info si
+       from app.v_student_info si
        left join _res on _res.rs_sid = si.s_idx
        left join _inv on _inv.iv_sid = si.s_idx
        left join _asg on _asg.asg_sid = si.s_idx
@@ -244,7 +244,7 @@ async function loadRoomstat(q, month) {
   const sidxs = [...new Set(segs.rows.map((r) => r.s_idx).filter((v) => v != null))];
   const names = sidxs.length
     ? await q(`select s_idx, coalesce(nullif(e_name,''), k_name, '') nm, lower(coalesce(now_status,'')) status
-                 from legacy.student_info where s_idx = any($1)`, [sidxs])
+                 from app.v_student_info where s_idx = any($1)`, [sidxs])
     : { rows: [] };
   const nameById = new Map(names.rows.map((r) => [r.s_idx, r]));
   const segByBed = new Map();
@@ -327,13 +327,13 @@ async function loadPickup(q, from, to, scope) {
   if (scope.agency) { params.push(scope.agency); agencyWhere = ` and lower(coalesce(si.uhak_id,'')) = lower($${params.length})`; }
   const { rows } = await q(
     `with win as (        -- 이번 주간 픽업 대상(항공정보 등록분)
-       select s_idx from legacy.student_info
+       select s_idx from app.v_student_info
         where ${D("s_departure")} between $1 and $2
           and btrim(coalesce(s_flight,'')) not in ('','0','.','-')),
      first_dep as (       -- 신입(In) 판정: 같은 이름의 최초 출발일 = 이번 출발일이면 첫 입국
        select p.e_name, min(${D("p.s_departure")}) m
-         from legacy.student_info p
-        where p.e_name in (select w.e_name from legacy.student_info w join win on win.s_idx = w.s_idx)
+         from app.v_student_info p
+        where p.e_name in (select w.e_name from app.v_student_info w join win on win.s_idx = w.s_idx)
           and ${D("p.s_departure")} <> ''
         group by p.e_name)
      select ${D("si.s_departure")} arrive, coalesce(si.s_flight,'') flight_raw,
@@ -341,7 +341,7 @@ async function loadPickup(q, from, to, scope) {
             coalesce(si.uhak_id,'') agency, coalesce(si.s_campus,'') campus, coalesce(si.s_room,'') room,
             lower(coalesce(si.now_status,'')) status,
             (fd.m is null or fd.m = ${D("si.s_departure")}) is_new
-       from legacy.student_info si
+       from app.v_student_info si
        left join first_dep fd on fd.e_name = si.e_name
       where ${D("si.s_departure")} between $1 and $2
         and btrim(coalesce(si.s_flight,'')) not in ('','0','.','-')
@@ -385,7 +385,7 @@ async function loadStuCourse(q, name, sidx) {
             coalesce(si.s_period::text,'') weeks, coalesce(si.course_info::text,'') course1,
             coalesce(si.course_info_detail,'') cdet, coalesce(si.course_info_week,'') cwk,
             coalesce(si.s_flight,'') flight, upper(trim(coalesce(si.pay_status,''))) pay
-       from legacy.student_info si
+       from app.v_student_info si
       where ($1 > 0 and si.s_idx = $1)
          or ($2 <> '' and (lower(btrim(coalesce(si.e_name,''))) = $2 or lower(btrim(coalesce(si.k_name,''))) = $2))
       order by sdate, regdate
@@ -447,7 +447,7 @@ async function loadSchedule(q, from, to) {
             coalesce(si.course_info_detail,'') cdet, coalesce(si.course_info_week,'') cwk, coalesce(si.uhak_id,'') agency,
             coalesce(pc.g_name,'') pre_grp, coalesce(pl.r_name,'') pre_rm, coalesce(nc.g_name,'') next_grp, coalesce(nl.r_name,'') next_rm
        from legacy.room_move m
-       join legacy.student_info si on si.s_idx = m.s_idx
+       join app.v_student_info si on si.s_idx = m.s_idx
        left join legacy.room_list pl on pl.r_idx = nullif(m.pre_room,0)  left join legacy.room_category pc on pc.g_idx = pl.g_idx
        left join legacy.room_list nl on nl.r_idx = nullif(m.next_room,0) left join legacy.room_category nc on nc.g_idx = nl.g_idx
       where m.check_date between $1 and $2
@@ -496,7 +496,7 @@ async function loadSchedule(q, from, to) {
     out.status.push({ date: b, from: a, new: L.new.length, extension: L.extension.length, graduation: L.graduation.length,
       lists: { new: L.new.map(pick), extension: L.extension.map(pick), graduation: L.graduation.map(pick) } });
   }
-  const { rows: lr } = await q(`select max(m_date)::text m, (select max(s_regdate) from legacy.student_info where s_regdate ~ '^20') r from legacy.room_move`);
+  const { rows: lr } = await q(`select max(m_date)::text m, (select max(s_regdate) from app.v_student_info where s_regdate ~ '^20') r from legacy.room_move`);
   out.dataAsOf = { roomMove: lr[0] && lr[0].m, studentReg: lr[0] && lr[0].r };
   return out;
 }
@@ -505,7 +505,7 @@ async function loadSchedule(q, from, to) {
 async function loadGroups(q) {
   const { rows } = await q(
     `with cnt as (select coalesce(group_id::text,'') gid, count(*) n
-                    from legacy.student_info
+                    from app.v_student_info
                    where coalesce(group_id::text,'') not in ('','0')
                    group by 1)
      select g.g_id id, coalesce(g.group_name,'') name, coalesce(g.group_country,'') country,
@@ -529,7 +529,7 @@ async function loadDeposits(q, scope) {
             upper(coalesce(sp.deposit_pay,'')) status, coalesce(sp.deposit_amount,'') amount,
             upper(coalesce(sp.deposit_unit,'')) unit, ${D("sp.deposit_day")} "day"
        from legacy.student_payment sp
-       join legacy.student_info si on si.s_idx = sp.student_idx
+       join app.v_student_info si on si.s_idx = sp.student_idx
       where (sp.deposit_day >= $1 or si.s_sdate >= $1 or si.s_edate >= $1)${agencyWhere}
       order by 9 desc, sp.student_payment_ctr desc
       limit $2`, params);
@@ -599,7 +599,7 @@ function clLegacyWhere(f, scope, add) {
   if (f.type) W.push(`${CL_KIND} = ${add(f.type)}::text`);
   if (f.q) {
     const k = add("%" + clLike(f.q) + "%");
-    W.push(`r.s_idx in (select s_idx from legacy.student_info`
+    W.push(`r.s_idx in (select s_idx from app.v_student_info`
       + ` where k_name ilike ${k} or e_name ilike ${k} order by s_idx desc limit 500)`);
   }
   if (scope.agency) W.push(`lower(coalesce(r.uhak_id,'')) = ${add(String(scope.agency).toLowerCase())}`);
@@ -639,7 +639,7 @@ async function loadChangelog(q, scope, f) {
       coalesce(nullif(btrim(r.apply_sme_manager),''), coalesce(r.apply_sme_manager_id,'')) actor,
       coalesce(r.origin_period,'') detail
      from legacy.room_change_log r
-     left join legacy.student_info si on si.s_idx = r.s_idx
+     left join app.v_student_info si on si.s_idx = r.s_idx
      ${legacyW.length ? "where " + legacyW.join(" and ") : ""}
      order by r.change_idx desc limit ${take})`;
 
@@ -756,7 +756,7 @@ async function loadChgref(q, scope) {
             ${L("sc.origin_period")} period,
             ${L("sc.change_gap_price")} gap
        from app.v_student_change sc   -- legacy(과거) ∪ app(신전산 접수, 12-21)
-       left join legacy.student_info si on si.s_idx = sc.s_idx
+       left join app.v_student_info si on si.s_idx = sc.s_idx
       where left(coalesce(sc.apply_date,''),10) >= $1${agencyWhere}
       order by sc.change_idx desc
       limit ${MAX_CHGREF}`, params);
@@ -859,7 +859,7 @@ async function loadFarmgym(q, scope) {
             (coalesce(sp.farm_arrival,'')<>'' or coalesce(sp.farm_flight,'')<>''
              or coalesce(sp.pay_farm,'0') not in ('0','')) is_farm
        from legacy.student_payment sp
-       join legacy.student_info si on si.s_idx = sp.student_idx
+       join app.v_student_info si on si.s_idx = sp.student_idx
       where ${FG_HAS}${agencyWhere}
       order by greatest(${D("sp.farm_arrival")}, ${D("sp.gym_start")}, ${D("sp.apply_date")}) desc,
                sp.student_payment_ctr desc
@@ -1035,7 +1035,7 @@ async function loadMembers(q, scope) {
   const { rows } = await q(
     `with stu as (   -- 유학원 계정별 학생수(연결 근거: student_info.uhak_id = g4_member.mb_id)
         select lower(coalesce(uhak_id,'')) a, count(*) n
-          from legacy.student_info where coalesce(uhak_id,'') <> '' group by 1),
+          from app.v_student_info where coalesce(uhak_id,'') <> '' group by 1),
       com as (      -- 커미션 규칙/이력 건수(uhak_agency_com.mb_id = g4_member.mb_id)
         select lower(mb_id) a, count(*) n from legacy.uhak_agency_com group by 1),
       grp as (      -- 레거시 회원목록 '그룹' 칸 = 그룹접근권한 건수(g4_group_member)
@@ -1119,7 +1119,7 @@ async function loadAgencies(q, scope) {
   const { rows } = await q(
     `with stu as (
         select lower(coalesce(uhak_id,'')) a, count(*) n
-          from legacy.student_info where coalesce(uhak_id,'') <> '' group by 1),
+          from app.v_student_info where coalesce(uhak_id,'') <> '' group by 1),
       com as (
         select lower(mb_id) a, count(*) n from legacy.uhak_agency_com group by 1),
       med as (
@@ -1627,8 +1627,8 @@ async function loadStamp(q, parts) {
   const extra = (parts || []).filter((p) => PART_STAMP[p]);
   const extraSel = extra.map((p, i) => `${PART_STAMP[p]} x${i}`).join(", ");
   const { rows } = await q(
-    `select coalesce(to_char((select max("timestamp") from legacy.student_info),'YYYY-MM-DD"T"HH24:MI:SS'),'') si_ts,
-            coalesce((select max(s_idx) from legacy.student_info)::text,'')      si_max,
+    `select coalesce(to_char((select max("timestamp") from app.v_student_info),'YYYY-MM-DD"T"HH24:MI:SS'),'') si_ts,
+            coalesce((select max(s_idx) from app.v_student_info)::text,'')      si_max,
             coalesce((select max(rr_idx) from legacy.room_reserve)::text,'')     rr_max,
             coalesce((select max(change_idx) from legacy.room_change_log)::text,'') cl_max,
             coalesce((select max(change_idx) from app.v_student_change)::text,'') sc_max,
@@ -1726,7 +1726,7 @@ export default async function handler(req, res) {
     const scope = { agency: null };
     if (level < STAFF_LEVEL) {
       const { rows } = await q(
-        `select 1 from legacy.student_info where lower(coalesce(uhak_id,'')) = lower($1) limit 1`,
+        `select 1 from app.v_student_info where lower(coalesce(uhak_id,'')) = lower($1) limit 1`,
         [S(session.mb_id)]);
       if (rows.length) scope.agency = S(session.mb_id);
     }
