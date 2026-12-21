@@ -169,6 +169,7 @@ a.fl{color:inherit;text-decoration:underline dotted;text-underline-offset:2px}a.
       <button class="nav" data-v="weekly">📋 <span>Weekly Report</span></button>
       <button class="nav" data-v="pickup">🛬 <span data-t="m2"></span></button>
       <button class="nav" data-v="setup">🧹 <span data-t="m3"></span></button>
+      <a class="nav" href="/visa-infographic" target="_blank" rel="noopener" style="text-decoration:none;display:flex;align-items:center;gap:6px">🛂 <span data-t="m4"></span> ↗</a>
     </nav>
     <main id="view"></main>
   </div>
@@ -180,7 +181,7 @@ a.fl{color:inherit;text-decoration:underline dotted;text-underline-offset:2px}a.
 "use strict";
 let L=(function(){try{return localStorage.getItem('smeag-lang')==='ko'?'ko':'en';}catch(e){return 'en';}})();
 const TX={lsub:['Sign in with your staff ID','직원 아이디로 로그인'],id:['ID','아이디'],pw:['Password','비밀번호'],signin:['Sign in','로그인'],
- ops:['Operations · Schedules','운영 · 스케줄'],logout:['Log out','로그아웃'],menu:['MY SCREENS','내 화면'],m2:['Pick-up Schedule','픽업 스케줄'],m3:['Setup Schedule','셋업 스케줄']};
+ ops:['Operations · Schedules','운영 · 스케줄'],logout:['Log out','로그아웃'],menu:['MY SCREENS','내 화면'],m2:['Pick-up Schedule','픽업 스케줄'],m3:['Setup Schedule','셋업 스케줄'],m4:['Visa Guide (simulator)','비자 안내 (시뮬레이터)']};
 const t=(en,ko)=>L==='ko'?ko:en;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const $=id=>document.getElementById(id);
@@ -233,7 +234,7 @@ $('lform').onsubmit=async ev=>{ev.preventDefault();const b=$('lbtn');if(b.disabl
  }catch(e){$('lmsg').textContent=t('Cannot reach the server.','서버에 연결할 수 없습니다.');}finally{b.disabled=false;}};
 $('logout').onclick=async()=>{try{await fetch('/api/auth',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'logout'})});}catch(e){}
  ME=null;DATA=null;showLogin();};
-document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>{V=b.dataset.v;history.replaceState(null,'','#'+V);render();});
+document.querySelectorAll('.nav[data-v]').forEach(b=>b.onclick=()=>{V=b.dataset.v;history.replaceState(null,'','#'+V);render();});
 
 // ── 데이터: Search · Update = 서버 재조회 + 직전 명단과 비교 ──
 const key=()=>`smeag-ops-snap:${CAMPUS}:${FROM}`;

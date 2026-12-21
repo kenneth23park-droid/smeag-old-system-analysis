@@ -3,16 +3,21 @@
 // ----------------------------------------------------------------------------
 //   GET  /api/visa?op=list                       → 저장된 여행 일정 전체 [{s_idx, ph_arrival, ph_departure, memo}]
 //   POST {op:'save', sidx, row:{ph_arrival, ph_departure, memo}}   (모두 비우면 삭제)
+//   GET  /api/visa?op=page  (= /visa-infographic, vercel.json rewrite) → 비자 안내 인포그래픽·시뮬레이터 HTML
+//        원본 pages-src/visa-infographic.html → node pages-src/build-visa-page.mjs → api/_visa-page.js
+//        (deploy/ 정적 경로에 HTML 을 두면 로그인 없이 열리므로 함수 안에 묶어 권한 확인 후에만 내보낸다)
 // 테이블: app.student_visa_travel (migration/schema/student_visa_travel_20261221.sql) — 아직 없으면
 //   503 table_missing 을 돌려주고, 화면은 브라우저 저장(localStorage)으로 계속 동작한다.
-// 권한: 로그인 세션 · 조회 Lv7+, 저장 Lv8+. legacy.* 는 건드리지 않는다.
+// 권한(2026-12-21 운영팀 전용): 시뮬레이터 페이지 = 관리자 Lv8+ 또는 Ops 계정(ops_schedule) ·
+//   여행 일정 조회·저장 = 관리자 Lv8+ 만. 유학원·일반 계정·비로그인은 차단. legacy.* 는 건드리지 않는다.
 // ============================================================================
 import crypto from "node:crypto";
 import pg from "pg";
+import PAGE_HTML from "./_visa-page.js";
 
 const SECRET = process.env.AUTH_SESSION_SECRET || "CHANGE_ME_dev_only_secret";
 const COOKIE = "sme_session";
-const READ_MIN = 7, WRITE_MIN = 8;
+const STAFF_MIN = 8;   // 조회·저장·페이지 모두 관리자 Lv8+ (Ops 계정은 페이지만)
 const PG = {
   host: process.env.PG_HOST, port: Number(process.env.PG_PORT || 5432), database: process.env.PG_DB || "postgres",
   user: process.env.PG_USER, password: process.env.PG_PASS, ssl: { rejectUnauthorized: false }, statement_timeout: 15000,
@@ -52,18 +57,34 @@ const D = (v) => (/^\d{4}-\d\d-\d\d$/.test(String(v || "")) ? String(v) : null);
 const send = (res, code, obj) => { res.statusCode = code; res.end(JSON.stringify(obj)); };
 const missing = (e) => e && (e.code === "42P01" || /student_visa_travel/.test(e.message || "") && /does not exist/.test(e.message || ""));
 
+function htmlMsg(res, code, ko, en) {
+  res.statusCode = code;
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.end(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SMEAG Visa Guide</title><style>body{font-family:system-ui,sans-serif;background:#0f1720;color:#e6edf3;display:grid;place-items:center;min-height:100vh;margin:0}
+.b{max-width:420px;padding:28px;border:1px solid #2b3a4a;border-radius:12px;background:#16212c;text-align:center}a{display:inline-block;margin-top:16px;padding:10px 16px;background:#1F4E78;color:#fff;border-radius:8px;text-decoration:none}</style></head>
+<body><div class="b"><h2>🔒 ${ko}</h2><p style="color:#8896a4">${en}</p><a href="/">로그인 / Log in</a></div></body></html>`);
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
+  const isPage = req.method === "GET" && String((req.query && req.query.op) || "") === "page";
   const session = verifySession(readCookie(req, COOKIE));
-  if (!session) return send(res, 401, { ok: false, error: "no_session" });
-  if (session.role === "ops_schedule") return send(res, 403, { ok: false, error: "forbidden_role" });
+  if (!session) return isPage ? htmlMsg(res, 401, "로그인이 필요합니다", "Operations team only — please log in.") : send(res, 401, { ok: false, error: "no_session" });
+  const isOps = session.role === "ops_schedule";
   const actor = S(session.mb_id, 40) || "admin";
   try {
     const c = await getClient();
     let level = Number(session.mb_level || 0);
     try { const { rows } = await c.query(`select app.member_level_of($1) lv`, [actor]); level = Math.max(level, Number((rows[0] && rows[0].lv) || 0)); } catch (_) { /* noop */ }
-    if (level < READ_MIN) return send(res, 403, { ok: false, error: "forbidden" });
+    const staff = !isOps && level >= STAFF_MIN;
+    if (isPage) {
+      if (!staff && !isOps) return htmlMsg(res, 403, "운영팀 전용 화면입니다", "Operations team only (admin Lv8+ or Ops accounts).");
+      res.statusCode = 200; res.setHeader("Content-Type", "text/html; charset=utf-8");
+      return res.end(PAGE_HTML);
+    }
+    if (!staff) return send(res, 403, { ok: false, error: isOps ? "forbidden_role" : "forbidden", message: `운영팀(관리자 Lv${STAFF_MIN}+) 전용` });
 
     if (req.method === "GET") {
       const { rows } = await c.query(`select s_idx, to_char(ph_arrival,'YYYY-MM-DD') ph_arrival, to_char(ph_departure,'YYYY-MM-DD') ph_departure,
@@ -71,7 +92,6 @@ export default async function handler(req, res) {
       return send(res, 200, { ok: true, rows: rows.map((r) => ({ ...r, ph_arrival: r.ph_arrival || "", ph_departure: r.ph_departure || "" })) });
     }
     if (req.method !== "POST") return send(res, 405, { ok: false, error: "method" });
-    if (level < WRITE_MIN) return send(res, 403, { ok: false, error: "forbidden", message: `저장은 Lv${WRITE_MIN} 이상` });
     const body = await readBody(req);
     if (!body || body.op !== "save") return send(res, 400, { ok: false, error: "bad_op" });
     const sidx = Number(body.sidx);

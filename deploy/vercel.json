@@ -18,5 +18,15 @@
       "destination": "/",
       "permanent": false
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/visa-infographic",
+      "destination": "/api/visa?op=page"
+    },
+    {
+      "source": "/visa-infographic.html",
+      "destination": "/api/visa?op=page"
+    }
   ]
 }

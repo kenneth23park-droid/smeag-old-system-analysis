@@ -1020,7 +1020,7 @@ const MENU={
     {k:'stdlist',t:'STUDENT LIST',u:'student.php'},
     {k:'enroll',t:'1.수강등록관리',u:'student_list.php',tag:'90,533'},
     {k:'spec',t:'1.1.멀티수강관리',u:'student_list3.php',tag:'8,308',cols:['유학원명','국적','이름(영문)','이름','나이','성별','등록일','출발일','시작일','종료일','기간','상태','코스시작일','연수코스','객실']},
-    {k:'visaguide',t:'1.6 비자 안내 (여행·공휴일)',u:'visa_guide',ext:1,note:'신전산 전용 — 4주 학생 입교 전/졸업 후 여행 시 무비자 초과·연장 마감(이민국 휴무 반영)·필리핀 공휴일 겹침 확인, 학생 안내문'},
+    {k:'visaguide',lv:8,t:'1.6 비자 안내 (여행·공휴일)',u:'visa_guide',ext:1,note:'신전산 전용 — 4주 학생 입교 전/졸업 후 여행 시 무비자 초과·연장 마감(이민국 휴무 반영)·필리핀 공휴일 겹침 확인, 학생 안내문'},
     {k:'mcreport1',t:'1.2 MC Report 1',u:'student_list3_en1.php'},
     {k:'spec',t:'1.3 MC Report 2',u:'student_list3_en2.php',note:'코스×주차 매트릭스'},
     {k:'spec',t:'1.4 Graduate',u:'student_list3_en3.php',cols:['Num','Campus','Name','Gender','Nation','Start','End','Week','Info','ID']},
@@ -8262,6 +8262,8 @@ function i18nApply(root){
     muts.forEach(mu=>mu.addedNodes&&mu.addedNodes.forEach(nd=>{if(nd.nodeType===1)i18nApply(nd);}));
   }).observe(document.body,{childList:true,subtree:true});
 }catch(e){}})();
+// 메뉴별 최소 레벨(m.lv) — 로그인 시 enter()가 window.SMEAG_LV 를 채운다. 서버 API 도 같은 기준으로 막는다.
+function menuAllowed(m){return !m||!m.lv||Number(window.SMEAG_LV||0)>=m.lv;}
 function renderCats(){const c=document.getElementById('cats');c.innerHTML='';
   const lb=document.getElementById('langBtn');if(lb)lb.textContent=LANG==='en'?'EN':'한';
   CATS.filter(ct=>deptAllows(ct.id)).forEach(ct=>{
@@ -8269,7 +8271,7 @@ function renderCats(){const c=document.getElementById('cats');c.innerHTML='';
     const b=el('button','cat'+(ct.id===curCat?' active':''),`<span class="ic">${ct.icon}</span>${ct.label}<span class="caret">▾</span>`);
     const dd=el('div','dropdown');
     dd.appendChild(el('div','dd-title',SIDE_TITLE[ct.id]));
-    MENU[ct.id].forEach(m=>{const a=el('a',(ct.id===curCat&&m===curMenu?'active':''),`<span class="dot"></span><span>${mlabel(m)}</span>${m.tag?`<span class="tag">${m.tag}</span>`:''}${m.ext?`<span class="tag tag-ext" title="${T('레거시에 없는 신전산 추가 메뉴','Added in the new system (not in legacy)')}">＋</span>`:''}`);
+    MENU[ct.id].filter(menuAllowed).forEach(m=>{const a=el('a',(ct.id===curCat&&m===curMenu?'active':''),`<span class="dot"></span><span>${mlabel(m)}</span>${m.tag?`<span class="tag">${m.tag}</span>`:''}${m.ext?`<span class="tag tag-ext" title="${T('레거시에 없는 신전산 추가 메뉴','Added in the new system (not in legacy)')}">＋</span>`:''}`);
       // 메뉴 선택 → DB 최신화 후 표시(goMenu)
       a.onclick=(e)=>{e.stopPropagation();curCat=ct.id;curKey=m.k;curMenu=m;closeDropdowns();goMenu();};
       dd.appendChild(a);});
@@ -8286,6 +8288,7 @@ function logRead(menu,cat){
 }
 function renderMain(){const m=document.getElementById('main');seed=(curKey.length*13+7);
   if(!deptAllows(curCat)){m.innerHTML=`<div class="ph"><h1>${T('접근 권한 없음','Access denied')}</h1></div><div class="card pad" style="color:var(--dim)">${T('현재 부서','Current dept')}: <b>${esc((DEPTS.find(d=>d.id===curDept)||{}).name||curDept)}</b> — ${T('이 메뉴 접근 권한이 없습니다. 권한설정에서 부서 권한을 조정하세요.','No permission for this menu. Adjust department permissions in Settings.')}</div>`;return;}
+  if(!menuAllowed(curMenu)){m.innerHTML=`<div class="ph"><h1>${T('접근 권한 없음','Access denied')}</h1></div><div class="card pad" style="color:var(--dim)">${T('이 메뉴는 운영팀(관리자 Lv'+curMenu.lv+' 이상) 전용입니다.','This menu is for the operations team only (admin Lv'+curMenu.lv+'+).')}</div>`;return;}
   const fn=R[curKey]||R.spec;m.innerHTML=fn(curMenu);
   m.classList.toggle('freeze', ['roommove','stdlist','enroll'].includes(curKey));  // 상단 전체 고정 + 행만 스크롤
   logRead(curKey,curCat);  // 조회 로그(비차단)
@@ -11463,6 +11466,7 @@ function liveMonthRefresh(){liveSync({parts:['roomstat'],quiet:true}).then(st=>{
     var uname = (typeof u === "string") ? u : (u && u.username) || "";
     var disp  = (u && typeof u === "object" && u.name) ? u.name : uname;
     var lvl   = (u && typeof u === "object" && u.level != null) ? u.level : null;
+    window.SMEAG_LV = Number(lvl) || 0;   // 메뉴 최소 레벨(m.lv) 판정용
     setSession(uname);
     document.documentElement.classList.toggle("ops-lv10", Number(lvl) >= 10);   // 이관·동기화 = Lv10 전용
     overlay.classList.add("adminAuth-hidden");
@@ -11560,7 +11564,7 @@ function liveMonthRefresh(){liveSync({parts:['roomstat'],quiet:true}).then(st=>{
       adminLog("logout", {});
       authApi({ action:"logout" })["catch"](function(){});   // 서버 쿠키 파기
       clearSession();
-      document.documentElement.classList.remove("ops-lv10");
+      document.documentElement.classList.remove("ops-lv10"); window.SMEAG_LV = 0;
       elUser.value = ""; elPass.value = "";
       showLogin();   // 로그인 게이트 복구(2026-12-05) — 로그아웃 후 로그인 화면
     });

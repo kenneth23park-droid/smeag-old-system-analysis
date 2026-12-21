@@ -1206,3 +1206,11 @@
 - /api/visa 라이브 검증: 저장→목록→역순 날짜 400(bad_range)→빈 값 저장 시 삭제 정상. 테스트 행은 삭제함.
 - visa-guide.js: 서버 목록을 기준으로 사용(다른 직원의 삭제 반영), 테이블 생성 전 브라우저에만 저장했던 항목은 1회 서버로 올리고 로컬 사본 삭제. 서버 저장 성공 시 로컬 사본 남기지 않음.
 - 배포 smeag-q2e5iqakq → smeag-bay alias. 브라우저 확인: 1.6 화면 칩 "Travel dates: shared on server", 페이지 오류 없음.
+
+### 2026-12-21 (추가) 비자 안내 = 운영팀 전용으로 잠금
+- 결정: 학생 상세에는 비자 버튼을 넣지 않는다. 열람 = 관리자 Lv8+ 와 Ops 계정(ops_schedule 4개). 저장·학생 목록 = Lv8+ 만.
+- 시뮬레이터 /visa-infographic: 정적 파일 제거 → 원본 pages-src/visa-infographic.html, `node pages-src/build-visa-page.mjs` 로 deploy/api/_visa-page.js 생성,
+  vercel.json rewrite(/visa-infographic, /visa-infographic.html → /api/visa?op=page)에서 세션·권한 확인 후에만 HTML 반환. 비로그인 401, 권한 없음 403 안내 페이지.
+- /api/visa: 조회 기준 Lv7 → Lv8 로 상향, Ops 계정은 page 만 허용(list·save 403).
+- 데스크톱/모바일 메뉴 1.6: lv:8 속성으로 Lv8 미만에서 숨김·직접 진입 시 "접근 권한 없음". /ops/ 사이드 메뉴에 "Visa Guide (simulator) ↗" 추가.
+- 검증(라이브): 비로그인 /visa-infographic·.html 401, api 하위 경로 404 · master(Lv10) 페이지 200·메뉴 표시(데스크톱·모바일) · manager(Lv7) 페이지 403·메뉴 숨김 · Ops/유학원은 로컬 핸들러 테스트(Ops 페이지 200·list/save 403, 유학원 403).
