@@ -193,7 +193,16 @@
       var self = this;
       return fetch('/api/visa?op=list', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; })
         .then(function (j) {
-          if (j && j.ok && j.rows) { self.shared = true; j.rows.forEach(function (x) { self.map[x.s_idx] = x; }); }
+          if (j && j.ok && j.rows) {
+            // 공유 저장소가 기준: 서버 목록으로 교체(다른 직원의 삭제도 반영).
+            // 테이블 생성 전 이 브라우저에만 저장했던 항목은 서버로 1회 올리고 로컬 사본은 비운다.
+            var local = lsAll(), srv = {};
+            j.rows.forEach(function (x) { srv[x.s_idx] = x; });
+            self.shared = true; self.map = srv;
+            var up = Object.keys(local).filter(function (k) { return !srv[k]; });
+            try { localStorage.removeItem(LS); } catch (e) { /* noop */ }
+            return Promise.all(up.map(function (k) { return self.save(k, local[k]); })).then(function () { return self.map; });
+          }
           return self.map;
         }).catch(function () { return self.map; });
     },
@@ -207,7 +216,12 @@
       return fetch('/api/visa', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ op: 'save', sidx: +sid, row: clean }) })
         .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (j) { self.shared = !!(j && j.ok); return self.shared; })
+        .then(function (j) {
+          self.shared = !!(j && j.ok);
+          // 서버 저장 성공 → 로컬 사본은 지운다(남겨 두면 다른 직원이 지운 항목이 다음 load 때 되살아남)
+          if (self.shared) { var a = lsAll(); delete a[sid]; try { localStorage.setItem(LS, JSON.stringify(a)); } catch (e) { /* noop */ } }
+          return self.shared;
+        })
         .catch(function () { self.shared = false; return false; });
     }
   };
