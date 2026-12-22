@@ -115,6 +115,7 @@ async function readBody(req) {
 
 const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const S = (v, n) => String(v == null ? "" : v).slice(0, n);
+const DRIVE_RE = /^https:\/\/(drive|docs)\.google\.com\//i;   // 3.5 서류 링크 허용 도메인
 
 // ── 센터·구역·방 (2026-12-22, migration/schema/centers_rooms_app_20261222.sql) ──────────
 //   RPC 는 오류를 'CODE: 한국어 메시지' 로 raise 한다 → {ok:false,error:CODE,message} 400 으로 바꾼다.
@@ -623,6 +624,34 @@ export default async function handler(req, res) {
         }
         return res.end(JSON.stringify(out));
       }
+      // 학생 상세 보조: GET /api/edit?op=stuextra&sidx=123 → 여권번호(오버레이 우선) + 서류 링크(3.5·3.K2)
+      if (gop === "stuextra") {
+        if (level < WRITE_MIN_LEVEL) {
+          res.statusCode = 403;
+          return res.end(JSON.stringify({ ok: false, error: "forbidden" }));
+        }
+        const sidx = Number(url.searchParams.get("sidx"));
+        if (!Number.isInteger(sidx) || sidx <= 0) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ ok: false, error: "bad_sidx" }));
+        }
+        const c = await getClient();
+        const out = { ok: true, sidx, passport: "", passport_src: "", docs: [] };
+        const ov = await c.query(`select passport, updated_by, updated_at from app.student_passport where s_idx = $1`, [sidx]);
+        if (ov.rows[0]) { out.passport = ov.rows[0].passport; out.passport_src = "app"; out.passport_by = ov.rows[0].updated_by; out.passport_at = ov.rows[0].updated_at; }
+        else {
+          // 레거시 단일 칸 s_jumin: 'YYYY-MM-DD / 여권' 이면 뒤쪽, 여권 모양(영문+숫자 6~9자)이면 그대로. 주민번호 등은 내보내지 않는다.
+          const j = await c.query(`select coalesce(s_jumin,'') j from app.v_student_info where s_idx = $1`, [sidx]);
+          const v = String((j.rows[0] && j.rows[0].j) || "").trim();
+          const m = /^\d{4}-\d\d-\d\d\s*\/\s*(.+)$/.exec(v);
+          const cand = (m ? m[1] : v).trim().toUpperCase();
+          if (/^[A-Z0-9]{6,9}$/.test(cand) && /[A-Z]/.test(cand) && /\d/.test(cand)) { out.passport = cand; out.passport_src = "legacy"; }
+        }
+        const d = await c.query(`select id, kind, url, created_by, created_at from app.student_docs
+                                  where s_idx = $1 order by created_at desc limit 20`, [sidx]);
+        out.docs = d.rows;
+        return res.end(JSON.stringify(out));
+      }
       if (gop !== "splits") {
         res.statusCode = 400;
         return res.end(JSON.stringify({ ok: false, error: "bad_op" }));
@@ -641,13 +670,19 @@ export default async function handler(req, res) {
       res.setHeader("Allow", "GET, POST");
       return res.end(JSON.stringify({ ok: false, error: "method_not_allowed" }));
     }
+    // 유학원 계정(Lv1~5)은 등록신청 서류 링크(op:'student_docs', 학생번호 없음)만 저장 가능 — 3.5 (12-23)
+    let body = null;
     if (level < WRITE_MIN_LEVEL) {
-      res.statusCode = 403;
-      return res.end(JSON.stringify({ ok: false, error: "forbidden",
-        message: `저장 권한이 없습니다(Lv${level} < Lv${WRITE_MIN_LEVEL}).` }));
+      if (level >= 1 && level <= 5) body = await readBody(req);
+      const agencyDocs = body && body.op === "student_docs" && (body.sidx == null || body.sidx === "");
+      if (!agencyDocs) {
+        res.statusCode = 403;
+        return res.end(JSON.stringify({ ok: false, error: "forbidden",
+          message: `저장 권한이 없습니다(Lv${level} < Lv${WRITE_MIN_LEVEL}).` }));
+      }
     }
 
-    const body = await readBody(req);
+    if (!body) body = await readBody(req);
     if (!body) {
       res.statusCode = 400;
       return res.end(JSON.stringify({ ok: false, error: "bad_json" }));
@@ -663,6 +698,54 @@ export default async function handler(req, res) {
       res.statusCode = 400;
       return res.end(JSON.stringify({ ok: false, error: "no_idem",
         message: "멱등키(idem)가 필요합니다 — 중복 저장 방지용." }));
+    }
+
+    // ── 3.5 학생 서류 링크(건강상태·공인성적표 = 구글 드라이브 공유 링크) ─────────
+    //   sidx 있음 = 직원(Lv8+) 학생 서류 · sidx 없음 = 유학원 등록신청(ref = 유학원·이름·출발일)
+    if (body.op === "student_docs") {
+      const hasSidx = !(body.sidx == null || body.sidx === "");
+      const sidx = hasSidx ? Number(body.sidx) : null;
+      if (hasSidx && (!Number.isInteger(sidx) || sidx <= 0)) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_sidx" }));
+      }
+      const docs = (Array.isArray(body.docs) ? body.docs : []).slice(0, 4)
+        .map((d) => ({ kind: S(d && d.kind, 10).toLowerCase(), url: S(d && d.url, 600).trim() }))
+        .filter((d) => d.url);
+      if (!docs.length) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "empty", message: "저장할 링크가 없습니다." }));
+      }
+      for (const d of docs) {
+        if (!["health", "score"].includes(d.kind) || !DRIVE_RE.test(d.url)) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ ok: false, error: "bad_url", kind: d.kind,
+            message: "Google Drive share links only (drive.google.com / docs.google.com)." }));
+        }
+      }
+      // 유학원 계정이 남기는 ref 에는 본인 계정을 앞에 붙인다(다른 유학원 사칭 방지)
+      const ref = hasSidx ? null : `${level < WRITE_MIN_LEVEL ? "agency:" + actor + " · " : ""}${S(body.ref, 200)}`;
+      const r = await rpc("select app.student_docs_add($1,$2::bigint,$3::jsonb,$4,$5) as r",
+        [idem, sidx, JSON.stringify(docs), ref, actor]);
+      if (r && r.ok === false) res.statusCode = 400;
+      return res.end(JSON.stringify(r));
+    }
+
+    // ── 3.K2 여권번호 수정(오버레이 app.student_passport — legacy s_jumin 불변) ─────
+    if (body.op === "student_passport") {
+      const sidx = Number(body.sidx);
+      if (!Number.isInteger(sidx) || sidx <= 0) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_sidx", message: "학생 번호(s_idx)가 없습니다." }));
+      }
+      const pp = S(body.passport, 20).trim().toUpperCase();
+      if (pp && !/^[A-Z0-9]{6,9}$/.test(pp)) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_passport", message: "Passport number: 6–9 letters/digits." }));
+      }
+      const r = await rpc("select app.student_passport_set($1,$2::bigint,$3,$4) as r", [idem, sidx, pp, actor]);
+      if (r && r.ok === false) res.statusCode = 400;
+      return res.end(JSON.stringify(r));
     }
 
     // ── Q-8: 변경환불 접수 수정(DUE·RESULT·완료일) ─────────────────────────
@@ -1060,7 +1143,7 @@ export default async function handler(req, res) {
 
     res.statusCode = 400;
     return res.end(JSON.stringify({ ok: false, error: "bad_op",
-      message: "op 은 chgref | chgref_new | centerpay | member | student | price_save | price_copy | center_save | section_save | room_create | room_state 중 하나입니다." }));
+      message: "op 은 chgref | chgref_new | centerpay | member | student | student_docs | student_passport | price_save | price_copy | center_save | section_save | room_create | room_state 중 하나입니다." }));
   } catch (e) {
     // 테스트 모드: 과거 데이터(legacy.*)는 DB 트리거로 조회 전용 (migration/schema/legacy_readonly.sql)
     if (/LEGACY_READONLY/.test(String((e && e.message) || ""))) {
