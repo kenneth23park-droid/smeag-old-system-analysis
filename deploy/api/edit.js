@@ -18,6 +18,7 @@
 //   POST /api/edit {op:'chgref', idx, patch:{...}, idem, force?}
 //   POST /api/edit {op:'centerpay', sidx, patch:{...}, splits:[...], idem}
 //   POST /api/edit {op:'student', data:{e_name,s_gender,s_sdate,s_edate,...}, idem, force?}
+//   POST /api/edit {op:'student_status_bulk', sidxs:[...], status:'cancel'|'paycancel', idem}  (5.5, Lv8+)
 //
 // 안전장치(기존 blocks.js·write_layer 규약과 동일):
 //   · 로그인 세션 필수, 쓰기는 Lv8 이상
@@ -946,6 +947,29 @@ export default async function handler(req, res) {
       }
       const r = await rpc("select app.member_edit_set($1,$2,$3::jsonb,$4) as r",
         [idem, id, JSON.stringify(patch), actor]);
+      if (r && r.ok === false) res.statusCode = 400;
+      return res.end(JSON.stringify(r));
+    }
+
+    // ── 5.5 수강등록관리 일괄 상태 변경: 선택한 학생들 → cancel / paycancel (Lv8+) ──────
+    //   app.student_status_bulk_set → app.v_student_info UPDATE 라우팅(INSTEAD OF). 과거 학생(legacy.*)은
+    //   테스트 모드 잠금이라 행별 'locked' 로 돌아온다. 멱등키·app.change_log·app.write_audit 기록.
+    if (body.op === "student_status_bulk") {
+      const status = String(body.status || "").toLowerCase();
+      if (!["cancel", "paycancel"].includes(status)) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_status",
+          message: "일괄 변경은 cancel / paycancel 만 가능합니다." }));
+      }
+      const sidxs = Array.isArray(body.sidxs)
+        ? [...new Set(body.sidxs.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
+      if (!sidxs.length || sidxs.length > 200) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_request",
+          message: "학생을 1~200명 선택하세요." }));
+      }
+      const r = await rpc("select app.student_status_bulk_set($1,$2::bigint[],$3,$4) as r",
+        [idem, sidxs, status, actor]);
       if (r && r.ok === false) res.statusCode = 400;
       return res.end(JSON.stringify(r));
     }

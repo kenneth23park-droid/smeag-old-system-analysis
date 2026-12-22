@@ -1807,8 +1807,10 @@ function bindPend(m) {
 }
 function paintStd(){const box=document.getElementById('stdBody');if(!box)return;
   const docHead=stdState.actions?'<th>CONSULT LOG</th><th>MEDICAL</th><th>CONSENT</th><th>REPORT</th>':'';
+  // 5.5 (2026-12-23): 수강등록관리 체크박스 다중 선택 → 선택 항목 상태 일괄 변경(Cancel / Pay cancel) — 직원 Lv8+ 만
+  const bulk=stdBulkOn();if(bulk&&!stdState.sel)stdState.sel=new Set();
   // 레거시(student.php / student_list.php) 표 헤더 그대로 — NAME·COND·DORM 명칭, BIRTH 포함
-  const cols=`<thead><tr><th>AGENCY</th><th>NAT</th><th>NAME</th><th>KOR</th><th>BIRTH</th><th class="num">AGE</th><th>SEX</th><th>APPLY</th><th>DEPA</th><th>BEGIN</th><th>PICKUP</th><th>END</th><th>PERI</th><th>COND</th><th>COURSE</th><th>DORM</th>${stdState.actions?'<th class="th-act">ACTION</th>'+docHead:''}</tr></thead>`;
+  const cols=`<thead><tr>${bulk?`<th style="width:26px"><input type="checkbox" id="stdSelAll" title="${escA(T('이 페이지 전체 선택','Select all on this page'))}"></th>`:''}<th>AGENCY</th><th>NAT</th><th>NAME</th><th>KOR</th><th>BIRTH</th><th class="num">AGE</th><th>SEX</th><th>APPLY</th><th>DEPA</th><th>BEGIN</th><th>PICKUP</th><th>END</th><th>PERI</th><th>COND</th><th>COURSE</th><th>DORM</th>${stdState.actions?'<th class="th-act">ACTION</th>'+docHead:''}</tr></thead>`;
   const f=stdFiltered();
   // 실데이터(students 조각)가 없을 때: 예전에는 가짜 샘플 12행을 그려서 "데이터가 일부만 나오고
   // ACTION 버튼도 없는" 화면으로 오해를 샀다. 이제는 표를 만들지 않고 상태(세션·로딩·오류)를 명시한다.
@@ -1819,8 +1821,8 @@ function paintStd(){const box=document.getElementById('stdBody');if(!box)return;
   const actCell=i=>`<td class="std-act" data-i="${i}"><button class="btn xs" data-sact="edit">${T('수정','Edit')}</button><button class="btn xs" data-sact="move">${T('변경','Move')}</button><button class="btn xs" data-sact="extend">${T('연장','Extend')}</button><button class="btn xs" data-sact="counsel">${T('상담','Consult')}</button><button class="btn xs" data-sact="brief">${T('약식','Brief')}</button></td>`;
   const docCells=i=>`<td><button class="btn xs" data-doc="log" data-i="${i}">${T('상담이력','Log')}</button></td><td><button class="btn xs" data-doc="medical" data-i="${i}">${T('진단서','Medical')}</button></td><td><button class="btn xs" data-doc="consent" data-i="${i}">${T('동의서','Consent')}</button></td><td><button class="btn xs" data-doc="report" data-i="${i}">${T('성적표','Report')}</button></td>`;
   const roomCell=(r,i)=>{const rm=dormLegacy(stuRoom(r));return rm?`<td class="mono rmc">${esc(rm)}</td>`:`<td><button class="btn xs std-assign" data-sact="move" data-i="${i}" style="color:var(--male);border-color:var(--male)">${T('방배정','Assign')}</button></td>`;};
-  const tb=pg.map((r,i)=>`<tr data-i="${i}"${stuIsPinned(r)?' class="std-new" style="background:color-mix(in srgb,var(--accent) 12%,var(--surface))" title="'+esc(T('방금 신규 등록','Just registered'))+'"':''}><td>${esc(r[0])||'—'}</td><td class="mono">${(r[1]||'').toUpperCase()}</td><td class="std-name" data-i="${i}" title="클릭 → 상세정보 · ${esc(r[2])}">${esc(r[2])}</td><td class="std-kor" title="${esc(r[3]||'')}">${r[3]?esc(r[3]):'—'}</td><td class="mono" title="${esc(r[17]||'')}">${dL(r[17])}</td><td class="num mono">${manAgeCell(r,true)}</td><td><span class="pill ${(r[5]||'').toUpperCase()==='F'?'female':'male'}">${(r[5]||'').toUpperCase()==='F'?'F':'M'}</span></td><td class="mono">${dL(r[6])}</td><td class="mono">${dL(r[7])}</td><td class="mono">${dL(r[8])}</td><td class="mono" style="color:var(--female);font-weight:700">${stdState.pickup?dL(r[7]):'—'}</td><td class="mono">${dL(r[9])}</td><td class="mono">${periW(r[10])}</td><td><span class="pill ${condPill(r[11])}">${condLegacy(r[11])}</span></td><td title="${esc(r[12]||'')}">${r[12]?esc(courseNameOf(r[12])):'—'}</td>${roomCell(r,i)}${stdState.actions?actCell(i)+docCells(i):''}</tr>`).join('');
-  box.innerHTML=`<div class="twrap"><table class="grid">${cols}<tbody>${tb}</tbody></table></div>
+  const tb=pg.map((r,i)=>`<tr data-i="${i}"${stuIsPinned(r)?' class="std-new" style="background:color-mix(in srgb,var(--accent) 12%,var(--surface))" title="'+esc(T('방금 신규 등록','Just registered'))+'"':''}>${bulk?`<td><input type="checkbox" class="std-sel" data-sid="${escA(r[18]||'')}"${r[18]&&stdState.sel.has(+r[18])?' checked':''}${r[18]?'':' disabled'}></td>`:''}<td>${esc(r[0])||'—'}</td><td class="mono">${(r[1]||'').toUpperCase()}</td><td class="std-name" data-i="${i}" title="클릭 → 상세정보 · ${esc(r[2])}">${esc(r[2])}</td><td class="std-kor" title="${esc(r[3]||'')}">${r[3]?esc(r[3]):'—'}</td><td class="mono" title="${esc(r[17]||'')}">${dL(r[17])}</td><td class="num mono">${manAgeCell(r,true)}</td><td><span class="pill ${(r[5]||'').toUpperCase()==='F'?'female':'male'}">${(r[5]||'').toUpperCase()==='F'?'F':'M'}</span></td><td class="mono">${dL(r[6])}</td><td class="mono">${dL(r[7])}</td><td class="mono">${dL(r[8])}</td><td class="mono" style="color:var(--female);font-weight:700">${stdState.pickup?dL(r[7]):'—'}</td><td class="mono">${dL(r[9])}</td><td class="mono">${periW(r[10])}</td><td><span class="pill ${condPill(r[11])}">${condLegacy(r[11])}</span></td><td title="${esc(r[12]||'')}">${r[12]?esc(courseNameOf(r[12])):'—'}</td>${roomCell(r,i)}${stdState.actions?actCell(i)+docCells(i):''}</tr>`).join('');
+  box.innerHTML=`${bulk?stdBulkBar():''}<div class="twrap"><table class="grid">${cols}<tbody>${tb}</tbody></table></div>
   <div class="pager"><button class="btn" id="pgFirst" ${s.page<=0?'disabled':''}>«</button><button class="btn" id="pgPrev" ${s.page<=0?'disabled':''}>◀</button>
   <span class="pginfo">페이지 <b>${s.page+1}</b> / ${pages.toLocaleString()} · 결과 <b>${f.length.toLocaleString()}</b>건</span>
   <button class="btn" id="pgNext" ${s.page>=pages-1?'disabled':''}>▶</button><button class="btn" id="pgLast" ${s.page>=pages-1?'disabled':''}>»</button>
@@ -1831,7 +1833,70 @@ function paintStd(){const box=document.getElementById('stdBody');if(!box)return;
   box.querySelector('#pgFirst').onclick=()=>go(0);box.querySelector('#pgPrev').onclick=()=>go(s.page-1);
   box.querySelector('#pgNext').onclick=()=>go(s.page+1);box.querySelector('#pgLast').onclick=()=>go(pages-1);
   box.querySelector('#pgJump').onchange=e=>go(Math.min(pages,Math.max(1,+e.target.value||1))-1);
-  box.querySelector('#pgPer').onchange=e=>{s.per=+e.target.value;s.page=0;paintStd();};}
+  box.querySelector('#pgPer').onchange=e=>{s.per=+e.target.value;s.page=0;paintStd();};
+  if(bulk)bindStdBulk(box,pg);}
+// ── 5.5 수강등록관리 일괄 상태 변경 (Cancel / Pay cancel) ─────────────────────────────
+//   저장: POST /api/edit {op:'student_status_bulk'} → app.student_status_bulk_set(app.v_student_info UPDATE 라우팅)
+//   · Lv8+ 직원만(서버도 다시 검사) · 확인 대화상자 · 멱등키(같은 선택 재전송은 서버가 처음 결과 재생) · 버튼 잠금
+//   · 과거 학생(legacy 사본)은 테스트 모드 잠금으로 바뀌지 않는다 → 결과에 'locked' 로 알려 준다.
+function stdBulkOn(){return !!(stdState&&stdState.actions)&&Number(window.SMEAG_LV||0)>=8&&!(typeof isAgencyAcct==='function'&&isAgencyAcct());}
+function stdBulkBar(){const n=(stdState.sel&&stdState.sel.size)||0;
+  return `<div class="std-bulk" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2)">
+    <b>☑ ${T('선택','Selected')} <span id="stdSelN">${n}</span>${T('명',' students')}</b>
+    <span style="color:var(--dim);font-size:12px">${T('선택 항목 상태 변경:','Change status of selected:')}</span>
+    <button type="button" class="btn xs" data-bulkst="cancel"${n?'':' disabled'}>Cancel</button>
+    <button type="button" class="btn xs" data-bulkst="paycancel"${n?'':' disabled'}>Pay cancel</button>
+    <button type="button" class="btn xs" id="stdSelClear"${n?'':' disabled'}>${T('선택 해제','Clear selection')}</button>
+    <span style="color:var(--faint);font-size:11px">${T('Lv8+ · 확인 후 저장 · 감사로그 기록','Lv8+ · confirm before saving · audit-logged')}</span></div>`;}
+function bindStdBulk(box,pg){
+  const s=stdState;
+  const sync=()=>{const n=s.sel.size;const c=box.querySelector('#stdSelN');if(c)c.textContent=n;
+    box.querySelectorAll('[data-bulkst],#stdSelClear').forEach(b=>b.disabled=!n||!!s._bulkBusy);
+    const all=box.querySelector('#stdSelAll'),cbs=[...box.querySelectorAll('.std-sel:not([disabled])')];
+    if(all)all.checked=cbs.length>0&&cbs.every(x=>x.checked);};
+  box.querySelectorAll('.std-sel').forEach(cb=>cb.addEventListener('change',e=>{e.stopPropagation();
+    const id=+cb.dataset.sid;if(!id)return;if(cb.checked)s.sel.add(id);else s.sel.delete(id);sync();}));
+  const all=box.querySelector('#stdSelAll');
+  if(all)all.addEventListener('change',()=>{box.querySelectorAll('.std-sel:not([disabled])').forEach(cb=>{cb.checked=all.checked;
+    const id=+cb.dataset.sid;if(all.checked)s.sel.add(id);else s.sel.delete(id);});sync();});
+  const clr=box.querySelector('#stdSelClear');if(clr)clr.onclick=()=>{s.sel.clear();paintStd();};
+  box.querySelectorAll('[data-bulkst]').forEach(b=>b.onclick=()=>stdBulkStatus(b.dataset.bulkst));
+  sync();
+}
+async function stdBulkStatus(status){
+  const s=stdState;if(!s.sel||!s.sel.size||s._bulkBusy)return;   // 더블서밋 가드
+  if(['cancel','paycancel'].indexOf(status)<0)return;
+  const ids=[...s.sel].sort((a,b)=>a-b);
+  if(ids.length>200){toast(T('최대 200명','Max 200'),T('한 번에 200명까지 바꿀 수 있습니다.','Up to 200 students at a time.'),false);return;}
+  const rows=((REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[]);
+  const byId=new Map();rows.forEach(r=>{if(r[18])byId.set(+r[18],r);});
+  const lbl=status==='cancel'?'CANCEL':'PAY CANCEL';
+  const names=ids.slice(0,12).map(id=>{const r=byId.get(id);return '· '+(r?(r[2]||r[3]||''):'')+' #'+id+(r?' ('+condLegacy(r[11])+')':'');}).join('\n')+(ids.length>12?'\n… +'+(ids.length-12):'');
+  if(!confirm(T(`선택한 ${ids.length}명의 상태를 ${lbl} 로 바꿉니다.\n\n`,`Change the status of ${ids.length} selected students to ${lbl}.\n\n`)+names
+    +T('\n\n취소/납부취소 학생은 재학·통계에서 빠집니다. 진행할까요?','\n\nCancelled students drop out of enrolment and statistics. Continue?')))return;
+  // 멱등키: 같은 선택·상태를 다시 보내면(네트워크 재시도 등) 같은 키 → 서버가 처음 결과를 재생
+  const sig=status+':'+ids.join(',');
+  if(s._bulkSig!==sig){s._bulkSig=sig;s._bulkKey='stbulk:'+status+':'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+  s._bulkBusy=true;document.querySelectorAll('#stdBody [data-bulkst]').forEach(b=>b.disabled=true);
+  let j=null;
+  try{
+    const r=await fetch('/api/edit',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({op:'student_status_bulk',sidxs:ids,status,idem:s._bulkKey})});
+    j=await r.json().catch(()=>({ok:false,error:'bad_json'}));
+  }catch(e){j={ok:false,error:'network',message:T('네트워크 오류 — 다시 누르면 같은 요청으로 재시도합니다.','Network error — pressing again retries the same request.')};}
+  s._bulkBusy=false;
+  if(!j||!j.ok){toast(T('상태 변경 실패','Status change failed'),esc((j&&(j.message||j.error))||''),false);paintStd();return;}
+  s._bulkSig='';
+  (j.rows||[]).forEach(x=>{if(x.result==='ok'){const r=byId.get(+x.s_idx);if(r)r[11]=status;s.sel.delete(+x.s_idx);}
+    else if(x.result==='unchanged')s.sel.delete(+x.s_idx);});
+  const msg=T(`변경 ${j.changed||0}명 · 이미 같은 상태 ${j.unchanged||0}명`,`Changed ${j.changed||0} · already ${j.unchanged||0}`)
+    +(j.locked?T(` · 잠김 ${j.locked}명(과거 데이터는 테스트 모드에서 조회 전용 — 바뀌지 않음)`,` · locked ${j.locked} (past data is read-only in test mode — not changed)`):'')
+    +(j.failed?T(` · 실패 ${j.failed}명`,` · failed ${j.failed}`):'')+(j.replayed?T(' · (이미 처리된 요청)',' · (already processed)'):'');
+  toast(T('선택 항목 상태 변경','Bulk status change'),msg,!!(j.changed||j.unchanged)&&!j.failed&&!j.locked);
+  try{if(typeof _specCache==='object')Object.keys(_specCache).forEach(k=>delete _specCache[k]);}catch(_){}
+  paintStd();
+  try{liveSync({parts:['students'],force:true,quiet:true}).then(()=>{if(document.getElementById('stdBody'))paintStd();});}catch(_){}
+}
 function exportStd(){const f=stdFiltered();if(!f){toast('내보낼 데이터 없음','',false);return;}
   const P=stdState.pickup;                       // 수강등록관리: PICKUP + 항공정보(현재/변경전) 포함
   const H=['AGENCY','NAT','NAME','KOR','BIRTH','AGE','SEX','APPLY','DEPA',...(P?['PICKUP','PICKUP SCHEDULE','PICKUP(변경전)']:[]),'BEGIN','END','PERI','COURSE','DORM','CAMPUS','COND'];
@@ -2261,6 +2326,7 @@ R.moveboard=()=>{
     <span class="url">room_move_board</span>
     <span class="actions" style="margin-left:auto">
       <button class="btn primary" id="mvNew">＋ ${T('이동 등록','New move')}</button>
+      <button class="btn" id="mvGrpNew">👥 ${T('가족·단체 함께 이동','Family / group move')}</button>
       <button class="btn" id="mvReload">↻ ${T('새로고침','Reload')}</button>
       <a class="btn" href="/room-move-stayfacts-infographic" target="_blank" rel="noopener">📖 ${T('체류 확정정보 안내','Stay facts guide')}</a>
     </span></div>
@@ -2277,7 +2343,7 @@ R.moveboard=()=>{
   </div>
   <div class="chips" id="mvChips" style="margin-bottom:10px"></div>
   <div id="mvBody"><div class="note">${T('불러오는 중…','Loading…')}</div></div>
-  <div class="banner">${T('이동을 등록해도 <b>현재 방은 그대로</b> 유지됩니다. <b>[완료]</b> 를 눌러야 실제 배정이 바뀝니다 · 겹침·성별 충돌은 DB 가 거부합니다 · 예외 승인은 <b>Lv10 이상</b>.','Registering a move keeps the <b>current room</b> intact. Only <b>[Complete]</b> changes the actual assignment · overlaps and gender conflicts are rejected by the DB · exception approval requires <b>Lv10+</b>.')}</div>`;};
+  <div class="banner">${T('이동을 등록해도 <b>현재 방은 그대로</b> 유지됩니다. <b>[완료]</b> 를 눌러야 실제 배정이 바뀝니다 · 겹침·성별 구역 위반은 DB 가 거부하고, 이성이 있는 방은 경고를 확인하면 진행(확인 기록) · 예외 승인은 <b>Lv10 이상</b>.','Registering a move keeps the <b>current room</b> intact. Only <b>[Complete]</b> changes the actual assignment · overlaps and gender-zone violations are rejected by the DB; a room with the opposite gender can proceed after you confirm the warning (recorded) · exception approval requires <b>Lv10+</b>.')}</div>`;};
 
 R.moveboard__init=(root)=>{
   const $=id=>root.querySelector('#'+id);
@@ -2336,6 +2402,7 @@ R.moveboard__init=(root)=>{
   $('mvQ').addEventListener('keydown',e=>{if(e.key==='Enter')$('mvSearch').click();});
   $('mvReload').onclick=load;
   $('mvNew').onclick=()=>mvOpenForm(null,load);
+  $('mvGrpNew').onclick=()=>mvOpenGroupForm(load);
   load();
 };
 
@@ -2433,6 +2500,8 @@ function mvOpenForm(prefill,after){
   // 입력 중 실수로 닫히지 않게: 배경 클릭으로 닫지 않는다(입력칸에서 드래그해 밖에서 놓으면 저장 없이 사라지던 문제). ✕·취소로만 닫는다.
 
   let stu=null, lastVal=null, busy=false, stuOut='', famSug=null;
+  // 5.3 이성이 있는 방: 경고 대화상자에서 확인하면(gAck) 확인 상태로 다시 검사·저장한다(학생·침대·일시가 바뀌면 해제)
+  let gAck=false, gAckKey='';
   // 학생 검색(로컬 필터 — 이미 받아 둔 studentsFull 로 즉시 반응)
   const renderStuList=()=>{
     const q=($('mvStuQ').value||'').trim().toLowerCase();
@@ -2534,9 +2603,12 @@ function mvOpenForm(prefill,after){
     if(endD&&endD<$('mvDate').value){box.innerHTML=`<div class="mv-box err" style="color:var(--female)">⛔ ${T('배정 종료일이 이동일보다 빠릅니다.','End date is before the move date.')}</div>`;$('mvSave').disabled=true;return;}
     if($('mvRet').checked&&!retOk()){box.innerHTML=`<div class="mv-box err" style="color:var(--female)">⛔ ${T('원래 방 복귀: 퇴실일보다 앞선 배정 종료일이 필요합니다.','Return: needs an end date before checkout.')}</div>`;$('mvSave').disabled=true;return;}
     famSug=null;                          // 날짜·침대가 바뀌면 가족 추천도 다시
+    const ak=[stu.sid,$('mvBed').value,plannedAt(),endD].join('|');
+    if(ak!==gAckKey){gAck=false;gAckKey=ak;}
     box.innerHTML=`<div class="note">${T('검사 중…','Checking…')}</div>`;
     const qs=new URLSearchParams({op:'validate',s_idx:stu.sid,to_r_idx:$('mvBed').value,at:plannedAt()});
     if(endD)qs.set('end_date',endD);
+    if(gAck)qs.set('gender_ack','1');
     const j=await mvGet(qs.toString());
     if(!j.ok){box.innerHTML=`<div class="note" style="color:var(--female)">${esc(j.message||j.error)}</div>`;$('mvSave').disabled=true;return;}
     lastVal=j.validate;
@@ -2560,6 +2632,17 @@ function mvOpenForm(prefill,after){
         <div style="margin-top:6px"><button type="button" class="btn" id="mvUseUntil">${T(`배정 종료일을 ${until} 로`,`Set end date to ${until}`)}</button></div></div>`;
       const ub=$('mvUseUntil');if(ub)ub.onclick=()=>{$('mvEnd').value=until;$('mvEndSame').checked=false;check();};
     }
+    // 5.3: 차단이 '이성 재실(확인 가능)'뿐이면 경고 대화상자로 확인받고 진행할 수 있게 한다
+    const ackB=(lastVal.blocks||[]).filter(x=>x.ackable);
+    if(!gAck&&ackB.length&&ackB.length===nb){
+      box.innerHTML+=`<div class="mv-box warn" style="margin-top:6px">⚠ ${T('이성이 있는 방입니다. 가족 등 함께 지내도 되는 경우에만 확인 후 진행하세요. 확인한 사람·시각은 감사로그에 남습니다.','This room has a student of the opposite gender. Proceed only if they may stay together (e.g. family). Who confirmed and when is recorded in the audit log.')}
+        <div style="margin-top:6px"><button type="button" class="btn" id="mvGAck" style="border-color:#ca8a04;color:#ca8a04">⚠ ${T('확인하고 진행','Confirm and proceed')}</button></div></div>`;
+      const gb=$('mvGAck');if(gb)gb.onclick=()=>{
+        if(!confirm(T('이성 재실 경고\n\n','Opposite-gender warning\n\n')+ackB.map(x=>'· '+x.message).join('\n')
+          +T('\n\n가족 등 같은 방을 써도 되는 관계임을 확인했습니까? 확인하면 이 이동을 진행할 수 있고, 확인 기록이 남습니다.','\n\nHave you confirmed they may share the room (e.g. family)? If you confirm, this move can proceed and your confirmation is recorded.')))return;
+        gAck=true;check();};
+    }
+    if(gAck)box.innerHTML+=`<div class="note" style="margin-top:6px;color:#ca8a04">⚠ ${T('이성 재실을 확인하고 진행합니다(저장 시 확인 기록).','Opposite-gender occupancy confirmed (recorded on save).')}</div>`;
     mvFamilyPanel();
     if($('mvRet').checked)box.innerHTML+=`<div class="note" style="margin-top:6px">↩ ${T('복귀 구간(원래 방)은 등록할 때 서버가 함께 검사합니다. 막히면 아무것도 저장되지 않습니다.','The return leg (original room) is checked by the server on save; if it is blocked nothing is saved.')}</div>`;
     $('mvExWrap').style.display=nw?'':'none';
@@ -2659,8 +2742,9 @@ function mvOpenForm(prefill,after){
       // 복귀 이동: 종료일 다음날 같은 시각에 원래 침대로(서버가 두 이동을 한 트랜잭션으로 만든다)
       return_to_origin:!!$('mvRet').checked,
       return_at:$('mvRet').checked&&retDay()?`${retDay()}T${$('mvTime').value||'09:30'}:00+08:00`:null,
+      gender_ack:gAck,                    // 5.3 이성 재실 경고 확인(서버가 감사로그에 남김)
       // 멱등키: 같은 학생·침대·시각의 재전송은 서버가 최초 결과를 재생한다(중복 등록 없음)
-      idem:`mv:${stu.sid}:${$('mvBed').value}:${plannedAt()}:${$('mvEnd').value||''}${$('mvRet').checked?':r':''}`.replace(/[^\w:.-]/g,'')};
+      idem:`mv:${stu.sid}:${$('mvBed').value}:${plannedAt()}:${$('mvEnd').value||''}${$('mvRet').checked?':r':''}${gAck?':g':''}`.replace(/[^\w:.-]/g,'')};
     const now=$('mvNow').checked, day=$('mvDate').value, today=mvToday();
     if(now&&day<=today&&!confirm(T('이동일이 오늘(또는 지난 날짜)입니다.\n등록 → 확정 → 완료까지 한 번에 처리해 실제 방을 바꿉니다. 되돌릴 수 없습니다. 진행할까요?',
         'The move date is today (or past).\nThis registers, confirms and completes the move, changing the actual room. It cannot be undone. Continue?'))){
@@ -2708,6 +2792,196 @@ function mvOpenForm(prefill,after){
   if(prefill.sid)pickStu(+prefill.sid);
   else if(prefill.name){$('mvStuQ').value=prefill.name;renderStuList();}
   else check();
+}
+// ── 👥 가족·단체 함께 이동 (2026-12-23, 감사 5.4) ───────────────────────────────
+//  여러 학생을 골라 묶음(가족 family / 단체 group)으로 만들고 한 번에 이동 등록한다.
+//  서버(app.room_family_move_create)가 한 트랜잭션으로 처리 — 한 명이라도 막히면 아무것도 저장하지 않는다.
+//  이성 재실(5.3)은 묶음 전체에 대해 경고 대화상자로 한 번 확인받는다(같은 방에 다른 성별 구성원이 함께 들어가는 경우 포함).
+function mvOpenGroupForm(after){
+  let beds=mvBeds();const studs=mvStudents();
+  if(!beds.length){toast(T('배치도 필요','Batch chart needed'),T('기숙사 현황(배치도)을 한 번 열어 방·침대 정보를 불러오세요.','Open Dormitory Status once to load rooms/beds.'),false);return;}
+  const groups=[...new Set(beds.map(b=>b.gname))];
+  const d1=new Date();d1.setDate(d1.getDate()+1);
+  const ov=el('div','modal-ov');
+  ov.innerHTML=`<div class="modal mvm" style="max-width:860px">
+    <div class="modal-h"><b>👥 ${T('가족·단체 함께 이동','Family / group move')}</b><button class="modal-x" data-x>✕</button></div>
+    <div class="modal-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 14px">
+        <div><label class="mv-lb">${T('묶음 유형','Type')}</label>
+          <select id="mvgType" class="rs-ctrl" style="width:100%"><option value="group">${T('단체 (Group)','Group')}</option><option value="family">${T('가족 (Family)','Family')}</option></select></div>
+        <div style="grid-column:span 2"><label class="mv-lb">${T('묶음 이름','Group name')}</label>
+          <input id="mvgLabel" class="rs-ctrl" style="width:100%" maxlength="100" placeholder="${T('예: OO유학원 단체 / 김OO 가족','e.g. ABC agency group / Kim family')}"></div>
+        <div><label class="mv-lb">${T('이동 예정일 · 시각','Planned date · time')}</label>
+          <div style="display:flex;gap:6px"><input id="mvgDate" type="date" class="rs-ctrl" style="flex:1" value="${d1.toISOString().slice(0,10)}">
+          <input id="mvgTime" type="time" class="rs-ctrl" style="width:100px" value="09:30"></div></div>
+        <div><label class="mv-lb">${T('배정 종료일 (비우면 각자 퇴실일)','Assignment end (blank = each checkout)')}</label>
+          <input id="mvgEnd" type="date" class="rs-ctrl" style="width:100%"></div>
+        <div><label class="mv-lb">${T('이동 사유','Reason')}</label><input id="mvgReason" class="rs-ctrl" style="width:100%" maxlength="200"></div>
+        <div style="grid-column:1/-1"><label class="mv-lb">${T('학생 추가 (이름 검색)','Add students (search by name)')}</label>
+          <input id="mvgQ" class="rs-ctrl" style="width:100%" placeholder="${T('이름 2글자 이상','Type 2+ letters')}" autocomplete="off">
+          <div id="mvgList" class="mv-list"></div></div>
+        <div><label class="mv-lb">${T('이동할 구역','Target group')}</label>
+          <select id="mvgGrp" class="rs-ctrl" style="width:100%"><option value="">${T('선택','Select')}</option>${groups.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div>
+        <div><label class="mv-lb">${T('방','Room')}</label><select id="mvgRoom" class="rs-ctrl" style="width:100%" disabled></select></div>
+        <div><label class="mv-lb">&nbsp;</label><button type="button" class="btn" id="mvgFill" style="width:100%">⤵ ${T('이 방 빈 침대에 배정','Fill free beds of this room')}</button></div>
+      </div>
+      <div id="mvgMem" style="margin-top:12px"></div>
+      <div id="mvgChk" style="margin-top:10px"></div>
+      <div id="mvgExWrap" style="display:none;margin-top:8px">
+        <label class="mv-lb">${T('예외 사유 (필수)','Exception reason (required)')}</label>
+        <input id="mvgEx" class="rs-ctrl" style="width:100%" maxlength="500">
+        <div class="note" style="margin:6px 0 0">${T('경고가 있는 이동은 <b>Lv10 이상 승인</b> 후에만 확정할 수 있습니다.','A move with warnings can only be confirmed after <b>Lv10+ approval</b>.')}</div></div>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:12.5px;cursor:pointer">
+        <input type="checkbox" id="mvgNow" style="margin-top:2px">
+        <span>${T('<b>등록 후 바로 확정·완료</b> — 이동일이 오늘이거나 지났으면 실제 방이 즉시 바뀝니다(되돌릴 수 없음).','<b>Confirm & complete right away</b> — if the date is today or past, rooms change immediately (irreversible).')}</span></label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+        <button class="btn" data-x>${T('취소','Cancel')}</button>
+        <button class="btn" id="mvgCheck">🔍 ${T('전체 충돌 검사','Check all')}</button>
+        <button class="btn primary" id="mvgSave" disabled>${T('함께 이동 등록','Register group move')}</button>
+      </div>
+    </div></div>`;
+  document.body.appendChild(ov);
+  const $=id=>ov.querySelector('#'+id);
+  const close=()=>ov.remove();
+  ov.querySelectorAll('[data-x]').forEach(x=>x.onclick=close);
+  let mem=[], busy=false, gAck=false, checked=null;   // mem: [{sid,name,sex,room,rid,label,res}]
+  const plannedAt=()=>{const d=$('mvgDate').value,t=$('mvgTime').value||'09:30';return d?`${d}T${t}:00+08:00`:'';};
+  const bedLabel=rid=>{const b=beds.find(x=>x.rid===+rid);return b?`${b.gname} ${b.room} · Bed ${b.bed}`:'#'+rid;};
+  const reset=()=>{checked=null;gAck=false;$('mvgSave').disabled=true;$('mvgChk').innerHTML='';};
+  // 같은 방에 다른 성별 구성원이 함께 들어가는가(화면 판정 — 서버는 기존 재실자만 본다)
+  const mixedRooms=()=>{const by={};mem.forEach(m=>{const b=beds.find(x=>x.rid===+m.rid);if(!b)return;const k=b.gname+'|'+b.room;(by[k]=by[k]||new Set()).add((m.sex||'').toUpperCase());});
+    return Object.keys(by).filter(k=>by[k].has('M')&&by[k].has('F')).map(k=>k.replace('|',' '));};
+  const paint=()=>{
+    const box=$('mvgMem');
+    if(!mem.length){box.innerHTML=`<div class="note">${T('학생을 추가하고, 구역·방을 고른 뒤 [이 방 빈 침대에 배정]을 누르세요. 여러 방에 나눠 배정할 수 있습니다.','Add students, pick a group/room and press [Fill free beds]. You can spread members over several rooms.')}</div>`;return;}
+    box.innerHTML=`<div class="twrap"><table class="grid"><thead><tr><th>#</th><th>${T('학생','Student')}</th><th>SEX</th><th>${T('현재 방','From')}</th><th>${T('이동할 침대','To bed')}</th><th>${T('검사','Check')}</th><th></th></tr></thead><tbody>`
+      +mem.map((m,i)=>{const r=m.res;
+        const st=!r?'—':r.err?`<span style="color:var(--female)">⛔ ${esc(r.err)}</span>`
+          :(r.blocks||[]).length?(r.blocks||[]).map(x=>`<div style="color:${x.ackable?'#ca8a04':'var(--female)'}">${x.ackable?'⚠':'⛔'} ${esc(x.message)}</div>`).join('')
+          :(r.warnings||[]).length?(r.warnings||[]).map(x=>`<div style="color:#ca8a04">⚠ ${esc(x.message)}</div>`).join('')
+          :`<span style="color:var(--good)">✔</span>`;
+        return `<tr><td class="mono">${i+1}</td><td>${esc(m.name)}</td><td class="mono">${esc((m.sex||'').toUpperCase())}</td><td class="mono">${esc(m.room||'—')}</td>
+          <td class="mono">${m.rid?esc(bedLabel(m.rid))+` <button type="button" class="btn xs" data-unbed="${i}">✕</button>`:'<span style="color:var(--faint)">'+T('미지정','not set')+'</span>'}</td>
+          <td style="font-size:11.5px">${st}</td><td><button type="button" class="btn xs" data-rm="${i}">${T('빼기','Remove')}</button></td></tr>`;}).join('')
+      +`</tbody></table></div>`;
+    box.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{mem.splice(+b.dataset.rm,1);reset();paint();});
+    box.querySelectorAll('[data-unbed]').forEach(b=>b.onclick=()=>{mem[+b.dataset.unbed].rid=0;reset();paint();});
+  };
+  $('mvgQ').addEventListener('input',()=>{
+    const q=$('mvgQ').value.trim().toLowerCase(),box=$('mvgList');
+    if(q.length<2){box.innerHTML='';return;}
+    box.innerHTML=studs.filter(s=>(s.name+' '+s.kor).toLowerCase().includes(q)&&!mem.some(m=>m.sid===s.sid)).slice(0,12)
+      .map(s=>`<button type="button" class="mv-opt" data-sid="${s.sid}">${esc(s.name)}${s.kor?' · '+esc(s.kor):''}
+        <small>${esc((s.sex||'').toUpperCase())} · ${esc((s.nat||'').toUpperCase())} · ${esc(s.room||T('방 미상','room?'))} · ~${esc(s.end||'')}</small></button>`).join('');
+    box.querySelectorAll('.mv-opt').forEach(b=>b.onclick=()=>{
+      if(mem.length>=30){toast(T('최대 30명','Max 30'),'',false);return;}
+      const s=studs.find(x=>x.sid===+b.dataset.sid);if(!s)return;
+      mem.push({sid:s.sid,name:s.name||('#'+s.sid),sex:s.sex,room:s.room,start:s.start,end:s.end,rid:0,res:null});
+      $('mvgQ').value='';box.innerHTML='';reset();paint();});
+  });
+  $('mvgGrp').onchange=()=>{const g=$('mvgGrp').value;const rooms=[...new Set(beds.filter(b=>b.gname===g).map(b=>b.room))];
+    $('mvgRoom').innerHTML=`<option value="">${T('선택','Select')}</option>`+rooms.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join('');
+    $('mvgRoom').disabled=!rooms.length;};
+  // 고른 방의 빈 침대(이동일~종료일 내내 비어 있는 침대)를 침대 미지정 구성원에게 순서대로
+  $('mvgFill').onclick=()=>{
+    const g=$('mvgGrp').value,r=$('mvgRoom').value,day=$('mvgDate').value;
+    if(!g||!r||!day){toast(T('방 선택','Pick a room'),T('구역·방·이동일을 먼저 고르세요.','Pick group, room and date first.'),false);return;}
+    const todo=mem.filter(m=>!m.rid);if(!todo.length){toast(T('배정할 학생 없음','Nobody to place'),T('침대가 지정되지 않은 학생이 없습니다.','Every member already has a bed.'),false);return;}
+    const used=new Set(mem.map(m=>+m.rid).filter(Boolean));
+    let n=0;
+    beds.filter(b=>b.gname===g&&b.room===r&&!used.has(b.rid)).forEach(b=>{
+      const m=todo[n];if(!m)return;
+      if(mvBedOcc(b,day,m.sid))return;
+      const end=$('mvgEnd').value||(m.end||'').slice(0,10),u=mvBedFreeUntil(b,day,m.sid);
+      if(u&&end&&u<end)return;                                   // 기간 중간에 다른 예약이 있는 침대는 건너뜀
+      m.rid=b.rid;n++;});
+    if(n<todo.length)toast(T('빈 침대 부족','Not enough free beds'),T(`${n}명만 배정했습니다. 나머지는 다른 방을 골라 다시 누르세요.`,`Placed ${n}. Pick another room for the rest.`),false);
+    reset();paint();
+  };
+  ['mvgDate','mvgTime','mvgEnd'].forEach(id=>$(id).addEventListener('change',()=>{reset();paint();}));
+  async function checkAll(ack){
+    if(!mem.length||mem.some(m=>!m.rid)||!plannedAt()){$('mvgChk').innerHTML=`<div class="note" style="color:var(--female)">${T('모든 학생에게 침대를 지정하세요.','Assign a bed to every member.')}</div>`;return;}
+    const endD=$('mvgEnd').value;
+    if(endD&&endD<$('mvgDate').value){$('mvgChk').innerHTML=`<div class="mv-box err" style="color:var(--female)">⛔ ${T('배정 종료일이 이동일보다 빠릅니다.','End date is before the move date.')}</div>`;return;}
+    $('mvgChk').innerHTML=`<div class="note">${T('검사 중…','Checking…')}</div>`;$('mvgSave').disabled=true;
+    for(const m of mem){
+      const qs=new URLSearchParams({op:'validate',s_idx:m.sid,to_r_idx:m.rid,at:plannedAt()});
+      if(endD)qs.set('end_date',endD);if(ack)qs.set('gender_ack','1');
+      const j=await mvGet(qs.toString());
+      m.res=j.ok?(j.validate||{}):{err:j.message||j.error||'error'};
+    }
+    gAck=!!ack;
+    const all=mem.map(m=>m.res||{});
+    const hard=all.some(r=>r.err||(r.blocks||[]).some(x=>!x.ackable));
+    const ackable=all.some(r=>(r.blocks||[]).some(x=>x.ackable));
+    const mixed=mixedRooms();
+    const nw=all.reduce((a,r)=>a+((r.warnings||[]).length),0);
+    const ni=all.reduce((a,r)=>a+((r.info_required||[]).length),0);
+    const box=$('mvgChk');
+    let h='';
+    if(hard)h+=`<div class="mv-box err" style="color:var(--female)">⛔ ${T('막힌 학생이 있습니다(표의 ⛔ 참고). 침대를 바꾸거나 학생을 빼세요.','Some members are blocked (see ⛔). Change their bed or remove them.')}</div>`;
+    if(!hard&&!gAck&&(ackable||mixed.length)){
+      h+=`<div class="mv-box warn">⚠ ${T('이성이 함께 지내게 되는 방이 있습니다','Opposite genders would share a room')}${mixed.length?' ('+esc(mixed.join(', '))+')':''}. ${T('가족 등 함께 지내도 되는 경우에만 확인 후 진행하세요. 확인 기록이 남습니다.','Proceed only if they may stay together (e.g. family). Your confirmation is recorded.')}
+        <div style="margin-top:6px"><button type="button" class="btn" id="mvgAck" style="border-color:#ca8a04;color:#ca8a04">⚠ ${T('확인하고 진행','Confirm and proceed')}</button></div></div>`;
+    }
+    if(gAck)h+=`<div class="note" style="color:#ca8a04">⚠ ${T('이성 재실을 확인하고 진행합니다(저장 시 확인 기록).','Opposite-gender occupancy confirmed (recorded on save).')}</div>`;
+    if(ni)h+=`<div class="mv-box info">❓ ${T('확인 필요 정보가 있어 등록은 되지만 확정은 정보를 채운 뒤 가능합니다.','Some info is missing: you can register, but confirming needs it.')}</div>`;
+    if(!hard&&!nw&&!ni&&!(ackable||mixed.length)||(!hard&&gAck&&!nw&&!ni))h+=`<div class="mv-box ok" style="color:var(--good)">✔ ${T('충돌 없음','No conflicts')}</div>`;
+    box.innerHTML=h;
+    $('mvgExWrap').style.display=nw?'':'none';
+    checked=!hard&&(gAck||!(ackable||mixed.length));
+    $('mvgSave').disabled=!checked;
+    const ab=$('mvgAck');if(ab)ab.onclick=()=>{
+      if(!confirm(T('이성 재실 경고\n\n','Opposite-gender warning\n\n')
+        +[].concat(...all.map(r=>(r.blocks||[]).filter(x=>x.ackable).map(x=>'· '+x.message)),mixed.map(k=>'· '+k+T(' — 구성원 남녀 함께',' — mixed-gender members'))).join('\n')
+        +T('\n\n가족 등 같은 방을 써도 되는 관계임을 확인했습니까? 확인하면 진행할 수 있고, 확인 기록이 남습니다.','\n\nHave you confirmed they may share the room (e.g. family)? If you confirm, you can proceed and your confirmation is recorded.')))return;
+      checkAll(true);};
+    paint();
+  }
+  $('mvgCheck').onclick=()=>checkAll(gAck);
+  $('mvgSave').onclick=async()=>{
+    if(busy||!checked)return;                       // 더블서밋 가드
+    const nw=mem.reduce((a,m)=>a+(((m.res||{}).warnings||[]).length),0);
+    if(nw&&!($('mvgEx').value||'').trim()){toast(T('예외 사유 필요','Reason required'),T('경고를 넘기려면 사유를 입력해야 합니다.','Enter a reason to override the warnings.'),false);return;}
+    const now=$('mvgNow').checked,day=$('mvgDate').value,today=mvToday();
+    const type=$('mvgType').value;
+    if(!confirm(T(`${mem.length}명을 ${type==='family'?'가족':'단체'} 묶음으로 함께 이동 등록합니다.\n\n`,`Register ${mem.length} members as one ${type} move:\n\n`)
+      +mem.map(m=>`· ${m.name} → ${bedLabel(m.rid)}`).join('\n')
+      +T('\n\n한 명이라도 막히면 아무것도 저장되지 않습니다.','\n\nIf any one is blocked, nothing is saved.')
+      +(now&&day<=today?T('\n이동일이 오늘(또는 지난 날짜)이라 실제 방이 바로 바뀝니다(되돌릴 수 없음).','\nThe date is today (or past): rooms change immediately (irreversible).'):'')
+      +T('\n\n진행할까요?','\n\nContinue?')))return;
+    busy=true;$('mvgSave').disabled=true;
+    const plan=mem.map(m=>({s_idx:m.sid,to_r_idx:+m.rid}));
+    // 멱등키: 같은 구성·침대·일시의 재전송은 서버가 처음 결과를 돌려준다(묶음 중복 생성 없음)
+    const sig=plan.map(p=>p.s_idx+'-'+p.to_r_idx).sort().join('.')+'|'+plannedAt()+'|'+($('mvgEnd').value||'')+'|'+type+(gAck?'|g':'');
+    let h=5381;for(let i=0;i<sig.length;i++)h=((h<<5)+h+sig.charCodeAt(i))>>>0;
+    const body={op:'family_create',moves:plan,planned_move_at:plannedAt(),end_date:$('mvgEnd').value||null,
+      move_reason:$('mvgReason').value.trim()||null,exception_reason:($('mvgEx').value||'').trim()||null,
+      group_type:type,group_label:$('mvgLabel').value.trim()||null,gender_ack:gAck,
+      idem:`grp:${h.toString(36)}:${plan.length}:${day}`};
+    const j=await mvPost(body);
+    if(!j.ok){
+      busy=false;$('mvgSave').disabled=false;
+      if(j.error==='need_exception_reason')$('mvgExWrap').style.display='';
+      const det=[].concat(j.blocks||[],j.warnings||[]).map(x=>x.message).join(' / ');
+      const who=j.family_failed_s_idx?((mem.find(m=>m.sid===+j.family_failed_s_idx)||{}).name||'#'+j.family_failed_s_idx)+': ':'';
+      toast(T('함께 이동 실패','Group move failed'),esc(who+(j.message||j.error||''))+(det?' — '+esc(det):''),false);return;}
+    let msg=j.replayed?T('이미 등록된 묶음입니다.','Already registered.'):T(`${j.count}명 함께 이동을 등록했습니다 (묶음 #${j.group_id}).`,`Registered ${j.count} moves (group #${j.group_id}).`);
+    if(now){
+      let bad=0;
+      for(const mid of (j.move_ids||[])){
+        const c=await mvPost({op:'confirm',move_id:mid});
+        if(!c.ok){bad++;continue;}
+        if(day<=today){const d=await mvPost({op:'complete',move_id:mid,actual_move_at:plannedAt()});if(!d.ok)bad++;}
+      }
+      msg+=bad?T(` · ${bad}건은 [방 이동 관리]에서 확정/완료하세요.`,` · ${bad} need confirm/complete in [Room Moves].`)
+             :day<=today?T(' · 확정·완료되었습니다.',' · confirmed & completed.'):T(' · 확정되었습니다.',' · confirmed.');
+    }
+    busy=false;
+    toast(T('함께 이동','Group move'),msg,true);
+    close();if(after)after();
+  };
+  paint();
 }
 // 필리핀 현지 날짜(YYYY-MM-DD)
 function mvToday(){return new Date(Date.now()+8*3600e3).toISOString().slice(0,10);}
@@ -2797,6 +3071,50 @@ function unasFiltered(){const b=unasBase();if(!b||b==='noflags')return b;
   // 입국일 오름차순(이미 입국한 학생이 맨 위), 입국일 없는 건 맨 뒤
   return f.slice().sort((x,y)=>(x.dd==null?1e9:x.dd)-(y.dd==null?1e9:y.dd));}
 const unasDday=dd=>dd==null?'—':dd===0?'D-DAY':dd>0?'D-'+dd:'D+'+(-dd);
+// ── 5.7 (2026-12-23) 로그인 직후 기숙사 미배정 학생 팝업 — 직원(Lv7+)만 ───────────────────────────
+//  판정은 unasRows() 그대로 + 정상(normal) 상태의 실제 학생만(방막기 isRoomBlocker·가상계정 room 제외), 시작일 가까운 순.
+//  '오늘 다시 보지 않기' = localStorage(계정|오늘). 같은 탭 세션에서는 한 번만 띄운다(새로고침마다 뜨지 않게).
+const UNAS_POP_HIDE='smeag_unas_pop_hide', UNAS_POP_SHOWN='smeag_unas_pop_shown';
+window.unasLoginPopup=async function(lvl){
+  try{
+    const lv=Number(lvl!=null?lvl:window.SMEAG_LV)||0;
+    if(lv<7||(typeof isAgencyAcct==='function'&&isAgencyAcct()))return;
+    const who=(typeof sessionUser==='function'&&sessionUser())||'',key=who+'|'+unasToday();
+    try{if(localStorage.getItem(UNAS_POP_HIDE)===key||sessionStorage.getItem(UNAS_POP_SHOWN)===key)return;}catch(_){}
+    try{await liveSync({parts:['students','roomstat'],quiet:true});}catch(_){}
+    if(Number(window.SMEAG_LV||0)<7)return;                       // 기다리는 사이 로그아웃
+    const all=unasRows();if(!Array.isArray(all))return;
+    const ok=d=>/^\d{4}-\d\d-\d\d$/.test(d||'');
+    const list=all.filter(o=>(''+(o.r[11]||'')).toLowerCase()==='normal'&&!unasIsVirtual(o.r)&&!isRoomBlocker(o.r))
+      .sort((a,b)=>{const x=ok(a.r[8])?a.r[8]:'9999',y=ok(b.r[8])?b.r[8]:'9999';return x<y?-1:x>y?1:0;});
+    if(!list.length||document.getElementById('unasPop'))return;
+    try{sessionStorage.setItem(UNAS_POP_SHOWN,key);}catch(_){}
+    const today=unasToday(),MAX=60;
+    const ov=el('div','modal-ov');ov.id='unasPop';
+    ov.innerHTML=`<div class="modal" style="max-width:820px">
+      <div class="modal-h"><b>🛏 ${T('기숙사 미배정 학생','Students without a dorm room')} — ${list.length}${T('명','')}</b><button class="modal-x" data-x>✕</button></div>
+      <div class="modal-body">
+        <div class="note" style="margin:0 0 8px">${T('정상(NORMAL) 상태로 재학 중이거나 입학 예정인데 아직 방이 없는 학생입니다 · 시작일 가까운 순 · 방막기·가상 계정 제외','NORMAL students who are enrolled or arriving but have no room yet · nearest start date first · room blocks / virtual accounts excluded')}</div>
+        <div class="twrap" style="max-height:52vh"><table class="grid"><thead><tr><th>${T('시작','START')}</th><th>${T('입국','ARRIVAL')}</th><th>${T('이름','NAME')}</th><th>NAT</th><th>SEX</th><th>${T('종료','END')}</th><th>CAMPUS</th><th>AGENCY</th></tr></thead><tbody>
+        ${list.slice(0,MAX).map(o=>{const r=o.r,late=ok(r[8])&&r[8]<=today;
+          return `<tr><td class="mono"${late?' style="color:var(--female);font-weight:700"':''}>${esc(r[8]||'—')}</td><td class="mono">${esc(unasDday(o.dd))}</td><td>${esc(r[2]||r[3]||'')}</td><td class="mono">${esc((r[1]||'').toUpperCase())}</td><td class="mono">${esc((r[5]||'').toUpperCase())}</td><td class="mono">${esc(r[9]||'—')}</td><td>${esc(r[14]||'—')}</td><td>${esc(r[0]||'—')}</td></tr>`;}).join('')}
+        </tbody></table></div>
+        ${list.length>MAX?`<div class="note" style="margin:6px 0 0">${T(`외 ${list.length-MAX}명 — 미배정 학생 화면에서 모두 볼 수 있습니다.`,`+${list.length-MAX} more — see the Unassigned Students screen.`)}</div>`:''}
+        <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
+          <label style="display:flex;gap:6px;align-items:center;font-size:12.5px;cursor:pointer"><input type="checkbox" id="unasPopHide"> ${T('오늘 다시 보지 않기','Don\'t show again today')}</label>
+          <span style="flex:1"></span>
+          <button class="btn" id="unasPopGo">🛏 ${T('미배정 학생 화면 열기','Open Unassigned Students')}</button>
+          <button class="btn primary" data-x>${T('닫기','Close')}</button>
+        </div>
+      </div></div>`;
+    document.body.appendChild(ov);
+    const close=()=>{try{if(ov.querySelector('#unasPopHide').checked)localStorage.setItem(UNAS_POP_HIDE,key);}catch(_){}ov.remove();};
+    ov.querySelectorAll('[data-x]').forEach(x=>x.onclick=close);
+    ov.querySelector('#unasPopGo').onclick=()=>{close();
+      try{for(const c in MENU){const hit=(MENU[c]||[]).find(x=>x&&x.k==='unassigned');
+        if(hit&&(typeof menuAllowed!=='function'||menuAllowed(hit))){curCat=c;curKey='unassigned';curMenu=hit;goMenu();break;}}}catch(_){}};
+  }catch(e){/* 팝업은 보조 기능 — 실패해도 로그인 흐름에 영향 없음 */}
+};
 R.unassigned=(m)=>`
   <div class="ph"><h1>${mlabel(m)}</h1><span class="sub">${T('체류중·입국예정인데 객실이 없는 학생 — 입국일 순','Current / arriving students without a room — by arrival date')}</span><span class="url">${m.u}</span>
     <span class="actions" style="margin-left:auto"><button class="btn" id="unasReload">${T('↻ 새로고침','↻ Refresh')}</button> <button class="btn primary" id="unasExcel">📊 EXCEL</button></span></div>
@@ -3339,7 +3657,7 @@ R.changelog = function (m) {
   var rows = (D && D.rows) || [], mgrs = (D && D.managers) || [], f = (D && D.filters) || clState;
 
   var head = '<div class="ph"><h1>' + T('BACK-UP LOG (통합 감사로그)','BACK-UP LOG (audit trail)') + '</h1>'
-    + '<span class="sub">' + T('레거시 방변경이력 + 신전산 쓰기/접속 로그','Legacy room-change log + new-system write/auth log') + '</span>'
+    + '<span class="sub">' + T('레거시 방변경이력 + 신전산 방배정·방이동·방막기·빈방 처리 + 쓰기/접속 로그','Legacy room-change log + new-system room assign/move/block/clear + write/auth log') + '</span>'
     + '<span class="url">' + esc((m && m.u) || 'room_change_log.php') + '</span>'
     + '<span class="actions" style="margin-left:auto"><button class="btn" data-tblexcel="BACKUP_LOG">📊 EXCEL</button></span></div>';
 
@@ -3373,8 +3691,9 @@ R.changelog = function (m) {
 
   // ── 표 ────────────────────────────────────────────────────────────────────
   var srcPill = function (s) {
-    var c = s === 'LEGACY' ? 'neutral' : (s === 'APP_WRITE' ? 'install' : 'good');
-    var t = s === 'LEGACY' ? T('레거시','LEGACY') : (s === 'APP_WRITE' ? T('신전산 저장','WRITE') : T('신전산 접속','ADMIN'));
+    var c = s === 'LEGACY' ? 'neutral' : (s === 'APP_WRITE' ? 'install' : (s === 'APP_ROOM' ? 'warn' : 'good'));
+    // APP_ROOM(5.10): 신전산 방배정·방이동·방막기/해제·퇴실/빈방 처리 기록(app.v_room_ops_log)
+    var t = s === 'LEGACY' ? T('레거시','LEGACY') : (s === 'APP_WRITE' ? T('신전산 저장','WRITE') : (s === 'APP_ROOM' ? T('신전산 방처리','ROOM OPS') : T('신전산 접속','ADMIN')));
     return '<span class="pill ' + c + '">' + esc(t) + '</span>';
   };
   var body = rows.length ? rows.map(function (c) {
@@ -12479,6 +12798,8 @@ function liveMonthRefresh(){liveSync({parts:['roomstat'],quiet:true}).then(st=>{
     }catch(e){}
     // 센터 목록(app.centers) — 로그인 직후 한 번 불러 등록·필터 선택지에 쓴다(실패 시 고정 목록)
     try{ if(typeof window.loadCenters === "function") window.loadCenters(true); }catch(e){}
+    // 5.7 로그인 직후 기숙사 미배정 학생 팝업(직원 Lv7+, 오늘 다시 보지 않기 지원)
+    try{ if(typeof window.unasLoginPopup === "function") setTimeout(function(){ window.unasLoginPopup(lvl); }, 600); }catch(e){}
   }
 
   // ── 로그인 처리 ─────────────────────────────────────────────────────
