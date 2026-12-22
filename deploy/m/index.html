@@ -1522,7 +1522,8 @@ function mmStudents(){
     .map(r=>({sid:+r[18],name:r[2]||r[3]||'',kor:r[3]||'',sex:r[5]||'',nat:r[1]||'',start:String(r[8]||'').slice(0,10),end:r[9]||'',room:r[13]||''}));
 }
 async function mmRefresh(){
-  try{await mvLiveSync({k:'roomstat'},true);}catch(e){}
+  try{await mvLiveSync({k:'roomstat'},true);}catch(e){}                      // 배치도 + 학생(객실·HAS_ROOM)
+  try{if(typeof CUR!=='undefined'&&CUR&&CUR.k!=='roomstat')await mvLiveSync(CUR,true);}catch(e){}   // 지금 화면 조각도
   try{if(typeof render==='function'&&typeof CUR!=='undefined')render(CUR);}catch(e){}
 }
 // o: {sid, name, rid, title}

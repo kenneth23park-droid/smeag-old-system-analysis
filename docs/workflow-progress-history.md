@@ -1240,3 +1240,16 @@
 - `deploy/new-data-space-infographic.html` (EN/한, 기존 인포그래픽 템플릿): 왜 바꿨나(12-18 잠금 → 저장 실패, Hong Seul) · 동작 방식(과거 데이터 잠금 + 신전산 새 공간, 화면은 합쳐서) · 신규/과거 학생별 가능 작업표 · 기억할 점(12-18 전 테스트 학생 5명) · 검증.
 - 나레이션 ElevenLabs Hope(Natural, Clear and Calm, eleven_multilingual_v2): audio/new_data_space_hope_ko.mp3(1:42) · _en.mp3(1:36).
 - 「변경·환불·홀딩 접수」 헤더에 「🗄 새 데이터 저장 안내」 버튼 추가. 로컬 Chrome 렌더 확인(오류 0).
+
+### 2026-12-22 방배정 후 자동 새로고침
+- 원인: 저장 후 `mvRefreshBoard()`가 배치도(roomstat)만 재조회 → 미배정 목록·수강등록 화면(학생 데이터의 객실·HAS_ROOM 판정 사용)은 ↻ 전까지 그대로였음.
+- 데스크톱: `mvRefreshBoard()`가 roomstat + students + 현재 화면 조각을 강제 재조회 후 renderMain. 배치도 [이동 등록] 콜백도 같은 함수로 통일. 미배정 화면 안내문 "저장 직후 자동 새로고침"으로 수정.
+- 모바일: `mmRefresh()`에 현재 화면 조각 재조회 추가(기존에도 roomstat+students는 재조회).
+- 배포: smeag-a2909kipn → smeag-bay alias 설정, 라이브 데스크톱·모바일 반영 확인.
+
+### 2026-12-22 입학금 커미션 = 커미션 비율 적용
+- 요청: 입학금도 커미션 비율 반영. 학생 인보이스에는 비노출, 유학원(에이전시) 인보이스에만 표시.
+- `COMM_DEFAULT.regist` = 전 국가 `'rate'`(학비와 같은 정율%·유학원 계약율). 예) KOR 12% → ₩100,000×12% = 12,000 · JAP 30% → 4,500¥ · CHN 10% → $10. 유학원 입학금 정액(ACHIEVE GOAL 10,000¥)은 계속 우선.
+- 규칙 v3 승격: 브라우저 저장본의 구 기본값(KOR 100 · 그 외 30)만 'rate' 로 변경, 직접 바꾼 값은 유지. COMMISSION RULES 화면 안내문·예시 갱신.
+- 인보이스: 입학금 커미션·커미션·유학원 합계 줄은 기존대로 유학원용에만(`if(ag)`), 학생용은 비용·합계만 — 코드 확인(수정 불필요).
+- 배포: smeag-bay alias 설정, 라이브에서 새 규칙 반영 확인.

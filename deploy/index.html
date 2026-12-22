@@ -2658,9 +2658,12 @@ function mvOpenForm(prefill,after){
 }
 // 필리핀 현지 날짜(YYYY-MM-DD)
 function mvToday(){return new Date(Date.now()+8*3600e3).toISOString().slice(0,10);}
-// 배치도 화면을 서버 최신값으로 다시 그린다(이동·배정 저장 직후).
+// 방배정·이동·퇴실 저장 직후 자동 새로고침 — 배치도(roomstat)뿐 아니라 학생 데이터(객실·HAS_ROOM 판정)와
+// 지금 보고 있는 화면의 조각까지 함께 다시 받아, 미배정 목록·수강등록 등 어느 화면에서 배정해도 바로 반영되게 한다.
 async function mvRefreshBoard(){
-  try{await liveSync({parts:['roomstat'],force:true});}catch(_){}
+  let parts=['roomstat','students'];
+  try{parts=[...new Set(parts.concat(livePartsFor(curKey)||[]))];}catch(_){}
+  try{await liveSync({parts,force:true});}catch(_){}
   if(typeof renderMain==='function')renderMain();
 }
 
@@ -2755,8 +2758,8 @@ R.unassigned=(m)=>`
   </div>
   <div id="unasBody"></div>
   <div class="banner">${T(
-    '판정: 상태 NORMAL·CHECKING·EXTEND·HOLDING USE 이면서 체류가 끝나지 않은 학생 중, 레거시 room_reserve 와 신전산 배정(방배정·방이동) 어디에도 객실이 없는 학생. 유학원 ID <span class="mono">room</span>(팀·직원·가족방 확보용 가상 계정)은 기본 제외. <b>방배정</b> 버튼 → ROOM REPLACEMENT 에서 침대를 고르면 목록에서 빠집니다(↻ 새로고침).',
-    'Rule: status NORMAL / CHECKING / EXTEND / HOLDING USE, stay not yet ended, and no room in either legacy room_reserve or new-system assignments. Agency ID <span class="mono">room</span> (placeholder accounts for teams / staff / families) is excluded by default. Click <b>Assign room</b> → pick a bed in ROOM REPLACEMENT and the student drops off the list (↻ Refresh).')}</div>`;
+    '판정: 상태 NORMAL·CHECKING·EXTEND·HOLDING USE 이면서 체류가 끝나지 않은 학생 중, 레거시 room_reserve 와 신전산 배정(방배정·방이동) 어디에도 객실이 없는 학생. 유학원 ID <span class="mono">room</span>(팀·직원·가족방 확보용 가상 계정)은 기본 제외. <b>방배정</b> 버튼 → ROOM REPLACEMENT 에서 침대를 고르면 저장 직후 자동 새로고침되어 목록에서 빠집니다.',
+    'Rule: status NORMAL / CHECKING / EXTEND / HOLDING USE, stay not yet ended, and no room in either legacy room_reserve or new-system assignments. Agency ID <span class="mono">room</span> (placeholder accounts for teams / staff / families) is excluded by default. Click <b>Assign room</b> → pick a bed in ROOM REPLACEMENT and the list refreshes automatically after saving — the student drops off.')}</div>`;
 function paintUnas(){
   const box=document.getElementById('unasBody'),kp=document.getElementById('unasKpis');if(!box)return;
   const base=unasBase();
@@ -7244,7 +7247,7 @@ R.commrules=function(m){
   const regSel=(k)=>{const v=RG[k]==null?'':RG[k];return `<input class="rs-ctrl cr-reg" data-k="${k}" value="${esc(String(v))}" style="width:70px">`;};
   return `
   <div class="ph"><h1>${T('수수료 규칙 (COMMISSION RULES)','Commission Rules')}</h1><span class="sub">${T('나라 정율% + 코스 정액$ + 빌딩 정액$ — 합산','Country %% + Course fixed$ + Building fixed$ — summed')}</span><span class="url">commission_rules</span></div>
-  <div class="banner">${T('학생 커미션 = <b>학비 × 정율%</b>(유학원 계약율 우선, 없으면 나라 정율) + <b>코스 정액$</b> + <b>빌딩 정액$</b> + <b>입학금 커미션</b>(한국 전액 · 일본 정율% · 그 외 30% · 유학원 정액). <b>PRE PAY(선불금)는 커미션에 반영하지 않습니다.</b> 값 수정 후 <b>저장</b>하면 학생 COMMISSION INFO·인보이스에 즉시 반영됩니다(브라우저 저장).','Student commission = <b>tuition × rate %%</b> (agency contract first, else country) + <b>course fixed$</b> + <b>building fixed$</b> + <b>registration commission</b> (KOR full · JAP rate %% · others 30%% · agency fixed). <b>PRE PAY is excluded from commission.</b> Save to apply immediately to student COMMISSION INFO·invoice (stored in browser).')}</div>
+  <div class="banner">${T('학생 커미션 = <b>학비 × 정율%</b>(유학원 계약율 우선, 없으면 나라 정율) + <b>코스 정액$</b> + <b>빌딩 정액$</b> + <b>입학금 커미션</b>(<b>학비와 같은 커미션 비율</b> — 유학원 계약율 우선 · 유학원 정액이 있으면 그 금액). <b>PRE PAY(선불금)는 커미션에 반영하지 않습니다.</b> 값 수정 후 <b>저장</b>하면 학생 COMMISSION INFO·인보이스에 즉시 반영됩니다(브라우저 저장).','Student commission = <b>tuition × rate %%</b> (agency contract first, else country) + <b>course fixed$</b> + <b>building fixed$</b> + <b>registration commission</b> (<b>same commission rate as tuition</b> — agency contract first · agency fixed amount overrides). <b>PRE PAY is excluded from commission.</b> Save to apply immediately to student COMMISSION INFO·invoice (stored in browser).')}</div>
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:14px;align-items:start">
     <div class="card pad"><b style="color:var(--accent-ink)">🌐 ${T('나라 정율(%)','Country rate (%)')}</b>
       <table class="grid" style="margin-top:8px"><thead><tr><th>${T('국적','Nationality')}</th><th>${T('정율','Rate')} %</th></tr></thead><tbody>${natRows}</tbody></table></div>
@@ -7259,11 +7262,11 @@ R.commrules=function(m){
       <div style="font-size:12px;color:var(--dim);margin-top:4px">${T('이름(대소문자·공백·기호 무시) 또는 ID 로 학생의 AGENCY 와 매칭. 입학금 정액을 넣으면 입학금 커미션은 그 금액(학생 금액 단위). 이름을 비우면 삭제.','Matched to the student AGENCY by name (case/space/symbol-insensitive) or ID. A registration fixed amount overrides the registration commission (student currency). Clear the name to delete.')}</div>
       <table class="grid" style="margin-top:8px"><thead><tr><th>${T('유학원','Agency')}</th><th>ID</th><th>${T('계약율','Rate')}</th><th>${T('입학금 커미션 정액','Reg. commission fixed')}</th></tr></thead><tbody>${agRows}</tbody></table></div>
     <div class="card pad"><b style="color:var(--accent-ink)">🎫 ${T('입학금 커미션 (%)','Registration fee commission (%)')}</b>
-      <div style="font-size:12px;color:var(--dim);margin-top:4px">${T('숫자 = 입학금의 % · <b>rate</b> = 학비 정율%와 같게(유학원 계약율 적용)','Number = % of the registration fee · <b>rate</b> = same as the tuition rate (agency contract rate applies)')}</div>
+      <div style="font-size:12px;color:var(--dim);margin-top:4px">${T('<b>rate</b>(기본) = 학비와 같은 커미션 비율(유학원 계약율 적용) · 숫자 = 입학금의 고정 %','<b>rate</b> (default) = same commission rate as tuition (agency contract applies) · number = fixed % of the registration fee')}</div>
       <table class="grid" style="margin-top:8px"><tbody>
-        <tr><td><b>KOR</b> <span style="color:var(--dim);font-size:11px">${T('전액 = 100','full = 100')}</span></td><td>${regSel('kor')} %</td></tr>
+        <tr><td><b>KOR</b> <span style="color:var(--dim);font-size:11px">12% → ₩100,000 × 12%</span></td><td>${regSel('kor')}</td></tr>
         <tr><td><b>JAP</b> <span style="color:var(--dim);font-size:11px">35%→5,250¥ · 30%→4,500¥</span></td><td>${regSel('jap')}</td></tr>
-        <tr><td><b>${T('그 외','Others')}</b> <span style="color:var(--dim);font-size:11px">$100 → $30</span></td><td>${regSel('etc')} %</td></tr>
+        <tr><td><b>${T('그 외','Others')}</b> <span style="color:var(--dim);font-size:11px">${T('나라 정율%','country rate %')}</span></td><td>${regSel('etc')}</td></tr>
       </tbody></table></div>
   </div>
   <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
@@ -7835,10 +7838,10 @@ function korDisp(nm){
 // ─── 수수료(커미션) 규칙: 정율%(학비 기준) + 코스 정액$ + 빌딩 정액$ + 입학금 커미션 ───
 //  · 정율% = 유학원 계약율(agency) 이 있으면 그 값, 없으면 나라 정율(country)
 //    (현재 계약 35% 유학원 5곳 — 모두 일본. 그 외 일본 유학원 30%)
-//  · 입학금 커미션(regist): 한국 = 입학금 전액 / 일본 = 정율%(35%→5,250엔·30%→4,500엔) /
-//    그 외 나라 = 30% ($100 → $30) / 유학원 정액(regFixed) 이 있으면 그 금액(ACHIEVE GOAL 10,000엔)
+//  · 입학금 커미션(regist): 학비와 같은 커미션 비율(정율%·유학원 계약율) — 예) 일본 35%→5,250엔·30%→4,500엔,
+//    한국 12%·중국 10% … / 유학원 정액(regFixed) 이 있으면 그 금액(ACHIEVE GOAL 10,000엔). 규칙 화면에서 나라별 고정 % 로도 변경 가능
 const COMM_DEFAULT={
-  v:2,
+  v:3,
   country:{kor:12,chi:10,jap:30,twa:11,vtn:15,tha:13,rus:12,mgl:12,om:12,sa:12,etc:10}, // 정율 %
   agency:[                                     // 유학원 계약율 — 이름(대소문자·공백·기호 무시) 또는 ID 로 매칭
     {name:'ACHIEVE GOAL',id:'',pct:35,regFixed:10000},
@@ -7846,7 +7849,7 @@ const COMM_DEFAULT={
     {name:'Last Resort',id:'',pct:35,regFixed:null},
     {name:'sma ryu',id:'',pct:35,regFixed:null},
     {name:'セブ島留学センター(GRM)',id:'',pct:35,regFixed:null}],
-  regist:{kor:100,jap:'rate',etc:30},          // 입학금 커미션 %: 숫자 = 고정 % · 'rate' = 학비 정율%와 동일
+  regist:{kor:'rate',jap:'rate',etc:'rate'},   // 입학금 커미션 %: 'rate' = 학비와 같은 커미션 비율(정율%·유학원 계약율) · 숫자 = 고정 % (12-22: 전 국가 커미션 비율 적용)
   course:[{kw:'IELTS',amt:40},{kw:'TOEFL',amt:40},{kw:'TOEIC',amt:20},{kw:'GAC',amt:50},{kw:'BUSINESS',amt:30},{kw:'PRE-IELTS',amt:20},{kw:'ESL',amt:0}], // 정액 $ (코스명 포함매칭, 위→아래 우선)
   courseDefault:0,
   building:{ENCANTO:0,CLASSIC:0,CAPITAL:20,ETC:0}, // 정액 $ (캠퍼스/빌딩)
@@ -7858,9 +7861,11 @@ function commRules(){
     if(!o.v||o.v<2){                                  // v1 저장본 승격: 유학원 계약율·입학금 규칙 추가, JAP 구 기본값 12 → 30
       if(o.country&&o.country.jap===12)o.country.jap=30;
       o.agency=o.agency||D.agency;o.regist=o.regist||D.regist;o.v=2;}
+    if(o.v<3){                                        // v2→v3: 입학금도 커미션 비율 적용 — 구 기본값(KOR 100 · 그 외 30)만 'rate' 로 승격, 직접 바꾼 값은 유지
+      const rg=o.regist=o.regist||{};if(rg.kor===100||rg.kor==null)rg.kor='rate';if(rg.etc===30||rg.etc==null)rg.etc='rate';if(rg.jap==null)rg.jap='rate';o.v=3;}
     o.agency=o.agency||[];o.regist=o.regist||D.regist;return o;}}catch(e){}
   return D;}
-function saveCommRules(o){try{o.v=2;localStorage.setItem('smeag-commrules',JSON.stringify(o));}catch(e){}}
+function saveCommRules(o){try{o.v=3;localStorage.setItem('smeag-commrules',JSON.stringify(o));}catch(e){}}
 const _agNorm=s=>String(s||'').toLowerCase().replace(/[\s.,()（）\-_・·'"]/g,'');
 // 학생의 유학원 ID → 계약율 규칙(이름 또는 ID 매칭). 없으면 null
 function commAgencyRule(agencyId,R2){
@@ -8080,7 +8085,7 @@ function docInvoice(d,kind){
   const et=d.et||null, etN=function(n){return Math.round(+n||0).toLocaleString();};
   const etRow=et&&et.mode?r3('기타비용2','Hotel Stay'+(et.hotel?' ('+esc(et.hotel)+')':'')+' 1bed '+et.wk+'weeks ('+etN(et.perWk)+'x'+et.wk+')'
       +(et.mode==='w'?' (w commission)':' (w/o commission)'),etN(et.amt)):'';
-  // 유학원용 차감: 입학금 커미션(한국 전액·일본 정율%·그 외 30%·정액) + 커미션(학비 정율·정액·ETC·HOTEL)
+  // 유학원용 차감: 입학금 커미션(커미션 비율 = 학비 정율%·계약율 / 정액) + 커미션(학비 정율·정액·ETC·HOTEL)
   //   d.nRegCom 이 없는 호출(구 경로)은 레거시 방식(입학금 전액 차감) 그대로
   const comEx=d.comEx!=null?d.comEx:d.comm, nComEx=d.nComEx!=null?d.nComEx:d.nComm;
   const comTxt=et&&et.mode==='w'&&et.com?'ESL+DORM '+etN(comEx-et.com)+' + HOTEL '+etN(et.com)+' ('+et.pct+'% × '+etN(et.amt)+')':amtU(nComEx);
@@ -8445,8 +8450,7 @@ function renderMain(){const m=document.getElementById('main');seed=(curKey.lengt
           window._blkMode?T('좌측 방번호칸 세로드래그 = 방 전체 · 날짜칸 가로드래그 = 그 기간만','Left columns vertical-drag = whole room · date area horizontal-drag = that period only'):'',true);});}
     // 배치도에서 바로 이동 등록 — 등록 후 배치도를 다시 불러 →IN 배지가 즉시 보이게 한다.
     const mvBtn=m.querySelector('#rsMoveNew');
-    if(mvBtn)mvBtn.addEventListener('click',()=>mvOpenForm(null,async()=>{
-      await liveSync({parts:['roomstat'],force:true});renderMain();}));
+    if(mvBtn)mvBtn.addEventListener('click',()=>mvOpenForm(null,mvRefreshBoard));
     const CW=+tw.dataset.cellw||19;
     const DATES=window._rsDates||[];
     let dg=false,dgAdd=true,dgKeys=null;                     // ① 방 전체(세로)
@@ -10206,7 +10210,7 @@ function openStudentEdit(row,act){
   // 외부호텔 HOTEL STAY (1bed 1인 고정 · 주당 금액) — 기본 미선택. 학생 금액 단위(일본인=엔)로 TOTAL 에 합산(ETC FEE 2).
   //   정상금액(KOR 60,000원 / JAP 10,000¥) = 커미션 없음 → 커미션은 ESL 수업비에만.
   //   일부 일본 에이전시 요청 시 22,000¥/week(w commission) → 호텔 금액 × 학생과 같은 커미션율(나라 정율%) 추가.
-  //   정율% = 유학원 계약율(35% 5곳) → 없으면 나라 정율 · 입학금 커미션 포함(한국 전액 / 일본 정율% / 그 외 30% / 정액)
+  //   정율% = 유학원 계약율(35% 5곳) → 없으면 나라 정율 · 입학금 커미션 포함(입학금 × 같은 커미션 비율 / 유학원 정액)
   const commOf=(ag)=>calcComm(row[1],row[12],row[14],commBase,null,{agency:ag,regist:regist});
   let _cm=commOf(row[0]); const comAmt=_cm.total; const netAmt=grand-comAmt;
   const smiRegTxt=()=>_cm.regNote==='fixed'?T('정액','fixed')+(_cm.agency?' ('+_cm.agency+')':'')
@@ -10542,7 +10546,7 @@ function openStudentEdit(row,act){
       prePay:numV('smiPrePay'), nPrePay:N(numV('smiPrePay')),   // 화면 PRE PAY 라이브값(합계에서 차감)
       disc:disc, nDisc:N(disc), comm:curCom,
       nTotal:N(curGrand), nComm:N(curCom), nNet:N(curGrand-curCom),
-      registCom:_cm.registCom, nRegCom:N(_cm.registCom), regTxt:smiRegTxt(),   // 입학금 커미션(한국 전액·일본 정율%·그 외 30%·정액)
+      registCom:_cm.registCom, nRegCom:N(_cm.registCom), regTxt:smiRegTxt(),   // 입학금 커미션(입학금 × 커미션 비율 / 정액)
       comEx:curCom-_cm.registCom, nComEx:N(curCom-_cm.registCom),             // 입학금 커미션 제외 커미션
       nAgencyNet:N(curGrand-curCom),                                           // 유학원 합계 = 총액 − 커미션(입학금 커미션 포함)
       nRcptTotal:N(tuition+dormTot),
