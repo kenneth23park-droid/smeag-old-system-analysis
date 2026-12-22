@@ -650,6 +650,27 @@ function mvOpenInvoice(o){
     msg(esc((r&&(r.message||r.error))||T('발행 실패','Publish failed'))+(r&&r.detail?'<br><span style="font-size:11px">'+esc(String(r.detail))+'</span>':''),true);
   };
 }
+/* ── 3.1 캠퍼스를 고르면 그 캠퍼스 코스만 (2026-12-22 · 데스크톱 fillCampusCourses 와 동일 규칙) ──
+   course_info.s_campus: S=ENCANTO · C=CAPITAL · A=전 캠퍼스 공통. 폼 값 SPARTA=ENCANTO(레거시 저장값).
+   CLASSIC·SPARTA PREMIUM(폐지 캠퍼스)은 선택지에서 제외. 코스 마스터가 없으면 폴백 맵(실측·운영중 코스만). */
+const MV_COURSE_CAMPUS={"14":"C","16":"C","17":"C","18":"C","25":"C","26":"C","27":"C","31":"C","32":"C","42":"C","46":"C","47":"C","48":"C","49":"C","50":"C","51":"C","52":"C","56":"C","57":"C","58":"C","61":"C","67":"C","68":"C","71":"C","93":"C","94":"S","95":"S","96":"S","97":"S","98":"S","99":"S","100":"S","102":"S","167":"A","169":"A","170":"A","171":"A"};
+function mvCampusCode(campus){const c=String(campus||'').trim().toUpperCase();
+  if(!c)return '';if(c==='CAPITAL')return 'C';if(c==='ENCANTO'||c==='SPARTA')return 'S';return 'X';}
+function mvCoursesForCampus(campus){
+  const want=mvCampusCode(campus);if(!want||want==='X')return [];
+  const ok=cc=>cc===want||cc==='A';
+  if(window.REAL&&REAL.courses&&REAL.courses.rows&&REAL.courses.rows.length)
+    return REAL.courses.rows.filter(r=>r.state!=='N'&&ok(String(r.campus||'').toUpperCase())).map(r=>[r.idx,r.en||r.ko||('#'+r.idx)]);
+  return MV_STU_COURSES.filter(r=>ok(MV_COURSE_CAMPUS[String(r[0])]||''));
+}
+function mvFillCampusCourses(sel,campus){
+  if(!sel)return false;const T=mvT;const keep=sel.value;
+  if(!mvCampusCode(campus)){sel.innerHTML='<option value="">'+esc(T('캠퍼스를 먼저 고르세요','Select a campus first'))+'</option>';sel.value='';sel.disabled=true;return !!keep;}
+  const list=mvCoursesForCampus(campus);sel.disabled=false;
+  sel.innerHTML='<option value="">'+esc(T('코스 선택','Select course'))+'</option>'+list.map(r=>'<option value="'+esc(String(r[0]))+'">'+esc(r[1])+'</option>').join('');
+  sel.value=list.some(r=>String(r[0])===String(keep))?String(keep):'';
+  return !!keep&&sel.value!==String(keep);
+}
 function mvOpenStudentNew(){
   const T=mvT;
   const idem='stunew:'+new Date().toISOString().slice(0,10).replace(/-/g,'')+':'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -671,7 +692,7 @@ function mvOpenStudentNew(){
     ?REAL.courses.rows.filter(r=>r.state!=='N').map(r=>[r.idx,(r.en||r.ko||('#'+r.idx))+(r.campus?' · '+r.campus:'')]):MV_STU_COURSES);
   const cOpts='<option value="">'+T('코스 선택','Select course')+'</option>'+courses.map(r=>opt(r[0],r[1])).join('');
   const agencies=((window.REAL&&REAL.agencies&&REAL.agencies.length)?REAL.agencies.map(a=>[a.id,a.name||'']):(DICT.uhak||[]).filter(o=>o.v).map(o=>[o.v,o.t]));
-  const CAMP='<option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option>';
+  const CAMP='<option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option>';   // 3.1: 폐지 캠퍼스(CLASSIC·SPARTA PREMIUM) 제외
   const css='<style>'
    +'#mvSn .sn-h{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;letter-spacing:.2px}'
    +'#mvSn .sn-badge{font-size:11px;font-weight:750;padding:2px 9px;border-radius:20px;background:var(--accent-weak);color:var(--accent-ink)}'
@@ -772,13 +793,20 @@ function mvOpenStudentNew(){
     if(n===1){$('snCDetail').value=cs[0]||'';$('snCWeek').value=ws[0]||$('snWeeks').value||'';}
     else{$('snCDetail').value=cs.join(',')+',';$('snCWeek').value=ws.join(',')+',';}};
   const courseMissing=()=>{const n=cateN();if(n===1)return false;for(let i=0;i<n;i++)if(!$('snC'+i).value||!$('snCw'+i).value)return true;return false;};
+  // 3.1 캠퍼스 → 코스 필터: 7칸을 고른 캠퍼스 코스만으로 다시 그린다(없는 코스는 선택 해제)
+  const campusCourses=()=>{let dropped=false;for(let i=0;i<7;i++){if(mvFillCampusCourses($('snC'+i),$('snCampus').value))dropped=true;}return dropped;};
   const courseLoad=()=>{const cs=($('snCDetail').value||$('snCourse').value||'').split(',').filter(Boolean),ws=($('snCWeek').value||'').split(',').filter(Boolean);
+    campusCourses();
     for(let i=0;i<7;i++){$('snC'+i).value=cs[i]||'';$('snCw'+i).value=ws[i]||'';}showRows();};
   const gacSync=()=>{const n=cateN();let gac=false;for(let i=0;i<n;i++){const o=$('snC'+i).selectedOptions[0];if(o&&/GAC/i.test(o.textContent))gac=true;}
     bd.querySelectorAll('input[name=snInvR]').forEach(r=>{if(r.value!=='general')r.disabled=!gac;});
     if(!gac&&$('snInvForm').value!=='general'){$('snInvForm').value='general';syncRad();}};
   for(let i=0;i<7;i++){$('snC'+i).onchange=gacSync;}
   bd.querySelectorAll('input[name=snCateR]').forEach(r=>r.addEventListener('change',showRows));
+  $('snCampus').addEventListener('change',()=>{const d=campusCourses();gacSync();
+    if(d)toast(T('코스 선택 해제','Course cleared'),T('고른 코스가 이 캠퍼스에 없어 선택을 해제했습니다. 다시 고르세요.','The selected course is not offered at this campus, so it was cleared. Please choose again.'),false);});
+  if(!(window.REAL&&REAL.courses&&REAL.courses.rows&&REAL.courses.rows.length))
+    mvLiveSync({u:'course_list.php'}).then(st=>{if(st==='updated'&&document.body.contains($('snCampus')))campusCourses();}).catch(()=>{});
   const wkEcho=()=>{if(cateN()===1&&$('snWeeks').value)$('snCw0').value=$('snWeeks').value;};
   const bankShow=()=>{$('snBankTx').textContent=$('snBankName').value||'—';$('snAccTx').textContent=$('snBankAcc').value||'—';};
   let banks=[],grpWant='';

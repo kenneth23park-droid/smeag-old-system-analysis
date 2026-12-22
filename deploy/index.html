@@ -4137,7 +4137,6 @@ R.agency=(m)=>{
       <span class="pginfo">페이지 <b>${s.page+1}</b> / ${pages.toLocaleString()} · 전체 <b>${rowsAll.length.toLocaleString()}</b>명</span>
       <button class="btn" id="agNext" ${s.page>=pages-1?'disabled':''}>▶</button><button class="btn" id="agLast" ${s.page>=pages-1?'disabled':''}>»</button></div>`;
   const natOpts=(DICT.nation||[]).filter(o=>o.v).map(o=>`<option value="${esc(o.v)}">${esc(o.t)}</option>`).join('');
-  const courseOpts=(DICT.course_info1||[]).filter(o=>o.v).map(o=>`<option value="${esc(o.v)}">${esc(o.t)}</option>`).join('');
   const F=(lb,inner)=>`<label style="display:block"><span style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${lb}</span>${inner}</label>`;
   const inp=(id,ph,ty)=>`<input id="${id}" class="rs-ctrl" ${ty?`type="${ty}"`:''} placeholder="${ph||''}" style="width:100%">`;
   const applyView=`
@@ -4151,13 +4150,15 @@ R.agency=(m)=>{
         ${F('여권 생년월일 <span style="color:var(--female)">★</span>',inp('apDob','','date'))}
         ${F('나이(생년월일 없을 때)',inp('apAge','','number'))}
         ${F('국적',`<select id="apNat" class="rs-ctrl" style="width:100%">${natOpts}</select>`)}
-        ${F('캠퍼스(CENTER)',`<select id="apCampus" class="rs-ctrl" style="width:100%"><option>ENCANTO</option><option>CLASSIC</option><option>CAPITAL</option></select>`)}
-        ${F('연수코스(COURSE)',`<select id="apCourse" class="rs-ctrl" style="width:100%">${courseOpts}</select>`)}
+        ${F('캠퍼스(CENTER)',`<select id="apCampus" class="rs-ctrl" style="width:100%"><option value="">::CAMPUS::</option><option>ENCANTO</option><option>CAPITAL</option></select>`)}
+        ${F('연수코스(COURSE)',`<select id="apCourse" class="rs-ctrl" style="width:100%" disabled><option value="">${esc(T('캠퍼스를 먼저 고르세요','Select a campus first'))}</option></select>`)}
         ${F('기간(주)',inp('apWeek','예: 4','number'))}
         ${F('시작일',inp('apStart','','date'))}
         ${F('출발일(DEPARTURE)',inp('apDepart','','date')+'<div id="apDepNote" class="note" style="margin-top:5px;font-size:10.5px;line-height:1.45">'+T('출발일 등록은 출발일 일주일전 금요일까지오니 필히 등록바랍니다.','Departure date must be registered by the Friday one week before departure. Please be sure to register.')+'</div>')}
         ${F('희망 객실(DORM)',inp('apDorm','예: 3인실'))}
       </div>
+      <div style="margin-top:12px">${F(T('코멘트(COMMENT)','COMMENT'),`<textarea id="apComment" class="rs-ctrl" rows="2" style="width:100%"></textarea>`)}
+        <div id="apMultiNote" class="note" style="margin-top:5px;font-size:11px;line-height:1.45">${T('여러 캠퍼스에 등록하는 경우 캠퍼스별 코스·기간을 코멘트에 적어 주세요.','If registering for more than one campus, please write each campus with its course and period in the comment.')}</div></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
         <button class="btn" id="agApplyReset">초기화</button>
         <button class="btn primary" id="agApplySubmit">＋ 등록신청</button>
@@ -4228,6 +4229,13 @@ function wireAgency(root){
   if(apDep){apDep.addEventListener('input',apAgeCalc);}
   apAgeCalc();
   const sub=root.querySelector('#agApplySubmit');
+  // 3.1 캠퍼스 → 그 캠퍼스 코스만(미선택이면 코스 비활성). 고른 코스가 새 캠퍼스에 없으면 선택 해제.
+  const apCampus=root.querySelector('#apCampus'),apCourse=root.querySelector('#apCourse');
+  const apCourseFill=()=>fillCampusCourses(apCourse,apCampus&&apCampus.value);
+  if(apCampus&&apCourse){
+    apCampus.addEventListener('change',()=>{if(apCourseFill())toast(T('코스 선택 해제','Course cleared'),T('고른 코스가 이 캠퍼스에 없어 선택을 해제했습니다. 다시 고르세요.','The selected course is not offered at this campus, so it was cleared. Please choose again.'),false);});
+    apCourseFill();ensureCourseMaster(()=>{if(document.body.contains(apCourse))apCourseFill();});
+  }
   // 출발일 등록 마감 = 출발일 1주일 전 '금요일'. 마감 지난 출발일은 선택 불가(min) + 안내·제출차단.
   if(apDep){
     const apNote=root.querySelector('#apDepNote');
@@ -4254,9 +4262,12 @@ function wireAgency(root){
     if(!en){toast('입력 필요','NAME(영문)을 입력하세요',false);return;}
     if(!uhak){toast('입력 필요','유학원(UHAK ID)을 선택하세요',false);return;}
     if(!depart){toast('입력 필요','출발일을 입력하세요',false);return;}
+    if(!campus){toast(T('입력 필요','Required'),T('캠퍼스를 고르세요','Select a campus'),false);return;}
+    if(!course){toast(T('입력 필요','Required'),T('연수코스를 고르세요','Select a course'),false);return;}
+    const courseNm=(apCourse&&apCourse.selectedOptions[0]&&apCourse.selectedOptions[0].textContent)||course;
     const box=root.querySelector('#apConfirm');
     box.innerHTML=`<div style="background:var(--accent-weak);border:1px solid var(--accent);border-radius:8px;padding:11px 13px;font-size:13px">
-      <b>등록신청 하시겠습니까?</b> — <b>${esc(en)}</b> (${esc(campus||'-')} · ${esc(course||'-')}${week?' · '+esc(week)+'주':''} · 출발 ${esc(depart)})<br>
+      <b>등록신청 하시겠습니까?</b> — <b>${esc(en)}</b> (${esc(campus||'-')} · ${esc(courseNm||'-')}${week?' · '+esc(week)+'주':''} · 출발 ${esc(depart)})<br>
       <span style="color:var(--dim);font-size:12px">신청 시 <b>승인 대기(waiting)</b> 상태로 STUDENT LIST에 즉시 등재됩니다.</span>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:9px"><button class="btn" id="apNo">취소</button><button class="btn primary" id="apYes">확인·등록</button></div></div>`;
     box.querySelector('#apNo').onclick=()=>{box.innerHTML='';};
@@ -4270,15 +4281,16 @@ function wireAgency(root){
       // studentsFull 스키마: 0 AGENCY,1 NAT,2 EN,3 KOR,4 AGE,5 SEX,6 등록일,7 출발일,8 시작일,9 종료일,10 기간,11 상태,12 코스,13 객실,14 CAMPUS,15 항공,16 항공PREV,17 여권생일
       const row=[uhak,(nat||'').toLowerCase(),en,kor||en,age4,sex||'M',today,depart,start,end,week,'waiting',course,dorm,(campus||'').toUpperCase(),'','',dob];
       if(REAL&&REAL.studentsFull&&REAL.studentsFull.rows)REAL.studentsFull.rows.unshift(row);
-      if(window.adminAuthLog)try{window.adminAuthLog('agency_application',{name:en,uhak:uhak,campus:campus,depart:depart},'create');}catch(_){}
+      if(window.adminAuthLog)try{window.adminAuthLog('agency_application',{name:en,uhak:uhak,campus:campus,course:course,depart:depart,comment:val('apComment')},'create');}catch(_){}
       // 새 학생이 보이도록 필터 정렬: 해당 유학원 + 등록연도
       agencyState.agency=uhak;agencyState.year=today.slice(0,4);agencyState.month='';agencyState.q=en;agencyState.tab='list';agencyState.page=0;
       renderMain();
       toast('등록신청 완료',`${en} · 승인 대기(waiting) 등재 · ${uhak} — 목록에서 확인하세요`,true);
     };
   };
-  const rs=root.querySelector('#agApplyReset');if(rs)rs.onclick=()=>{root.querySelectorAll('.agency-main input,.agency-main select').forEach(x=>{if(x.type!=='button')x.value=(x.tagName==='SELECT'?x.options[0].value:'');});
+  const rs=root.querySelector('#agApplyReset');if(rs)rs.onclick=()=>{root.querySelectorAll('.agency-main input,.agency-main select,.agency-main textarea').forEach(x=>{if(x.type!=='button')x.value=(x.tagName==='SELECT'?x.options[0].value:'');});
     if(apDep){apDep.style.borderColor='';apDep.style.background='';}if(sub)sub.disabled=false;
+    if(apCourse)apCourseFill();
     const apNote=root.querySelector('#apDepNote');if(apNote){apNote.textContent=T('출발일 등록은 출발일 일주일전 금요일까지오니 필히 등록바랍니다.','Departure date must be registered by the Friday one week before departure. Please be sure to register.');apNote.style.color='';apNote.style.fontWeight='';}};
 }
 function sessionUser(){try{return (JSON.parse(sessionStorage.getItem('smeag_admin_session')||'null')||{}).username;}catch(e){return null;}}
@@ -9039,6 +9051,41 @@ function stuCourseOpts(){
     :STU_COURSES_FALLBACK;
   return '<option value="">'+T('코스 선택','Select course')+'</option>'+rows.map(r=>'<option value="'+r[0]+'">'+esc(r[1])+'</option>').join('');
 }
+/* ── 3.1 캠퍼스를 고르면 그 캠퍼스 코스만 (2026-12-22) ─────────────────────────
+   course_info.s_campus: S=ENCANTO · C=CAPITAL · A=전 캠퍼스 공통 · E=CLASSIC(폐지·실데이터 0건)
+   폼 캠퍼스 값: ENCANTO / SPARTA(=ENCANTO 레거시 저장값) / CAPITAL. CLASSIC·SPARTA PREMIUM 은 선택지에서 제외.
+   코스 마스터(REAL.courses)가 없으면 아래 폴백 맵(2026-12-22 실측, 운영중 코스만)으로 거른다. */
+const STU_COURSE_CAMPUS_FALLBACK={"14":"C","16":"C","17":"C","18":"C","25":"C","26":"C","27":"C","31":"C","32":"C","42":"C","46":"C","47":"C","48":"C","49":"C","50":"C","51":"C","52":"C","56":"C","57":"C","58":"C","61":"C","67":"C","68":"C","71":"C","93":"C","94":"S","95":"S","96":"S","97":"S","98":"S","99":"S","100":"S","102":"S","167":"A","169":"A","170":"A","171":"A"};
+function courseCampusCode(campus){const c=String(campus||'').trim().toUpperCase();
+  if(!c)return '';if(c==='CAPITAL')return 'C';if(c==='ENCANTO'||c==='SPARTA')return 'S';return 'X';}
+function coursesForCampus(campus){
+  const want=courseCampusCode(campus);if(!want||want==='X')return [];
+  const ok=cc=>cc===want||cc==='A';
+  if(typeof REAL!=='undefined'&&REAL&&REAL.courses&&REAL.courses.rows&&REAL.courses.rows.length)
+    return REAL.courses.rows.filter(r=>r.state!=='N'&&ok(String(r.campus||'').toUpperCase())).map(r=>[r.idx,r.en||r.ko||('#'+r.idx)]);
+  return STU_COURSES_FALLBACK.filter(r=>ok(STU_COURSE_CAMPUS_FALLBACK[String(r[0])]||''));
+}
+// 코스 셀렉트를 캠퍼스 코스로 다시 그린다. 캠퍼스 미선택이면 비활성 + '캠퍼스를 먼저 고르세요'.
+// 이미 고른 코스가 새 캠퍼스에 없으면 선택 해제. 반환: 선택이 해제됐으면 true.
+function fillCampusCourses(sel,campus,ph){
+  if(!sel)return false;
+  const keep=sel.value;
+  if(!courseCampusCode(campus)){
+    sel.innerHTML='<option value="">'+esc(T('캠퍼스를 먼저 고르세요','Select a campus first'))+'</option>';
+    sel.value='';sel.disabled=true;return !!keep;}
+  const list=coursesForCampus(campus);
+  sel.disabled=false;
+  sel.innerHTML='<option value="">'+esc(ph||T('코스 선택','Select course'))+'</option>'
+    +list.map(r=>'<option value="'+esc(String(r[0]))+'">'+esc(r[1])+'</option>').join('');
+  sel.value=list.some(r=>String(r[0])===String(keep))?String(keep):'';
+  return !!keep&&sel.value!==String(keep);
+}
+// 코스 마스터가 아직 없으면(유학원 포털 등) 조용히 받아서 다시 그린다 — 화면 재렌더 없음.
+function ensureCourseMaster(cb){
+  if(typeof REAL!=='undefined'&&REAL&&REAL.courses&&REAL.courses.rows&&REAL.courses.rows.length)return;
+  if(typeof liveSync!=='function')return;
+  liveSync({parts:['courses'],quiet:true}).then(st=>{if(st==='updated'&&typeof cb==='function')cb();}).catch(()=>{});
+}
 function stuAgencyList(){
   const ag=(typeof REAL!=='undefined'&&REAL&&REAL.agencies&&REAL.agencies.length)
     ?REAL.agencies.map(a=>[a.id,a.name||''])
@@ -9123,8 +9170,8 @@ function openStudentNew(){
    +rw('ROOM',sel('snRLimit','<option value="">::per/room::</option>'+[1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+'room</option>').join('')),
        'PRE PAY<br><i>(선불금)</i>',sel('snPrePay','<option value="">::PRE PAY(입교전 납부내역)::</option><option value="1">SSP</option><option value="2">SSP+VISA</option><option value="3">SSP+VISA+Icard</option><option value="4">VISA</option><option value="5">VISA+Icard</option><option value="6">Icard</option><option value="7">ETC COMMENT</option>'))
    +rw('DORMITORY','<span style="color:var(--dim)">'+T('배정 전 — 등록 후 배치도에서 배정','Not assigned — assign on the room board after registration')+'</span>','DORMITORY FEE','<span id="snDormFee" style="color:var(--dim)">—</span>')
-   +rw('CAMPUS CHOICE'+rq,'<div class="smi-fl">'+sel('snCampus','<option value="">::CAMPUS::</option><option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option>')
-       +sel('snRCampus','<option value="">::DORM CAMPUS::</option><option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option>','background:#fff59d;color:#222')+'</div>',
+   +rw('CAMPUS CHOICE'+rq,'<div class="smi-fl">'+sel('snCampus','<option value="">::CAMPUS::</option><option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option>')
+       +sel('snRCampus','<option value="">::DORM CAMPUS::</option><option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option>','background:#fff59d;color:#222')+'</div>',
        'INVOICE FORMAT',rad('snInvR',[['general','GENERAL'],['gac1','GAC1'],['gac2','GAC2']])+'<input type="hidden" id="snInvForm" value="general">')
    +rw('MULTI COURSE CHOICE',rad('snCateR',[['1','ONE'],['2','TWO'],['3','THREE'],['4','FOUR'],['5','FIVE'],['6','SIX'],['7','SEVEN']])
        +'<input type="hidden" id="snCate" value="1"><input type="hidden" id="snCourse"><input type="hidden" id="snCDetail"><input type="hidden" id="snCWeek">',null)
@@ -9180,7 +9227,10 @@ function openStudentNew(){
     if(n===1){$('snCDetail').value=cs[0]||'';$('snCWeek').value=ws[0]||$('snWeeks').value||'';}
     else{$('snCDetail').value=cs.join(',')+',';$('snCWeek').value=ws.join(',')+',';}};
   const courseMissing=()=>{const n=cateN();if(n===1)return false;for(let i=0;i<n;i++)if(!$('snC'+i).value||!$('snCw'+i).value)return true;return false;};
+  // 3.1 캠퍼스 → 코스 필터: 코스 셀렉트 7칸을 고른 캠퍼스 코스만으로 다시 그린다(없는 코스는 선택 해제)
+  const campusCourses=()=>{let dropped=false;for(let i=0;i<7;i++){if(fillCampusCourses($('snC'+i),$('snCampus').value))dropped=true;}return dropped;};
   const courseLoad=()=>{const n=cateN(),cs=($('snCDetail').value||$('snCourse').value||'').split(',').filter(Boolean),ws=($('snCWeek').value||'').split(',').filter(Boolean);
+    campusCourses();
     for(let i=0;i<7;i++){$('snC'+i).value=cs[i]||'';$('snCw'+i).value=ws[i]||'';}showRows();};
   // GAC1/GAC2 는 GAC 코스를 고른 경우에만(레거시와 같이 평소엔 비활성)
   const gacSync=()=>{const n=cateN();let gac=false;for(let i=0;i<n;i++){const o=$('snC'+i).selectedOptions[0];if(o&&/GAC/i.test(o.textContent))gac=true;}
@@ -9188,6 +9238,9 @@ function openStudentNew(){
     if(!gac&&$('snInvForm').value!=='general'){$('snInvForm').value='general';syncRad();}};
   for(let i=0;i<7;i++){$('snC'+i).onchange=gacSync;}
   ov.querySelectorAll('input[name=snCateR]').forEach(r=>r.addEventListener('change',showRows));
+  $('snCampus').addEventListener('change',()=>{const d=campusCourses();gacSync();
+    if(d)toast(T('코스 선택 해제','Course cleared'),T('고른 코스가 이 캠퍼스에 없어 선택을 해제했습니다. 다시 고르세요.','The selected course is not offered at this campus, so it was cleared. Please choose again.'),false);});
+  ensureCourseMaster(()=>{if(document.body.contains(ov))campusCourses();});
   const wkEcho=()=>{if(cateN()===1&&$('snWeeks').value)$('snCw0').value=$('snWeeks').value;};
   // 계좌: 유학원의 최근 입금계좌 자동 + [계좌변경]으로 목록 선택 / 그룹 목록  (GET /api/edit?op=stuform)
   const bankShow=()=>{$('snBankTx').textContent=$('snBankName').value||'—';$('snAccTx').textContent=$('snBankAcc').value||'—';};
