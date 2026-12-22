@@ -1204,7 +1204,7 @@ function exportPickup(){const s=pickupSorted();if(!s.length){toast('내보낼 �
   csvDownload([H,...s.map(r=>[r.arrive,DOW(r.arrive),r.time,r.flight,r.name,r.nation,r.agency,r.campus,r.room,r.status,r.isNew?'In':''])],'SMEAG_주간픽업.csv');
   toast('픽업 CSV 내보내기 완료',`${s.length}건 · 날짜·시간순`,true);}
 // ─── 실데이터 (레거시 MySQL 덤프 슬라이스 · MySQL 비교검증용 · admin 인증 전용) ───
-let REAL=null; /*__REALDATA__*/   // 1.2(12-23): 빌드시 주입 배치도 스냅샷(레거시 덤프 1.1MB·학생 이름 포함) 제거 — 로그인 후 /api/data 가 채운다. 오프라인은 서비스워커 조회캐시(sme-data-*)가 담당.
+let REAL=null; /*__REALDATA_REMOVED__ — migration/inject_realdata.py 를 실행하지 말 것(12-23 스냅샷 제거)*/   // 1.2(12-23): 빌드시 주입 배치도 스냅샷(레거시 덤프 1.1MB·학생 이름 포함) 제거 — 로그인 후 /api/data 가 채운다. 오프라인은 서비스워커 조회캐시(sme-data-*)가 담당.
 
 // ═══ 라이브 DB 최신화 — 메뉴를 선택하면 먼저 DB 를 조회하고, 그 최신값으로 화면을 그린다 ═══
 //  · 조회 경로: GET /api/data (Vercel 서버리스 → Supabase Postgres, 읽기 전용·세션쿠키 필수)
@@ -8424,7 +8424,7 @@ function lfPayOpen(tab,pre){
       b._busy=1;b.disabled=true;$('lcChk').disabled=true;let okN=0;
       try{
         for(const r of todo){
-          const j=await editPost({op:'localfee_pay',idem:'lfcsv:'+csvKey+':'+r.line,sidx:Number(r.stu.sid),name:r.name,amount:r.amount,
+          const j=await editPost({op:'localfee_pay',idem:'lfcsv:'+blkHash('lfcsv:'+[r.stu.sid,r.amount,r.currency,r.date,(r.items||[]).join(';'),r.memo||''].join('|')),sidx:Number(r.stu.sid),name:r.name,amount:r.amount,
             currency:r.currency,paid_at:r.date,items:r.items,memo:r.memo,source:'csv'});
           if(j&&j.ok){r.st=j.replay?'replay':'saved';okN++;}
           else{r.st=(j&&j.error==='NOT_IN_ROSTER')?'noroster':(j&&j.error==='NAME_MISMATCH')?'mismatch':'err';r.note=(j&&(j.message||j.error))||'';}
@@ -8671,7 +8671,7 @@ R.roomprice=function(m){
   <div id="rpPrice"><span class="spin"></span> ${T('방값 불러오는 중…','Loading prices…')}</div>
   <h2 style="margin:22px 0 8px;font-size:17px">View All Room Details</h2>
   <div class="mlg-top"><a class="mlg-first" id="rpFirst">FIRST</a><span class="mlg-cnt" id="rpCnt"></span>
-    <span class="mlg-search">CENTER <select id="rpCenter"><option value="">ALL</option>${centerOpts({hiddenGroup:true,cur:RP_ST.center,val:c=>String(c.name).toUpperCase()})}</select>
+    <span class="mlg-search">CENTER <select id="rpCenter"><option value="">ALL</option>${centerOpts({cur:RP_ST.center,val:c=>String(c.name).toUpperCase()})}</select>
       <select id="rpCap"><option value="">CAPACITY</option>${[1,2,3,4,5,6,8,10].map(c=>`<option${String(RP_ST.cap)===String(c)?' selected':''}>${c}</option>`).join('')}</select>
       ${T('방번호','ROOM NUMBER')} : <input id="rpQ" autocomplete="off" value="${esc(RP_ST.q)}" style="width:110px">
       <label class="dl-chk"><input type="checkbox" id="rpDiff"${RP_ST.diff?' checked':''}> ${T('학비표와 다른 방만','Differs from price list')}</label>
@@ -9044,6 +9044,7 @@ function stuRoom(r){return (''+(r[13]||'')).trim()||studentRoomOf(r[2]);} // 원
 //   권한·네트워크로 못 받으면(_stdRsGaveUp) 더 묻지 않고 예전처럼 '방배정' 버튼을 보인다.
 let _stdRsLazy=false,_stdRsGaveUp=false;
 function stdRoomstatLazy(){
+  if(typeof isAgencyAcct==='function'&&(isAgencyAcct()||Number(window.SMEAG_LV||0)<8)){_stdRsGaveUp=true;return;}   // 리뷰: Lv7 은 roomstat 403·유학원은 다른 학생 이름 노출 방지
   if((REAL&&REAL.roomstat&&REAL.roomstat.groups)||_stdRsLazy||_stdRsGaveUp||typeof liveSync!=='function')return;
   _stdRsLazy=true;
   const done=st=>{_stdRsLazy=false;const ok=!!(REAL&&REAL.roomstat&&REAL.roomstat.groups);if(!ok)_stdRsGaveUp=true;
@@ -9163,7 +9164,9 @@ function docCampusBank(campus){const c=String(campus||'').toUpperCase();
   if(/ENCANTO|SPARTA/.test(c))return DOC_BANK_INTL.filter(function(b){return /Encanto/.test(b.title);});
   if(/CAPITAL/.test(c))return DOC_BANK_INTL.filter(function(b){return /Capital/.test(b.title);});
   return DOC_BANK_INTL;}
-function docAgBank(d,ag){const b=ag&&d&&d.agBank;return b&&String(b.bank||'').trim()&&String(b.account||'').trim()?b:null;}
+// 리뷰(12-23): 유학원 회원 mb_4/mb_5 는 유학원 자기 계좌(커미션 지급용)라 청구서 입금 계좌로 쓰면 안 됨 → 원장님 확인 전까지 사용 안 함(DOC_USE_AGENCY_BANK)
+const DOC_USE_AGENCY_BANK=false;
+function docAgBank(d,ag){if(!DOC_USE_AGENCY_BANK)return null;const b=ag&&d&&d.agBank;return b&&String(b.bank||'').trim()&&String(b.account||'').trim()?b:null;}
 function docBankFor(d,ag,secBankKo){
   if(!ag&&DOC_DIRECT_PAY_NATS.indexOf(d.nat)<0)return '';
   if(secBankKo&&d.nat==='kor')return secBankKo;            // 한국어 인보이스: secBank 가 유학원 설정 계좌(있으면)를 이미 반영
@@ -12394,7 +12397,8 @@ function openStudentEdit(row,act){
       if((passChanged||docs.length)&&!invSidx){toast(T('저장 안 됨','Not saved'),T('학생 번호(s_idx)를 찾지 못해 여권번호·서류 링크를 저장할 수 없습니다.','Student number (s_idx) not found — passport / document links cannot be saved.'),false);return;}
       if(passChanged||docs.length){
         if(ov._xBusy)return;
-        const btn=ov.querySelector('#smiSave'),orig=btn.innerHTML;ov._xBusy=true;   // await 뒤라 ev.currentTarget 은 nullbtn.disabled=true;btn.innerHTML='<span class="spin"></span> '+T('저장 중…','Saving…');
+        const btn=ov.querySelector('#smiSave'),orig=btn.innerHTML;ov._xBusy=true;   // await 뒤라 ev.currentTarget 은 null
+        btn.disabled=true;btn.innerHTML='<span class="spin"></span> '+T('저장 중…','Saving…');
         const xKey=pNow+'|'+docs.map(x=>x.kind+'='+x.url).join('|');
         if(!ov._xIdem||ov._xIdemFor!==xKey){ov._xIdem=editIdem('stux');ov._xIdemFor=xKey;}   // 같은 값 재클릭 = 같은 키
         let err='';

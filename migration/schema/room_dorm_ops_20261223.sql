@@ -242,8 +242,8 @@ begin
   --   · 학생 성별 미확인 → 정보 필요(기존)
   --   · 같은 방(다른 침대)에 다른 성별 재실자가 기간에 겹치면 → ackable 차단(GENDER_RULE).
   --     담당자가 확인(가족 등)하면 참고 안내(GENDER_MIXED_ACK)로 낮춘다. 가족실(C) 규칙은 기존 그대로.
-  --   · 성별 전용 구역(M/F)에 다른 성별 학생을 넣는데 그 방에 이성(=그 학생과 다른 성별) 재실자가 없으면
-  --     → 기존처럼 확인으로도 넘길 수 없는 차단(빈 남자방에 여학생 등 — 가장 보수적).
+  --   · 성별 전용 구역(M/F)에 다른 성별 학생 → 기존처럼 확인으로도 넘길 수 없는 차단(가장 보수적).
+  --     경고 후 진행(5.3)은 남녀 공용·가족실처럼 구역 규칙에 맞는 방에서만.
   if v_stu.gender_raw is null or v_stu.gender_raw not in ('M','F') then
     v_info := v_info || jsonb_build_object('code','GENDER',
       'message', format('%s 학생의 성별이 확인되지 않았습니다.', v_stu.name));
@@ -261,7 +261,7 @@ begin
        and si.s_gender <> v_stu.gender_raw
        and b.start_date <= v_end
        and least(b.end_date, coalesce(t.end_date, b.end_date)) >= v_start;
-    if v_bed.g_type in ('M','F') and v_bed.g_type <> v_stu.gender_raw and v_cnt = 0 then
+    if v_bed.g_type in ('M','F') and v_bed.g_type <> v_stu.gender_raw then   -- 리뷰(12-23): 성별 전용 구역 불일치는 재실자와 무관하게 항상 확인 불가 차단(기존 규칙 유지)
       v_blocks := v_blocks || jsonb_build_object('code','GENDER_RULE',
         'message', format('%s 는 %s 전용 구역입니다 (학생 성별 %s).',
                           v_bed.group_name, case v_bed.g_type when 'M' then '남자' else '여자' end,

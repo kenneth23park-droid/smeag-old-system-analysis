@@ -606,7 +606,7 @@ export default async function handler(req, res) {
         if (qs) {
           const isId = /^\d{1,9}$/.test(qs);
           const { rows } = await c.query(
-            `${SEL} where s_idx < 900000000 and (s_idx = $1::int or
+            `${SEL} where (s_idx = $1::int or
                      coalesce(e_name,'') ilike '%' || $2 || '%' or coalesce(k_name,'') ilike '%' || $2 || '%')
               order by s_idx desc limit 30`, [isId ? Number(qs) : 0, qs.replace(/[%_\\]/g, "")]);
           return res.end(JSON.stringify({ ok: true, rows }));
@@ -635,7 +635,7 @@ export default async function handler(req, res) {
           `with n as (select distinct app.lf_norm_name(x) k from unnest($1::text[]) x),
                 s as (select s_idx, app.lf_norm_name(e_name) ne, app.lf_norm_name(k_name) nk
                         from app.v_student_info
-                       where s_idx < 900000000 and (coalesce(e_name,'') ilike any($2::text[]) or coalesce(k_name,'') ilike any($2::text[])))
+                       where (coalesce(e_name,'') ilike any($2::text[]) or coalesce(k_name,'') ilike any($2::text[])))
            select v.*, n.k from n join s on n.k <> '' and (s.ne = n.k or s.nk = n.k)
              join (${SEL}) v on v.sid = s.s_idx
             order by v.sid desc limit 2000`, [names, pats])).rows;
@@ -776,7 +776,8 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify({ ok: false, error: "need_password",
         message: "삭제하려면 로그인 비밀번호를 다시 입력해야 합니다." }));
     }
-    const idem = S(body.idem, 120);
+    // 리뷰(12-23): 유학원 계정 멱등키는 서버에서 계정별 네임스페이스 → 다른 작업의 저장 결과를 재생(replay)받지 못하게
+    const idem = level < WRITE_MIN_LEVEL && body.idem ? S("ag:" + session.mb_id + ":" + S(body.idem, 100), 160) : S(body.idem, 120);
     if (!idem) {
       res.statusCode = 400;
       return res.end(JSON.stringify({ ok: false, error: "no_idem",

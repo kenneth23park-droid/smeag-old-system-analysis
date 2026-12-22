@@ -451,7 +451,7 @@ function mvLfPayOpen(){
     if(r&&r.ok){msg('✓ '+esc(r.replay?T('이미 저장된 요청 — 중복 없음','Already saved — no duplicate'):T('저장됨','Saved'))+' · #'+sel.sid);
       toast(T('현지납부비 납부 저장','Local fee payment saved'),' '+(sel.e_name||sel.k_name),true);
       idem=newIdem();$('lpAmt').value='';$('lpMemo').value='';bd.querySelectorAll('.lpIt').forEach(x=>{x.checked=false;});
-      if(typeof REAL!=='undefined'&&REAL)REAL.localfee=null;   // 다음 진입 때 미납 목록 새로 조회
+      if(typeof REAL!=='undefined'&&REAL)REAL.localfee=null;try{delete MVLIVE.at.localfee;Object.keys(MVLIVE.etags).forEach(k=>{if(/localfee/.test(k))delete MVLIVE.etags[k];});}catch(_){}   // 다음 진입 때 미납 목록 새로 조회(TTL·ETag 무효화)
       return;}
     msg(esc((r&&(r.message||r.error))||T('저장 실패','Save failed')),true);
   };
@@ -3545,7 +3545,7 @@ window.M_table = (function(){
     var head = '<div class="mv-adm-title">'+esc(mvT('입학 가능일','Admission Date'))+' <span>smeag_admissiondate.php</span></div>';
     if(!MADM.data){
       return '<div class="mv-sec mv-adm"><div class="mv-adm-card">'+head+'<div class="mv-adm-ph" data-madm-wait>'
-        +esc(MADM.err?mvT('불러오기 실패: ','Load failed: ')+MADM.err:mvT('불러오는 중…','Loading…'))+'</div></div></div>';
+        +esc(MADM.err?mvT('불러오기 실패: ','Load failed: ')+MADM.err:mvT('불러오는 중…','Loading…'))+(MADM.err?' <button class="mv-btn" id="madmRetry">'+esc(mvT('다시 시도','Retry'))+'</button>':'')+'</div></div></div>';
     }
     var D = MADM.data, can = !!D.can_edit, camps = [];
     try{ (typeof centerList==='function'?centerList({activeOnly:true}):[]).forEach(function(c){var n=String(c.name||'').toUpperCase(); if(n&&camps.indexOf(n)<0)camps.push(n);}); }catch(_){}
@@ -3581,7 +3581,7 @@ window.M_table = (function(){
   };
   window.M_admission.init = function(root){
     if(!root) return;
-    if(!MADM.data){ if(!MADM.loading) madmLoad(root); return; }
+    if(!MADM.data){ var rb=root&&root.querySelector('#madmRetry'); if(rb) rb.onclick=function(){ MADM.err=''; madmLoad(root); }; if(!MADM.loading&&!MADM.err) madmLoad(root); return; }
     var btn = root.querySelector('#madmSave'); if(!btn) return;
     btn.onclick = function(){
       if(MADM.busy) return;
