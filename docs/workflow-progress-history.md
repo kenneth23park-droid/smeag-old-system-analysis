@@ -1288,3 +1288,15 @@
 - 코스: 캠퍼스를 고르면 그 캠퍼스 코스만 보임(유학원 신청 폼, 관리자·모바일 신규 등록 폼). 실제 등록 기준으로 캠퍼스 태그를 보정(56=공통, 93·167·171=ENCANTO, 169·170=CAPITAL). 여러 캠퍼스 등록 시 코멘트에 적어 달라는 안내 문구 추가.
 - 현지납부비: LOCAL FEE UNPAID 목록(연장 시작 전·납부 기록 없음, Lv8 이상)과 학생 상세 배지. pay_* 입력이 2020년 이후 0건이라 판정 기준은 원장님 확인이 필요함.
 - 라이브 검증(Playwright): master·admin1·subadmin·manager 네 계정 모두 메뉴가 레벨대로 보였고, Lv7의 commission·localfee 요청은 403, 페이지 오류 0건. 배포 smeag-a1nmadnwk → 별칭 smeag-bay.
+
+### 2026-12-22 센터·구역·방 신전산 테이블 (요구 1·4·7) — 병렬 구현
+- DB(라이브 적용, migration/schema/centers_rooms_app_20261222.sql): app.centers(E CAPITAL·S ENCANTO 활성 / C CLASSIC·F SPARTA·P PREMIUM 숨김),
+  신규분 app.room_category/room_info/room_list(900,000,001~), 과거분 덮어쓰기 app.room_*_ovr, 합친 뷰 app.v_room_category/v_room_info/v_room_list,
+  app.v_bed·v_room_moves 가 합친 뷰를 읽도록 교체. RPC center_save·section_save·room_create(4주÷4 또는 학비표 단가, 침대 자동 생성)·room_set_state(배정 있으면 ROOM_OCCUPIED). 멱등키 + app.room_admin_log.
+  롤백 시험(베이드림→구역→B101 4인실→과거 방 NO) 후 적용, 과거 침대 2,797개 동일 확인.
+- API(edit.js): GET op=centers·rooms_admin(Lv8), POST center_save·section_save·room_create·room_state(Lv9). data.js legacy.room_* 23곳 → app.v_room_*, 센터 이름 app.centers 조회, room_admin_log 를 캐시 스탬프에 포함.
+- 데스크톱: 새 메뉴 「Centers & Rooms」(Update Rooms 아래) — 센터 추가·이름/순서·숨김 토글, 구역(이름/성별 M·F·공용, 순서, 표시), 방 생성, Update Rooms CHECK 칸 YES/NO(배정 있으면 화면 내 [그래도 NO 로]).
+  센터 선택지 DB화: 입력용(등록·에이전시·학생 수정)은 활성 센터만, 조회 필터는 전체(숨김 표시). POPULATION·에이전시 통계에 새 센터 열.
+- 모바일: 센터 목록 로더 + 신규 등록 캠퍼스(활성만)·배치도 센터 필터(전체).
+- integ/1222-top6(다른 세션: 메뉴 권한·통계·인보이스·방막기·캠퍼스별 코스 필터·현지납부비) 병합, 충돌 8곳은 양쪽 합침(방막기 제외 + 새 센터 열, 코스 필터 + centerOpts).
+- 남은 점: 비활성 센터에 구역·방 생성은 서버에서 막지 않음(화면만 숨김) · 새 센터는 코스-캠퍼스 태그가 없어 등록 시 코스가 안 나옴(요구 2 코스 편집 필요) · data.js CL_CAMPUSES·CAP_RE 고정 목록 · 센터 이름 변경 시 과거 학생 s_campus(이름 문자열)와 불일치.
