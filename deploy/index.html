@@ -13003,6 +13003,10 @@ function openStudentEdit(row,act){
     if(newInv&&newInv.checked){                      // NEW INVOICE PUBLISH → 회차 누적 발행(이력에 1줄 추가)
       const btn=ev.currentTarget;
       if(btn.dataset.calc||!invReady())return;      // 4.1 등록 비용 조회 완료 전·실패 시 발행 금지 + 발행 직전 recalc()
+      // 4.K1 4주 기준 금액 방식인데 금액이 비었으면 발행 금지 · $ 학생에 큰 금액(₩/¥ 금액 의심)이면 확인
+      if(curCm&&curCm.mode==='amt4w'&&!_cm.noComm){
+        if(!(curCm.amt4w>0)){toast(T('4주 금액 필요','4-week amount needed'),T('COMMISSION METHOD 의 4주 기준 금액을 넣거나 PERCENT 를 고르세요.','Enter the 4-week amount in COMMISSION METHOD or choose PERCENT.'),false);const e=ov.querySelector('#smiCmAmt');if(e)e.focus();return;}
+        if(cu==='$'&&curCm.amt4w>=5000&&!confirm(T(`4주 기준 금액 ${curCm.amt4w.toLocaleString()} $ — ₩/¥ 금액이 아닌가요?\n그래도 이 금액으로 발행할까요?`,`4-week amount ${curCm.amt4w.toLocaleString()} $ — is this a ₩/¥ amount?\nPublish with this amount anyway?`)))return;}
       if(invSidx&&!invHistOk&&!confirm(T('발행 이력을 확인하지 못했습니다. 그래도 새 인보이스를 발행할까요?','Invoice history could not be loaded. Publish a new invoice anyway?')))return;
       if(invHist.length&&!confirm(T(`이미 ${invHist.length}건의 인보이스가 발행되어 있습니다.\n${invHist.length+1}th 인보이스를 추가로 발행할까요?\n(TOTAL ${curGrand.toLocaleString()} · COM ${curCom.toLocaleString()} · NET ${(curGrand-curCom).toLocaleString()})`,
           `${invHist.length} invoice(s) already issued.\nPublish the ${invHist.length+1}th invoice?\n(TOTAL ${curGrand.toLocaleString()} · COM ${curCom.toLocaleString()} · NET ${(curGrand-curCom).toLocaleString()})`)))return;
