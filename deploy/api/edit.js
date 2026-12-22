@@ -998,10 +998,11 @@ export default async function handler(req, res) {
         res.statusCode = 400;
         return res.end(JSON.stringify({ ok: false, error: "BAD_RULES", message: cr.error }));
       }
-      const ver = body.version == null || body.version === "" ? null : Number(body.version);
-      if (ver !== null && (!Number.isInteger(ver) || ver < 0)) {
+      // version 필수 — 없으면 RPC 가 버전 검사를 건너뛰어 다른 직원 저장분을 그대로 덮어쓴다
+      const ver = body.version == null || body.version === "" ? NaN : Number(body.version);
+      if (!Number.isInteger(ver) || ver < 0) {
         res.statusCode = 400;
-        return res.end(JSON.stringify({ ok: false, error: "bad_version", message: "version 값이 잘못됐습니다." }));
+        return res.end(JSON.stringify({ ok: false, error: "bad_version", message: "version 값이 필요합니다(불러온 규칙의 version)." }));
       }
       try {
         const r = await rpc("select app.commission_rules_save($1::jsonb,$2::int,$3,$4) as r",
@@ -1015,6 +1016,16 @@ export default async function handler(req, res) {
         }
         const m = CR_CODE_RE.exec(String((e && e.message) || ""));
         if (!m || m[1] === "LEGACY_READONLY") throw e;
+        // 같은 멱등키 동시 재전송: 뒤 요청은 RPC 첫 idem 검사를 통과한 뒤 행 잠금에서 기다렸다가
+        //   앞 요청이 version 을 올려 VERSION_CONFLICT 가 된다 → 이미 그 키로 저장됐으면 중복으로 응답
+        if (m[1] === "VERSION_CONFLICT") {
+          const c = await getClient();
+          const { rows: lg } = await c.query(`select 1 from app.commission_rules_log where idem = $1 limit 1`, [idem]);
+          if (lg.length) {
+            const { rows } = await c.query(`select version, rules from app.commission_rules where id = 1`);
+            return res.end(JSON.stringify({ ok: true, dup: true, version: rows[0] && rows[0].version, rules: rows[0] && rows[0].rules }));
+          }
+        }
         res.statusCode = 400;
         return res.end(JSON.stringify({ ok: false, error: m[1], message: m[2].trim().slice(0, 300) }));
       }

@@ -7314,7 +7314,7 @@ R.commrules__init=function(m){
   preview();
   const DB=window.COMM_RULES_DB||null;
   // 권한 없음(can_edit=false)·DB 미로딩 → 입력칸 읽기 전용(저장 버튼은 렌더 단계에서 숨김)
-  if(!(DB&&DB.can_edit))root.querySelectorAll('.cr-nat,.cr-ckw,.cr-camt,.cr-bld,#crCourseDef,.cr-agn,.cr-agid,.cr-agp,.cr-agr,.cr-reg,.cr-regpick').forEach(i=>{i.disabled=true;});
+  if(!(DB&&DB.can_edit))root.querySelectorAll('.cr-nat,.cr-ckw,.cr-camt,.cr-bld,#crCourseDef,#crDormIn,.cr-agn,.cr-agid,.cr-agp,.cr-agr,.cr-reg,.cr-regpick').forEach(i=>{i.disabled=true;});
   const msg=root.querySelector('#crMsg');
   async function reload(btn){if(btn)btn.disabled=true;
     const r=await loadCommRules(true);
@@ -7905,7 +7905,9 @@ const COMM_DEFAULT={
 function setCommRulesDB(j){
   window.COMM_RULES_DB={rules:j.rules,version:Number(j.version)||0,can_edit:!!j.can_edit,
     updated_by:j.updated_by||'',updated_at:j.updated_at||null};
-  try{localStorage.setItem('smeag-commrules',JSON.stringify(j.rules));}catch(e){}}
+  // 브라우저 사본(폴백용)은 DB 값과 똑같이 보이도록 v 를 현재 기본값 이상으로 — 낮으면 commRules() 폴백의 구버전 승격(v<4 일괄 변경 등)이 DB 값을 덮어씀
+  try{const c=JSON.parse(JSON.stringify(j.rules));c.v=Math.max(Number(c.v)||0,COMM_DEFAULT.v);
+    localStorage.setItem('smeag-commrules',JSON.stringify(c));}catch(e){}}
 async function loadCommRules(force){
   if(window._commRulesP&&!force)return window._commRulesP;
   const p=(async()=>{
@@ -7931,7 +7933,7 @@ function commRules(){
   const db=window.COMM_RULES_DB;
   if(db&&db.rules&&typeof db.rules==='object'){const o=JSON.parse(JSON.stringify(db.rules));   // DB 공유 규칙(깊은 복사)
     o.country=o.country||D.country;o.agency=o.agency||[];o.regist=o.regist||D.regist;o.noComm=o.noComm||D.noComm;
-    o.course=o.course||[];o.building=o.building||D.building;return o;}
+    o.course=o.course||[];o.building=o.building||D.building;if(o.dormInBase==null&&D.dormInBase!=null)o.dormInBase=D.dormInBase;return o;}
   try{const s=localStorage.getItem('smeag-commrules');if(s){const o=JSON.parse(s);
     if(!o.v||o.v<2){                                  // v1 저장본 승격: 유학원 계약율·입학금 규칙 추가, JAP 구 기본값 12 → 30
       if(o.country&&o.country.jap===12)o.country.jap=30;
