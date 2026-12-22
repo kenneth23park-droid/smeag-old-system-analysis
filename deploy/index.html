@@ -387,10 +387,14 @@
   .gantt .rno .bldg{display:block;font-size:8.5px;font-weight:700;color:var(--accent-ink);letter-spacing:.2px;line-height:1.15;white-space:normal;word-break:break-all;margin-bottom:1px} /* 그룹 전체표시(방번호 앞) */
   .gantt .per{display:inline-block;color:#fff;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:750}
   .gantt .per.m{background:var(--male)} .gantt .per.f{background:var(--female)} .gantt .per.fam{background:#ca8a04}
-  .gantt td.name{color:#b04d13;font-size:11.5px;font-weight:700;white-space:normal;vertical-align:middle}
+  .gantt td.name{color:var(--text);font-size:11.5px;font-weight:700;white-space:normal;vertical-align:middle}
   .gantt td.name .rs-nmwrap{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.18;word-break:break-word} /* 이름 최대 2줄 전체표시 */
   .gantt td.rs-name{cursor:pointer}
   .gantt .rs-nameseg{cursor:pointer;border-radius:3px}
+  /* 이름 색(5.2): 남=파랑 · 여=빨강 · 방막기(전용 방막기·가짜 아이디)=검정 */
+  .gantt .rs-nameseg.nm-m{color:#1d4ed8} .gantt .rs-nameseg.nm-f{color:#dc2626}
+  .gantt .rs-nameseg.nm-blk,.gantt .rs-blkname{color:#000;background:#e5e7eb;padding:0 3px;font-weight:800}
+  .gantt .rs-blkname{border-radius:3px;font-size:11px;letter-spacing:.02em}
   .gantt .rs-nameseg:hover{text-decoration:underline;color:var(--accent);background:var(--accent-weak)}
   .gantt .rs-sep{color:var(--faint)}
   .gantt td.rs-room{cursor:pointer}
@@ -1842,6 +1846,13 @@ const STUPROJ={
 };
 // ─── 파생 데이터 계층 — 임베드 데이터(studentsFull·deposits·기존테이블)로 미크롤 메뉴를 실제 작동시킴 ───
 function _sfRows(){return (REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||null;}
+// 방막기용 가짜 학생 판별(5.1) — 학생 수·코스 통계에서 제외, 배치도 이름은 검정.
+//  규칙(api/data.js isRoomBlocker 와 동일): 유학원(col0)='room'(대소문자 무시)
+//  또는 EN/KOR 이름(col2·col3)에 '_twin use'·'_triple use'·'_single use'·'_quad use'(오타 sue 포함)·BLOCK/BLOCKING·'방막기'.
+const RB_NAME_RE=/(^|[\s_(\-])(twin|triple|single|quad)\s*(use|sue)\b|\bblock(ing|ed)?\b|방\s*막기/i;
+function isRoomBlocker(row){if(!row)return false;
+  if((''+(row[0]==null?'':row[0])).trim().toLowerCase()==='room')return true;
+  return RB_NAME_RE.test(''+(row[2]||''))||RB_NAME_RE.test(''+(row[3]||''));}
 function _campNorm(c){c=(''+(c||'')).toUpperCase();
   if(c.includes('ENCANTO')||c.includes('SPARTA'))return 'ENCANTO';
   if(c.includes('CLASSIC'))return 'CLASSIC';
@@ -1850,7 +1861,7 @@ function _mode(arr){const c={};let best='',bn=0;arr.forEach(x=>{if(!x)return;c[x
 function _crossNationCampus(SF,statusSet){
   const NATS=['KOR','CHI','JAP','TWA','VTN','THA','RUS','MGL','OM','ETC'];
   const M={};NATS.forEach(n=>M[n]={ENCANTO:0,CLASSIC:0,CAPITAL:0,'기타':0});
-  SF.forEach(r=>{if(statusSet&&!statusSet.includes((r[11]||'').toLowerCase()))return;
+  SF.forEach(r=>{if(isRoomBlocker(r))return;if(statusSet&&!statusSet.includes((r[11]||'').toLowerCase()))return;
     let n=(r[1]||'').toUpperCase();if(NATS.indexOf(n)<0)n='ETC';
     M[n][_campNorm(r[14])]++;});
   const cols=['국적','ENCANTO','CLASSIC','CAPITAL','기타','합계'];
@@ -1861,7 +1872,7 @@ function _courseWeekMatrix(SF){
   const B=[['1-2주',1,2],['3-4주',3,4],['5-8주',5,8],['9-12주',9,12],['13주+',13,999]];
   const camps=['ENCANTO','CLASSIC','CAPITAL','기타'];
   const M={};camps.forEach(c=>M[c]=B.map(()=>0));
-  SF.forEach(r=>{const c=_campNorm(r[14]);const w=parseInt(r[10])||0;const bi=B.findIndex(b=>w>=b[1]&&w<=b[2]);if(bi<0)return;M[c][bi]++;});
+  SF.forEach(r=>{if(isRoomBlocker(r))return;const c=_campNorm(r[14]);const w=parseInt(r[10])||0;const bi=B.findIndex(b=>w>=b[1]&&w<=b[2]);if(bi<0)return;M[c][bi]++;});
   const cols=['CAMPUS'].concat(B.map(b=>b[0])).concat(['합계']);
   const rows=camps.map(c=>{const a=M[c];return [c].concat(a).concat([a.reduce((x,y)=>x+y,0)]);});
   const tot=['합계'].concat(B.map(()=>0)).concat([0]);rows.forEach(r=>{for(let i=1;i<cols.length;i++)tot[i]+=r[i];});rows.push(tot);
@@ -1897,7 +1908,7 @@ function specDerived(url){
       // → 기존 코드는 checking·waiting 을 오히려 포함시켜 기준이 정반대였다(2026-07-31 수정).
       return SF?_crossNationCampus(SF,['normal','extend','holding','holdinguse']):null;
     case 'student_register.php':{ // REGISTER STATS — 등록월별 신규/누적
-      if(!SF)return null;const cnt={};SF.forEach(r=>{const d=((r[6]||r[8])||'').slice(0,7);if(/^\d{4}-\d\d$/.test(d))cnt[d]=(cnt[d]||0)+1;});
+      if(!SF)return null;const cnt={};SF.forEach(r=>{if(isRoomBlocker(r))return;const d=((r[6]||r[8])||'').slice(0,7);if(/^\d{4}-\d\d$/.test(d))cnt[d]=(cnt[d]||0)+1;});
       const keys=Object.keys(cnt).sort();let cum=0;const rows=keys.map(k=>{cum+=cnt[k];return [k,cnt[k],cum];});
       return {cols:['등록월','신규등록','누적'],rows:rows.reverse()};}
     case 'student_list3_en2.php': // MC Report 2 — 캠퍼스×주차 매트릭스
@@ -3055,10 +3066,13 @@ R.roomstat=()=>{
       return [sg.nm,a,b,(sg.st==='R'||sg.h)?1:0];
     }).filter(Boolean));
   const occStore=[];  // 침대별 occ 리스트 저장(스크롤 시 이름 재계산에 사용) — 인덱스로 셀에 매핑
+  const NMETA=window._rsNmMeta={};   // 이름 → 색 구분(m/f/blk) — 서버 seg.g(성별)·seg.rb(방막기 가짜 학생)
+  const nmMeta=segs=>{(segs||[]).forEach(sg=>{if(!sg||!sg.nm)return;
+    if(sg.rb||RB_NAME_RE.test(sg.nm))NMETA[sg.nm]='blk';else if(!NMETA[sg.nm])NMETA[sg.nm]=sg.g==='F'?'f':sg.g==='M'?'m':'';});};
   let groups;
   if(REAL&&REAL.roomstat&&REAL.roomstat.groups){
     groups=REAL.roomstat.groups.map(g=>({name:g.name,rooms:g.rooms.map(r=>({no:r.no,per:r.per,gender:r.gender,
-      beds:(r.beds&&r.beds.length?r.beds:[{name:'',segs:[]}]).map(b=>{const oi=occStore.push(bedOcc(b.segs))-1;return {rid:(b.rid!=null?b.rid:''),name:(b.segs&&b.segs.length?bedName(b.segs):(b.name||'')),occ:oi,pat:realPat(b.segs),
+      beds:(r.beds&&r.beds.length?r.beds:[{name:'',segs:[]}]).map(b=>{nmMeta(b.segs);const oi=occStore.push(bedOcc(b.segs))-1;return {rid:(b.rid!=null?b.rid:''),name:(b.segs&&b.segs.length?bedName(b.segs):(b.name||'')),occ:oi,pat:realPat(b.segs),
         fut:(MOVE_IN[b.rid]||[]),out:(MOVE_OUT[b.rid]||[])};})}))}));
   }else{
   // 레거시 방구분(room_category g_display='Y') 30그룹 = CAPITAL(bldg_type E) 24 + ENCANTO(bldg_type S) 6.
@@ -3148,7 +3162,7 @@ R.roomstat=()=>{
       if(z<a)return;
       const lb=blkReasonLb(b.reason);
       out+=`<span class="dblk r-${esc(b.reason)}" data-blkid="${b.id}" style="left:${a*CELLW}px;width:${(z-a+1)*CELLW}px" `
-         +`title="${esc(T('차단','BLOCKED'))} ${esc(b.from_date)}~${esc(b.to_date)} · ${esc(lb)}${b.memo?' · '+esc(b.memo):''} · ${esc(b.created_by)}${T(' — 클릭하면 해제',' — click to release')}">${b.reason==='FREEZE'?'❄':'🔒'} ${esc(lb)}</span>`;});
+         +`title="${esc(T('차단','BLOCKED'))} ${esc(b.from_date)}~${esc(b.to_date)} · ${esc(lb)}${b.use_per?' · '+esc(blkUseLb(b)):''}${b.memo?' · '+esc(b.memo):''} · ${esc(b.created_by)}${T(' — 클릭하면 해제',' — click to release')}">${b.reason==='FREEZE'?'❄ '+esc(lb):'🔒 '+esc(blkUseLb(b))+' · '+esc(lb)}</span>`;});
     // 미래 배정(→IN) — 이 침대로 들어올 학생. 확정/재실/미확정을 테두리 색과 라벨로 구분한다.
     (fut||[]).forEach(a=>{
       let x=DIDX[a.s], y=DIDX[a.e];
@@ -3195,7 +3209,7 @@ R.roomstat=()=>{
         // 인실 배지는 레거시처럼 침대(행)마다 표시 — 방번호만 rowspan 병합·세로 가운데
         const perCell=`<td class="info c2 rs-room" style="vertical-align:middle;text-align:center" data-room="${esc(r.no)}" title="클릭 → ROOM REPLACEMENT"><span class="per ${r.gender}">${r.per}</span></td>`;
         body+=`<tr data-bed="${bi+1}" data-ridx="${bed.rid||''}">${lead}${perCell}`
-            +`<td class="info name c3${bed.name?' rs-name':''}" data-name="${esc(bed.name||'')}" data-occ="${bed.occ!=null?bed.occ:-1}" data-cur="${esc(bed.name||'')}">${bed.name?'<div class="rs-nmwrap">'+bed.name.split(' / ').map(nm=>`<span class="rs-nameseg" data-name="${esc(nm.trim())}" title="${esc(nm.trim())} — 클릭 → 학생정보">${esc(korDisp(nm.trim()))}</span>`).join('<span class="rs-sep"> - </span>')+'</div>':''}</td>`
+            +`<td class="info name c3${bed.name?' rs-name':''}" data-name="${esc(bed.name||'')}" data-occ="${bed.occ!=null?bed.occ:-1}" data-cur="${esc(bed.name||'')}">${bed.name?'<div class="rs-nmwrap">'+bed.name.split(' / ').map(nm=>`<span class="rs-nameseg${rsNmCls(nm.trim())}" data-name="${esc(nm.trim())}" title="${esc(nm.trim())} — 클릭 → 학생정보">${esc(korDisp(nm.trim()))}</span>`).join('<span class="rs-sep"> - </span>')+'</div>':rsBlkName(bxk,bi+1,cFrom,cHorizon)}</td>`
             +dcells(bed.pat,(occStore||[])[bed.occ],blkPeriods(bxk,bi+1),bed.fut,bed.out)+`</tr>`;
       });
       body+=`</tbody>`;
@@ -3232,6 +3246,7 @@ R.roomstat=()=>{
       <span><i style="background:var(--male)"></i> ${T('남자 (MALE)','MALE')}</span>
       <span><i style="background:var(--female)"></i> ${T('여자 (FEMALE)','FEMALE')}</span>
       <span><i style="background:#ca8a04"></i> ${T('공용 (FAMILY)','FAMILY')}</span>
+      <span title="${T('이름 색: 남 파랑 · 여 빨강 · 방막기 검정','Name color: male blue · female red · block black')}">${T('이름','Name')}: <b style="color:#1d4ed8">${T('남','M')}</b> <b style="color:#dc2626">${T('여','F')}</b> <b style="color:#000;background:#e5e7eb;padding:0 3px;border-radius:3px">BLOCK</b></span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <select id="rsCenter" class="rs-ctrl" title="${T('센터','Center')}">${[['',T('::센터를 선택하세요::','::Select center::')],['ALL',T('전체 센터','All centers')],['ENCANTO','ENCANTO CENTER'],['CAPITAL','CAPITAL CENTER']].map(([v,l])=>`<option value="${v}" ${roomFilter.center===v?'selected':''}>${l}</option>`).join('')}</select>
@@ -3549,6 +3564,16 @@ function blockedRooms(){
 function saveBlockedRooms(set){blkLocalSave(set);}         // 폴백 전용(서버 모드에선 blkApply 가 원장)
 // 특정 방(+침대)의 기간 블록 — 간트 막대 렌더용. bed 는 1-base, 0/미지정이면 방 전체분만.
 function blkPeriods(roomKey,bed){return BLK.list.filter(b=>b.room_key===roomKey&&b.from_date&&(!b.bed_no||b.bed_no===bed));}
+// 방막기 용도 인원(2인실용/3인실용) 라벨 — app.room_blocks.use_per → 'BLOCK 2P'
+const blkUseLb=b=>'BLOCK'+(b&&+b.use_per?' '+(+b.use_per)+'P':'');
+// 배치도 이름 색 클래스(5.2): 남 파랑 · 여 빨강 · 방막기 가짜 학생 검정
+function rsNmCls(nm){const k=(window._rsNmMeta||{})[nm];
+  if(k==='blk'||RB_NAME_RE.test(nm||''))return ' nm-blk';return k==='m'?' nm-m':k==='f'?' nm-f':'';}
+// 빈 침대 이름칸: 이 침대(또는 방 전체)에 걸린 전용 방막기(무기한 또는 표시 구간과 겹치는 기간) → 검정 'BLOCK 2P'
+function rsBlkName(roomKey,bed,from,to){
+  const b=(BLK.list||[]).find(x=>x.room_key===roomKey&&x.reason!=='FREEZE'&&(!x.bed_no||x.bed_no===bed)
+    &&(!x.from_date||(x.from_date<=to&&x.to_date>=from)));
+  return b?`<span class="rs-blkname" title="${esc(blkReasonLb(b.reason))}${b.from_date?' · '+esc(b.from_date)+'~'+esc(b.to_date):''}${b.memo?' · '+esc(b.memo):''}">${esc(blkUseLb(b))}</span>`:'';}
 
 async function blkFetch(){
   const r=await fetch('/api/blocks',{headers:{'X-SME-User':blkUser()}});
@@ -3605,9 +3630,10 @@ async function blkApply(op,items,opt){
   BLK.flight=true;
   try{
     if(!BLK.server)throw new Error('offline');
-    const sig=op+':'+(opt.from||'-')+':'+(opt.to||'-')+':'+(opt.reason||'ETC')+':'
+    const sig=op+':'+(opt.from||'-')+':'+(opt.to||'-')+':'+(opt.reason||'ETC')+':'+(opt.use_per||'')+':'
              +items.map(i=>i.room_key+'#'+(i.bed_no||0)).sort().join(',');
     const j=await blkPost({op,items,from:opt.from||null,to:opt.to||null,confirm:confirmTok,
+      use_per:(op==='block'&&opt.use_per)?+opt.use_per:undefined,   // 용도 인원(2인실용/3인실용)
       reason:opt.reason||'ETC',memo:opt.memo||null,idem:opt.idem||blkHash(sig)});   // opt.idem: 창 1회 열림 단위 키(해제 후 같은 범위 재등록 허용)
     if(!j||!j.ok)throw new Error((j&&j.error)||'server');
     await blkFetch();
@@ -3622,6 +3648,18 @@ async function blkApply(op,items,opt){
   }finally{BLK.flight=false;}
 }
 
+// 용도 인원만 변경(기존 블록) — {op:'use'} · 같은 값 재요청은 결과 동일(멱등) · 버튼 잠금은 호출부
+async function blkSetUse(ids,usePer){
+  if(BLK.flight)return {ok:false,busy:true};
+  BLK.flight=true;
+  try{const j=await blkPost({op:'use',ids,use_per:+usePer||0});
+    if(j&&j.ok)await blkFetch();return j;}
+  catch(e){return {ok:false,error:'server'};}
+  finally{BLK.flight=false;}
+}
+// 용도 인원 선택지(2인실용/3인실용) — 방막기 입력 공통
+const blkUseOpts=v=>[['',T('— 지정 안 함 —','— None —')],['2',T('2인실용 (BLOCK 2P)','2-person use (BLOCK 2P)')],['3',T('3인실용 (BLOCK 3P)','3-person use (BLOCK 3P)')]]
+  .map(o=>`<option value="${o[0]}"${String(v||'')===o[0]?' selected':''}>${o[1]}</option>`).join('');
 // 날짜축 가로 드래그로 고른 기간 → 사유/범위 확인 후 차단 생성
 function blkPeriodDialog(tb,bed,from,to){
   const key=(tb&&tb.dataset.bx)||'';const p=key.split('|');
@@ -3649,6 +3687,8 @@ function blkPeriodDialog(tb,bed,from,to){
           <option value="ETC" selected>${T('기타 (ETC)','Other')}</option>
           ${window.SMEAG_FREEZE?`<option value="FREEZE">❄ ${T('프리즈 (FREEZE)','Freeze')}</option>`:''}
         </select></div>
+      <div style="margin-bottom:10px"><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('용도 인원','Use as')}</label>
+        <select id="blkUse" class="rs-ctrl" style="width:100%">${blkUseOpts('')}</select></div>
       <div><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('메모(선택)','Memo (optional)')}</label>
         <input id="blkMemo" class="rs-ctrl" style="width:100%" maxlength="200" placeholder="${T('예: 402호 배관공사','e.g. plumbing work')}"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
@@ -3667,8 +3707,9 @@ function blkPeriodDialog(tb,bed,from,to){
     const bedNo=(beds>1&&scope==='bed')?(bed||1):0;
     const reason=(ov.querySelector('#blkReason')||{}).value||'ETC';
     const memo=((ov.querySelector('#blkMemo')||{}).value||'').trim();
+    const usePer=(ov.querySelector('#blkUse')||{}).value||'';
     const r=await blkApply('block',[{room_key:key,bed_no:bedNo,group_name:grp,room_no:roomNo,
-      campus:(typeof campusOf==='function'?campusOf(grp):'')}],{from,to,reason,memo,idem:idem+':'+bedNo+':'+reason});
+      campus:(typeof campusOf==='function'?campusOf(grp):'')}],{from,to,reason,memo,use_per:usePer,idem:idem+':'+bedNo+':'+reason+':'+usePer});
     close();
     if(window.adminAuthLog)try{window.adminAuthLog('room_block_period',{room:roomNo,from,to,reason,ok:!!(r&&r.ok)},'update');}catch(_){}
     if(!r||!r.ok){
@@ -3678,7 +3719,7 @@ function blkPeriodDialog(tb,bed,from,to){
         :T('서버에 저장하지 못했습니다','Could not save to server'),false);
       return;}
     toast(T('기간 차단 완료','Period blocked'),
-      `${esc(roomNo)} · ${esc(from)}~${esc(to)} · ${esc(blkReasonLb(reason))}`+(r.replayed?' · '+T('이미 등록됨','already registered'):' · '+T('전 직원 공유','shared')),true);
+      `${esc(roomNo)} · ${esc(from)}~${esc(to)} · ${esc(blkReasonLb(reason))}`+(usePer?' · BLOCK '+esc(usePer)+'P':'')+(r.replayed?' · '+T('이미 등록됨','already registered'):' · '+T('전 직원 공유','shared')),true);
     renderMain();};
 }
 // ❄ 도미토리 프리즈 확인 — 클릭 IN/OUT 으로 고른 호실 범위 × 기간을 FREEZE 블록으로 저장
@@ -3760,6 +3801,7 @@ R.dormlist=(m)=>{
   <div class="filters" style="align-items:flex-end">
     <div class="field grow"><label>${T('방번호·구분·센터 검색','Search room·category·center')}</label><input id="dlSearch" placeholder="${T('예 X-201 / CAPITAL','e.g. X-201 / CAPITAL')}"></div>
     <div class="field"><label>&nbsp;</label><label class="dl-chk"><input type="checkbox" id="dlBlockedOnly"> ${T('블로킹만 보기','Blocked only')}</label></div>
+    <div class="field"><label>${T('용도 인원','Use as')}</label><select id="dlUse">${blkUseOpts('')}</select></div>
     <div class="field"><label>&nbsp;</label><button class="btn" id="dlBlock" style="background:var(--female);border-color:var(--female);color:#fff">🔒 ${T('선택 블로킹','Block selected')}</button></div>
     <div class="field"><label>&nbsp;</label><button class="btn" id="dlUnblock">🔓 ${T('선택 해제','Unblock selected')}</button></div>
     <div class="field"><label>&nbsp;</label><span class="chip" id="dlCount"></span></div>
@@ -3906,12 +3948,13 @@ function wireDormList(m){
   const box=m.querySelector('#dormListBody');if(!box)return;
   function paint(){
     const set=blockedRooms();const q=(dormListState.q||'').toLowerCase();
+    const useOf={};(BLK.list||[]).forEach(b=>{if(!b.bed_no&&!b.from_date&&b.use_per)useOf[b.room_key]=b.use_per;});
     let rows=d.rows.map((r,i)=>({r,i,key:keyOf(r),blocked:set.has(keyOf(r))}));
     if(q)rows=rows.filter(x=>x.r.some(c=>(''+(c==null?'':c)).toLowerCase().includes(q)));
     if(dormListState.blockedOnly)rows=rows.filter(x=>x.blocked);
     const head=`<tr><th style="width:34px"><input type="checkbox" id="dlAll"></th><th>${T('상태','STATUS')}</th>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>`;
     const body=rows.slice(0,2000).map(x=>`<tr class="${x.blocked?'dl-blk':''}"><td><input type="checkbox" class="dl-row" data-key="${esc(x.key)}"></td>`
-      +`<td>${x.blocked?`<span class="pill female">${T('블로킹','BLOCKED')}</span>`:`<span class="pill neutral">—</span>`}</td>`
+      +`<td>${x.blocked?`<span class="pill female">${useOf[x.key]?'BLOCK '+(+useOf[x.key])+'P':T('블로킹','BLOCKED')}</span>`:`<span class="pill neutral">—</span>`}</td>`
       +x.r.map(c=>`<td class="${/^[\d,]+$/.test(''+c)?'mono':''}">${esc(c==null?'':c)}</td>`).join('')+`</tr>`).join('');
     box.innerHTML=`<div class="twrap"><table class="grid"><thead>${head}</thead><tbody>${body||`<tr><td colspan="${cols.length+2}" style="text-align:center;color:var(--dim);padding:18px">${T('결과 없음','No results')}</td></tr>`}</tbody></table></div>`;
     const cnt=m.querySelector('#dlCount');if(cnt)cnt.innerHTML=`${T('블로킹','Blocked')} <b>${set.size.toLocaleString()}</b> · ${T('표시','Shown')} ${rows.length.toLocaleString()}`;
@@ -3920,7 +3963,8 @@ function wireDormList(m){
   const selectedKeys=()=>[...box.querySelectorAll('.dl-row:checked')].map(c=>c.dataset.key);
   async function apply(block){const keys=selectedKeys();if(!keys.length){toast(T('선택 없음','No selection'),T('블로킹할 방을 체크하세요','Check rooms first'),false);return;}
     const items=keys.map(k=>{const q=(''+k).split('|');return {room_key:k,bed_no:0,group_name:q[1]||'',room_no:q[2]||''};});
-    const r=await blkApply(block?'block':'release',items,{reason:'ETC'});
+    const usePer=block?((m.querySelector('#dlUse')||{}).value||''):'';
+    const r=await blkApply(block?'block':'release',items,{reason:'ETC',use_per:usePer});
     if(r&&r.cancelled)return;                 // 비밀번호 확인 취소 → 조용히 중단
     if(window.adminAuthLog)try{window.adminAuthLog(block?'room_block':'room_unblock',{count:keys.length,ok:!!(r&&r.ok)},'update');}catch(_){}
     if(!r||!r.ok){toast(T('저장 실패','Save failed'),(r&&r.busy)?T('이전 저장이 진행 중입니다','Previous save still running'):T('서버에 저장하지 못했습니다','Could not save to server'),false);return;}
@@ -5793,7 +5837,7 @@ R.agencystat=function(m){
   var title=mode==='nat'?T('유학원별 국적 통계','Agency × Nationality'):(/stat33/.test(u)?T('대표 유학원 통계','Group Record'):T('지사 유학원 통계','Branch Record'));
   var hdr='<div class="ph"><h1>'+title+'</h1><span class="sub">'+T('유학원별 집계(studentsFull 파생)','Per-agency stats (derived)')+'</span><span class="url">'+esc(u)+'</span>'
     +'<span class="actions" style="margin-left:auto">'+(REAL&&REAL.studentsFull?REALBADGE:'')+'</span></div>';
-  var SF=(REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[];
+  var SF=((REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[]).filter(function(r){return !isRoomBlocker(r);}); // 방막기 가짜 학생 제외(5.1)
   if(!SF.length)return hdr+'<div class="card pad" style="color:var(--dim)">'+T('데이터 없음','No data')+'</div>';
   var byA={};
   if(mode==='nat'){
@@ -7535,7 +7579,7 @@ const MC1_ST={page:0,per:50,q:null};
 function mc1Segments(){
   const sf=_sfRows()||[];const out=[];
   sf.forEach((r,ri)=>{
-    const b=r[8];if(!lgYmd(b))return;
+    const b=r[8];if(!lgYmd(b)||isRoomBlocker(r))return;
     const st=String(r[11]||'');if(st==='cancel'||st==='paycancel')return;
     let cs=String(r[33]||'').split(',').map(s=>s.trim()).filter(Boolean);
     let ws=String(r[34]||'').split(',').map(s=>s.trim());
@@ -8619,6 +8663,10 @@ function renderMain(){const m=document.getElementById('main');seed=(curKey.lengt
             <div>${T('사유','Reason')} <b>${esc(blkReasonLb(b.reason))}</b>${b.memo?' · '+esc(b.memo):''}</div>
             <div style="color:var(--dim)">${T('등록','Created')} ${esc(who)} · ${esc((b.created_at||'').slice(0,16).replace('T',' '))}</div>
           </div>
+          ${b.reason!=='FREEZE'?`<div style="display:flex;gap:6px;align-items:flex-end;margin-top:10px">
+            <div style="flex:1"><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('용도 인원','Use as')}</label>
+              <select id="blkUseEd" class="rs-ctrl" style="width:100%">${blkUseOpts(b.use_per||'')}</select></div>
+            <button class="btn" data-use>💾 ${T('저장','Save')}</button></div>`:''}
           <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap">
             <button class="btn" data-x>${T('닫기','Close')}</button>
             ${grp.length>1?`<button class="btn" data-goall style="border-color:#0891b2;color:#0891b2">❄ ${T('같이 건 프리즈 전체 해제','Release whole freeze batch')} (${grp.length})</button>`:''}
@@ -8628,6 +8676,14 @@ function renderMain(){const m=document.getElementById('main');seed=(curKey.lengt
       const close=()=>ov.remove();
       ov.querySelectorAll('[data-x]').forEach(x=>x.onclick=close);
       ov.onclick=ev=>{if(ev.target===ov)close();};
+      const ub=ov.querySelector('[data-use]');
+      if(ub)ub.onclick=async()=>{
+        if(ub.disabled)return;ub.disabled=true;                 // 더블서밋 가드
+        const v=(ov.querySelector('#blkUseEd')||{}).value||'';
+        const r=await blkSetUse([b.id],v);ub.disabled=false;
+        if(!r||!r.ok){toast(T('저장 실패','Save failed'),(r&&r.busy)?T('이전 저장이 진행 중입니다','Previous save still running'):T('서버에 저장하지 못했습니다','Could not save to server'),false);return;}
+        close();toast(T('용도 인원 저장','Use saved'),`${esc(b.room_no||b.room_key)} · ${v?'BLOCK '+esc(v)+'P':T('지정 안 함','none')}`,true);
+        renderMain();};
       const ga=ov.querySelector('[data-goall]');
       if(ga)ga.onclick=async()=>{
         const r=await blkApply('release',grp.map(x=>({id:x.id})),{});
@@ -8736,6 +8792,10 @@ function rsPinGrpLabels(tw){
     while(pv&&pv.dataset&&pv.dataset.grp===tb.dataset.grp){f=pv;pv=pv.previousElementSibling;}
     if(f)f.classList.add('grp-mute');}
 }
+// 스크롤로 이름칸이 비면 전용 방막기 'BLOCK nP' 를 다시 표시(표시 구간 = 배치도 날짜축 전체)
+function rsBlkNameCell(cell){try{const tb=cell.closest('tbody.room-block'),tr=cell.closest('tr');
+  const d=(typeof roomstatCtx!=='undefined'&&roomstatCtx&&roomstatCtx.dateLabels)||[];
+  return tb&&tr&&d.length?rsBlkName(tb.dataset.bx,+tr.dataset.bed||1,d[0],d[d.length-1]):'';}catch(e){return '';}}
 function rsUpdateNames(tw){
   const store=window._rsOcc;if(!store||!tw)return;
   const cw=+tw.dataset.cellw||22;
@@ -8746,7 +8806,7 @@ function rsUpdateNames(tw){
     const names=_rsOccNameAt(list,refIdx);const key=names.join(' / ');
     if(cell.dataset.cur===key)return;     // 변화 없으면 스킵(성능)
     cell.dataset.cur=key;cell.dataset.name=key;cell.classList.toggle('rs-name',!!key);
-    cell.innerHTML=key?'<div class="rs-nmwrap">'+names.map(nm=>`<span class="rs-nameseg" data-name="${esc(nm)}" title="${esc(nm)} — 클릭 → 학생정보">${esc(korDisp(nm))}</span>`).join('<span class="rs-sep"> - </span>')+'</div>':'';
+    cell.innerHTML=key?'<div class="rs-nmwrap">'+names.map(nm=>`<span class="rs-nameseg${rsNmCls(nm)}" data-name="${esc(nm)}" title="${esc(nm)} — 클릭 → 학생정보">${esc(korDisp(nm))}</span>`).join('<span class="rs-sep"> - </span>')+'</div>':rsBlkNameCell(cell);
     if(_rsHlName)cell.querySelectorAll('.rs-nameseg').forEach(g=>{if((g.dataset.name||'').trim()===_rsHlName)g.classList.add('on');}); // 이름칸 재렌더 후 강조 유지
   });}
 function renderAll(){if(!curMenu)curMenu=MENU[curCat][0];renderCats();renderMain();i18nApply(document.body);}
@@ -9461,12 +9521,13 @@ function rsRealAction(word,c){
       [{id:'rsFrom',label:T('시작','From'),type:'date',value:day},
        {id:'rsTo',label:T('종료','To'),type:'date',value:rsAddDays(day,13)},
        {id:'rsScope',label:T('범위','Scope'),type:'select',value:'bed',options:[['bed',T('이 침대만','This bed only')],['room',T('방 전체','Whole room')]]},
+       {id:'rsUse',label:T('용도 인원','Use as'),type:'select',value:'',options:[['',T('— 지정 안 함 —','— None —')],['2',T('2인실용 (BLOCK 2P)','2-person use (BLOCK 2P)')],['3',T('3인실용 (BLOCK 3P)','3-person use (BLOCK 3P)')]]},
        {id:'rsMemo',label:T('메모(선택)','Memo (optional)'),type:'text',value:occ?String(occ.nm||'')+' '+T('홀딩','hold'):''}],
       T('홀딩 저장','Save hold'),
       async v=>{
         if(!v.rsFrom||!v.rsTo||v.rsTo<v.rsFrom){toast(T('기간','Period'),T('시작·종료일을 확인하세요.','Check the dates.'),false);return false;}
         const r=await blkApply('block',[{room_key:key,bed_no:v.rsScope==='room'?0:bed.bed,group_name:bed.grp,room_no:bed.room,campus:''}],
-          {from:v.rsFrom,to:v.rsTo,reason:'HOLD',memo:v.rsMemo.trim()});
+          {from:v.rsFrom,to:v.rsTo,reason:'HOLD',memo:v.rsMemo.trim(),use_per:v.rsUse||''});
         if(!r||!r.ok){toast(T('홀딩 실패','Hold failed'),r&&r.busy?T('이전 저장이 진행 중입니다','Previous save still running'):T('서버에 저장하지 못했습니다','Could not save to server'),false);return false;}
         toast(T('홀딩 완료','Held'),`${esc(bed.room)} · ${v.rsFrom} ~ ${v.rsTo}`,true);
         if(typeof renderMain==='function')renderMain();return true;});
