@@ -1361,3 +1361,4 @@
 ### 2026-12-22 배치도 상태 색 — 입실 #FF0000 · 퇴실 #CC99FF(연보라) · 예약/방변경 #008000
 - 데스크톱 배치도 막대 `.dcap.bin/.bout/.brsv`, 같은 날 퇴실+입실 대각선(`.boutin`), 상단 범례(입실·퇴실·방변경) 색 교체.
 - 모바일 /m/ 배치도 `segColor`(S/E/R)·범례(입실·퇴실·예약) 같은 색.
+- 배포: smeag-i0a96jr8w → smeag-bay alias. 라이브 / 막대 3색·/m/ segColor 3색 확인, 다른 세션 토큰(blkSetMemo·rpApplyRun) 유지.
