@@ -21,6 +21,9 @@
 //   POST /api/edit {op:'student_status_bulk', sidxs:[...], status:'cancel'|'paycancel', idem}  (5.5, Lv8+)
 //   GET  /api/edit?op=courses_admin&year=2026     → 코스 관리 목록(+센터·해당 연도 1주 단가)  (Lv8+, 수정 Lv9+)
 //   POST /api/edit {op:'course_save', course:{i_idx?,i_name,i_name_en?,c_order?,i_state?,i_info?,centers?,price?}, idem} (Lv9+)
+//   POST /api/edit {op:'room_price_apply', year, dry, idem?} → 기숙사 단가표를 모든 방에 적용(dry=미리보기)  (Lv9+)
+//   · 지난 연도 잠금: price_save/price_copy(대상)/course_save.price.year < 마닐라 올해 → 403 PAST_YEAR_LOCKED
+//     (Lv10 + unlock_past:true 만 허용). GET op=prices 응답에 locked_before·can_unlock.
 //
 // 안전장치(기존 blocks.js·write_layer 규약과 동일):
 //   · 로그인 세션 필수, 쓰기는 Lv8 이상
@@ -55,6 +58,17 @@ const priceOf = (row, nation) => {
   const v = Number(row[col]) || ((nation === "kor" || nation === "jap") ? 0 : Number(row.p_etc) || 0);
   return v > 0 ? v : null;
 };
+// 지난 연도 단가 잠금(요구 5, 12-23): 마닐라 기준 올해보다 이전 연도 학비표·기숙사 단가는 저장 금지
+//   → 기존 등록 금액 보호. Lv10 이 body.unlock_past===true 로 보낼 때만 허용.
+const manilaYear = () => new Date(Date.now() + 8 * 3600 * 1000).getUTCFullYear();
+function pastYearLocked(res, year, level, body) {
+  if (!(year < manilaYear())) return false;
+  if (level >= 10 && body && body.unlock_past === true) return false;
+  res.statusCode = 403;
+  res.end(JSON.stringify({ ok: false, error: "PAST_YEAR_LOCKED",
+    message: `지난 연도(${year}) 단가는 잠겨 있습니다 — 기존 등록 금액 보호. Lv10 이 잠금 해제 후 저장` }));
+  return true;
+}
 const MAX_SPLITS = 20;             // 분할납부 행 상한(입력 폭주 방지)
 
 const PG = {
@@ -654,7 +668,7 @@ export default async function handler(req, res) {
         const ys = await c.query(`select year, count(*)::int n, max(updated_at) updated_at from app.tuition_price group by year order by year`);
         const year = Number(url.searchParams.get("year")) || (ys.rows.length ? ys.rows[ys.rows.length - 1].year : new Date().getFullYear());
         return res.end(JSON.stringify({ ok: true, year, years: ys.rows, rows: await priceList(c, year),
-          can_edit: level >= PRICE_MIN_LEVEL }));
+          can_edit: level >= PRICE_MIN_LEVEL, locked_before: manilaYear(), can_unlock: level >= 10 }));
       }
       // Wise 실시간 환율: GET /api/edit?op=fxrate&target=KRW&units=$,peso
       if (gop === "fxrate") {
@@ -814,7 +828,9 @@ export default async function handler(req, res) {
         message: "삭제하려면 로그인 비밀번호를 다시 입력해야 합니다." }));
     }
     // 리뷰(12-23): 유학원 계정 멱등키는 서버에서 계정별 네임스페이스 → 다른 작업의 저장 결과를 재생(replay)받지 못하게
-    const idem = level < WRITE_MIN_LEVEL && body.idem ? S("ag:" + session.mb_id + ":" + S(body.idem, 100), 160) : S(body.idem, 120);
+    let idem = level < WRITE_MIN_LEVEL && body.idem ? S("ag:" + session.mb_id + ":" + S(body.idem, 100), 160) : S(body.idem, 120);
+    // 룸 가격 미리보기(dry)는 저장이 없으므로 멱등키 생략 허용 — 서버 임시 키(RPC 는 dry 에서 키를 쓰지 않음)
+    if (!idem && body.op === "room_price_apply" && body.dry === true) idem = "dry:" + Date.now();
     if (!idem) {
       res.statusCode = 400;
       return res.end(JSON.stringify({ ok: false, error: "no_idem",
@@ -1088,6 +1104,7 @@ export default async function handler(req, res) {
         res.statusCode = 400;
         return res.end(JSON.stringify({ ok: false, error: "bad_year" }));
       }
+      if (pastYearLocked(res, year, level, body)) return;   // price_save 대상 연도 / price_copy 의 복사 대상(to) 연도
       if (body.op === "price_copy") {
         const from = Number(body.from);
         if (!Number.isInteger(from) || from === year) {
@@ -1147,6 +1164,22 @@ export default async function handler(req, res) {
         [year, JSON.stringify(rows), actor, idem])));
     }
 
+    // ── 룸 가격 일괄 적용 (Lv9+, 요구 5 · 2026-12-23) ─────────────────────────────
+    //   {op:'room_price_apply', year, dry:boolean, idem} → app.room_price_apply 결과 그대로
+    //   (total·changed·unchanged·missing[]·by_per·beds). dry=true 는 저장 없는 미리보기(멱등키 생략 가능).
+    //   기숙사 단가표(kind='dorm')를 YES/NO 무관 모든 방에 한 트랜잭션으로 적용 — 누락은 missing 으로 보고.
+    if (body.op === "room_price_apply") {
+      if (level < PRICE_MIN_LEVEL) {
+        res.statusCode = 403;
+        return res.end(JSON.stringify({ ok: false, error: "forbidden",
+          message: `룸 가격 적용 권한이 없습니다(Lv${level} < Lv${PRICE_MIN_LEVEL}).` }));
+      }
+      const year = Number(body.year);
+      if (!Number.isInteger(year) || year < 2000 || year > 2100) return bad(res, "bad_year", "연도(2000~2100)가 잘못됐습니다.");
+      if (typeof body.dry !== "boolean") return bad(res, "bad_dry", "dry 는 true/false 입니다.");
+      return rpcCoded(res, "select app.room_price_apply($1::int,$2,$3,$4::boolean) as r", [year, actor, idem, body.dry]);
+    }
+
     // ── 코스 관리 (Lv9+, 2026-12-23) — 과거 코스는 app.course_info_ovr 덮어쓰기, 신규는 app.course_info ──
     //   캠퍼스(센터 코드 배열)·YES/NO(학비표 active 동기화)·(선택) 해당 연도 국가별 1주 단가를 한 번에 저장.
     //   일괄 단가 수정은 기존 op:'price_save' 를 쓴다.
@@ -1198,6 +1231,7 @@ export default async function handler(req, res) {
         if (typeof ci.price !== "object" || Array.isArray(ci.price)) return bad(res, "bad_price", "단가 형식이 잘못됐습니다.");
         const yr = optInt(ci.price.year, 2000, 2100);
         if (yr === undefined || Number.isNaN(yr)) return bad(res, "bad_year", "단가 연도(2000~2100)가 잘못됐습니다.");
+        if (pastYearLocked(res, yr, level, body)) return;
         const pr = { year: yr };
         // 보내지 않은 국가 칸은 현재 단가 유지(RPC 는 빠진 칸을 null 로 덮어씀) — 빈 문자열은 '지움'
         const missing = PRICE_COLS.filter((k) => !(k in ci.price));
