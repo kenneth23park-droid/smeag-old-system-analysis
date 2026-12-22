@@ -8220,11 +8220,15 @@ R.commrules=function(m){
     :`<div class="card pad" id="crStatus" style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:#b45309;color:#b45309">⚠️ ${T('공유 규칙(DB)을 불러오지 못했습니다 — 이 브라우저의 사본/기본값을 보여 줍니다(읽기 전용).','Could not load the shared rules (DB) — showing this browser\'s copy/defaults (read-only).')} ${window.COMM_RULES_ERR?'<span class="mono" style="font-size:11px">'+esc(String(window.COMM_RULES_ERR).slice(0,120))+'</span>':''}
         <button class="btn" type="button" id="crReload">🔄 ${T('새로 불러오기','Reload')}</button></div>`;
   const NATN={kor:'KOR',chi:'CHI',jap:'JAP',twa:'TWA',vtn:'VTN',tha:'THA',rus:'RUS',mgl:'MGL',om:'OM',sa:'SA',etc:'ETC'};
-  const natRows=Object.keys(R2.country).map(k=>`<tr><td><b>${(NATN[k]||k.toUpperCase())}</b> <span class="mono" style="color:var(--dim)">${k}</span></td>
+  const NAT_ORDER=['kor','jap','chi','twa','vtn','tha','rus','mgl','om','sa','etc'];
+  const natKeys=NAT_ORDER.filter(k=>k in R2.country).concat(Object.keys(R2.country).filter(k=>NAT_ORDER.indexOf(k)<0));
+  const natRows=natKeys.map(k=>`<tr><td><b>${(NATN[k]||k.toUpperCase())}</b> <span class="mono" style="color:var(--dim)">${k}</span></td>
     <td><input class="rs-ctrl cr-nat" data-k="${k}" type="number" step="0.1" value="${R2.country[k]}" style="width:90px"> %</td></tr>`).join('');
-  const courseRows=(R2.course||[]).map((c,i)=>`<tr><td><input class="rs-ctrl cr-ckw" data-i="${i}" value="${esc(c.kw)}" style="width:150px" placeholder="${T('코스 키워드','course keyword')}"></td>
+  const courseRows=(R2.course||[]).map((c,i)=>`<tr><td><input class="rs-ctrl cr-ckw" data-i="${i}" value="${esc(c.kw)}" style="width:100%;max-width:150px" placeholder="${T('코스 키워드','course keyword')}"></td>
     <td><input class="rs-ctrl cr-camt" data-i="${i}" type="number" value="${c.amt}" style="width:100px"> $</td></tr>`).join('');
-  const bldRows=Object.keys(R2.building).map(k=>`<tr><td><b>${esc(k)}</b></td>
+  const BLD_ORDER=['CAPITAL','ENCANTO','CLASSIC','ETC'];
+  const bldKeys=BLD_ORDER.filter(k=>k in R2.building).concat(Object.keys(R2.building).filter(k=>BLD_ORDER.indexOf(k)<0));
+  const bldRows=bldKeys.map(k=>`<tr><td><b>${esc(k)}</b></td>
     <td><input class="rs-ctrl cr-bld" data-k="${k}" type="number" value="${R2.building[k]}" style="width:100px"> $</td></tr>`).join('');
   const agRow=(a,i)=>`<tr><td><input class="rs-ctrl cr-agn" data-i="${i}" value="${esc(a.name||'')}" style="width:190px" placeholder="${T('유학원 이름','Agency name')}"></td>
     <td><input class="rs-ctrl cr-agid" data-i="${i}" value="${esc(a.id||'')}" style="width:90px" placeholder="ID"></td>
@@ -8234,11 +8238,11 @@ R.commrules=function(m){
   const RG=R2.regist||{};
   const regSel=(k)=>{const v=RG[k]==null?'':RG[k];return `<input class="rs-ctrl cr-reg" data-k="${k}" value="${esc(String(v))}" style="width:70px">`;};
   return `
-  <div class="ph"><h1>${T('수수료 규칙 (COMMISSION RULES)','Commission Rules')}</h1><span class="sub">${T('나라 정율% + 코스 정액$ + 빌딩 정액$ — 합산','Country %% + Course fixed$ + Building fixed$ — summed')}</span><span class="url">commission_rules</span></div>
-  <div class="banner">${T('학생 커미션 = <b>(수업료 + 기숙사비) × 정율%</b>(유학원 계약율 우선, 없으면 나라 정율 — 기본 30%) + <b>코스 정액$</b> + <b>빌딩 정액$</b> + <b>입학금 커미션</b>(<b>한국 전액 · 그 외 30%</b> — 유학원 정액이 있으면 그 금액). 12-22 준원장님 교육 문서 기준. 호텔 10,000¥(커미션 없음) 학생은 기숙사비 제외. <b>PRE PAY(선불금)는 커미션에 반영하지 않습니다.</b> <b>SME 등록(유학원 ID sme)은 커미션 0.</b> 값 수정 후 <b>저장</b>하면 학생 COMMISSION INFO·인보이스에 즉시 반영됩니다(DB 공유 저장 — 모든 직원에게 적용).','Student commission = <b>(tuition + dormitory) × rate %%</b> (agency contract first, else country — default 30%) + <b>course fixed$</b> + <b>building fixed$</b> + <b>registration commission</b> (<b>Korea full · others 30%</b> — agency fixed amount overrides). Per the 12-22 training document. Hotel 10,000¥ (no commission) students exclude the dormitory fee. <b>PRE PAY is excluded from commission.</b> <b>SME registration (agency ID sme) = no commission.</b> Save to apply immediately to student COMMISSION INFO·invoice (shared DB storage — applies to all staff).')}</div>
+  <div class="ph"><h1>${T('수수료 규칙 (COMMISSION RULES)','Commission Rules')}</h1><span class="sub">${T('나라 정율% + 코스 정액$ + 빌딩 정액$ — 합산','Country % + Course fixed$ + Building fixed$ — summed')}</span><span class="url">commission_rules</span></div>
+  <div class="banner">${T('학생 커미션 = <b>(수업료 + 기숙사비) × 정율%</b>(유학원 계약율 우선, 없으면 나라 정율 — 기본 30%) + <b>코스 정액$</b> + <b>빌딩 정액$</b> + <b>입학금 커미션</b>(<b>한국 전액 · 그 외 30%</b> — 유학원 정액이 있으면 그 금액). 12-22 준원장님 교육 문서 기준. 호텔 10,000¥(커미션 없음) 학생은 기숙사비 제외. <b>PRE PAY(선불금)는 커미션에 반영하지 않습니다.</b> <b>SME 등록(유학원 ID sme)은 커미션 0.</b> 값 수정 후 <b>저장</b>하면 학생 COMMISSION INFO·인보이스에 즉시 반영됩니다(DB 공유 저장 — 모든 직원에게 적용).','Student commission = <b>(tuition + dormitory) × rate %</b> (agency contract first, else country — default 30%) + <b>course fixed$</b> + <b>building fixed$</b> + <b>registration commission</b> (<b>Korea full · others 30%</b> — agency fixed amount overrides). Per the 12-22 training document. Hotel 10,000¥ (no commission) students exclude the dormitory fee. <b>PRE PAY is excluded from commission.</b> <b>SME registration (agency ID sme) = no commission.</b> Save to apply immediately to student COMMISSION INFO·invoice (shared DB storage — applies to all staff).')}</div>
   ${crStatus}
   <div id="crMsg" style="display:none;margin-top:10px"></div>
-  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:14px;align-items:start">
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:14px;align-items:start">
     <div class="card pad"><b style="color:var(--accent-ink)">🌐 ${T('나라 정율(%)','Country rate (%)')}</b>
       <table class="grid" style="margin-top:8px"><thead><tr><th>${T('국적','Nationality')}</th><th>${T('정율','Rate')} %</th></tr></thead><tbody>${natRows}</tbody></table></div>
     <div class="card pad"><b style="color:var(--accent-ink)">📚 ${T('코스 정액($)','Course fixed ($)')}</b>
@@ -8247,7 +8251,7 @@ R.commrules=function(m){
     <div class="card pad"><b style="color:var(--accent-ink)">🏠 ${T('빌딩/캠퍼스 정액($)','Building/Campus fixed ($)')}</b>
       <table class="grid" style="margin-top:8px"><thead><tr><th>${T('빌딩','Building')}</th><th>${T('정액','Fixed')} $</th></tr></thead><tbody>${bldRows}</tbody></table></div>
   </div>
-  <div style="display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px;align-items:start">
+  <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;margin-top:16px;align-items:start">
     <div class="card pad"><b style="color:var(--accent-ink)">🤝 ${T('유학원 계약율 (나라 정율보다 우선)','Agency contract rate (overrides country)')}</b>
       <div style="font-size:12px;color:var(--dim);margin-top:4px">${T('이름(대소문자·공백·기호 무시) 또는 ID 로 학생의 AGENCY 와 매칭. 입학금 정액을 넣으면 입학금 커미션은 그 금액(학생 금액 단위). 이름을 비우면 삭제.','Matched to the student AGENCY by name (case/space/symbol-insensitive) or ID. A registration fixed amount overrides the registration commission (student currency). Clear the name to delete.')}</div>
       <table class="grid" style="margin-top:8px"><thead><tr><th>${T('유학원','Agency')}</th><th>ID</th><th>${T('계약율','Rate')}</th><th>${T('입학금 커미션 정액','Reg. commission fixed')}</th></tr></thead><tbody>${agRows}</tbody></table></div>
