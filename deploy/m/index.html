@@ -409,7 +409,11 @@ async function mvLiveSync(it,force){
       if(j.pickup)REAL.pickup=j.pickup;
       if(j.groups)REAL.groups=j.groups;
       if(j.deposits)REAL.deposits=j.deposits;
-      if(j.changelog)REAL.changelog=j.changelog;
+      // BACK-UP LOG: 서버는 {rows,...}(페이징 객체)를 준다 → 모바일 카드 모양(배열)으로 맞춘다.
+      //  5.10: 신전산 방배정·방이동·방막기·빈방 처리(src APP_ROOM)도 같은 목록에 합쳐 보인다.
+      if(j.changelog)REAL.changelog=Array.isArray(j.changelog)?j.changelog:(j.changelog.rows||[]).map(function(x){
+        return {name:x.nm||x.nm_en||'',sidx:x.sid||'',oldr:x.oldrm||'',newr:x.newrm||'',oldc:x.oldinfo||'',newc:x.newinfo||'',
+          period:[x.kind,x.detail].filter(Boolean).join(' · '),apply:x.at_txt||'',mgr:x.actor||'',src:x.src||'',kind:x.kind||''};});
       if(j.agencies)REAL.agencies=j.agencies;
       if(j.courses)REAL.courses=j.courses;
       if(j.rooms)REAL.rooms=j.rooms;
@@ -1438,8 +1442,43 @@ document.getElementById('mvMenuBtn').addEventListener('click',openMenuSheet);
 
 /* ===== M_students ===== */
 window.M_students=(function(){
-  var state={mode:'manage',q:'',f:{nat:'',status:'',sex:'',campus:''},shown:25};
+  var state={mode:'manage',q:'',f:{nat:'',status:'',sex:'',campus:''},shown:25,sel:new Set(),busy:false,bsig:'',bkey:''};
   var sortedIdx=null,rootEl=null,chipsEl=null,listEl=null;
+  // 5.5 (2026-12-23): 수강등록관리 다중 선택 → 선택 항목 상태 일괄 변경(Cancel / Pay cancel) — 직원 Lv8+ (데스크톱 stdBulkStatus 와 같은 저장 경로)
+  function bulkOn(){var lv=mLv();return state.mode==='manage'&&lv>=8;}
+  function bulkBar(){var n=state.sel.size,d=(n&&!state.busy)?'':' disabled';
+    return '<div class="mv-cnt" data-bulkbar style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">☑ <b>'+n+'</b>'+mvT('명 선택',' selected')
+      +' <button class="mv-chip" data-bulkst="cancel"'+d+'>Cancel</button><button class="mv-chip" data-bulkst="paycancel"'+d+'>Pay cancel</button>'
+      +'<button class="mv-chip mv-chip-clear" data-selclr'+(n?'':' disabled')+'>'+mvT('선택 해제','Clear')+'</button></div>';}
+  function bulkStatus(status){
+    if(state.busy||!state.sel.size||['cancel','paycancel'].indexOf(status)<0)return;   // 더블서밋 가드
+    var ids=Array.from(state.sel).sort(function(a,b){return a-b;});
+    if(ids.length>200){toast(mvT('최대 200명','Max 200'),'',false);return;}
+    var byId={};rows().forEach(function(r){if(r[18])byId[+r[18]]=r;});
+    var lbl=status==='cancel'?'CANCEL':'PAY CANCEL';
+    var names=ids.slice(0,10).map(function(id){var r=byId[id];return '· '+(r?(r[2]||r[3]||''):'')+' #'+id;}).join('\n')+(ids.length>10?'\n… +'+(ids.length-10):'');
+    if(!confirm(mvT('선택한 '+ids.length+'명의 상태를 '+lbl+' 로 바꿉니다.\n\n','Change the status of '+ids.length+' students to '+lbl+'.\n\n')+names
+      +mvT('\n\n취소/납부취소 학생은 재학·통계에서 빠집니다. 진행할까요?','\n\nCancelled students drop out of enrolment and statistics. Continue?')))return;
+    var sig=status+':'+ids.join(',');
+    if(state.bsig!==sig){state.bsig=sig;state.bkey='stbulk:'+status+':'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+    state.busy=true;renderList();
+    fetch('/api/edit',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({op:'student_status_bulk',sidxs:ids,status:status,idem:state.bkey})})
+      .then(function(r){return r.json().catch(function(){return {ok:false,error:'bad_json'};});})
+      .catch(function(){return {ok:false,error:'network',message:mvT('네트워크 오류 — 다시 누르면 같은 요청으로 재시도합니다.','Network error — pressing again retries the same request.')};})
+      .then(function(j){
+        state.busy=false;
+        if(!j||!j.ok){toast(mvT('상태 변경 실패','Status change failed'),(j&&(j.message||j.error))||'',false);renderList();return;}
+        state.bsig='';
+        (j.rows||[]).forEach(function(x){if(x.result==='ok'){var r=byId[+x.s_idx];if(r)r[11]=status;state.sel.delete(+x.s_idx);}else if(x.result==='unchanged')state.sel.delete(+x.s_idx);});
+        toast(mvT('선택 항목 상태 변경','Bulk status change'),
+          mvT('변경 '+(j.changed||0)+'명 · 같은 상태 '+(j.unchanged||0)+'명','Changed '+(j.changed||0)+' · already '+(j.unchanged||0))
+          +(j.locked?mvT(' · 잠김 '+j.locked+'명(과거 데이터 조회 전용)',' · locked '+j.locked+' (past data read-only)'):'')
+          +(j.failed?mvT(' · 실패 '+j.failed+'명',' · failed '+j.failed):''),!!(j.changed||j.unchanged)&&!j.failed&&!j.locked);
+        renderList();
+        try{mvLiveSync({k:'enroll'},true).then(function(){sortedIdx=null;renderList();});}catch(e){}
+      });
+  }
 
   var SEX_OPTS=[{v:'M',t:'M[남]'},{v:'F',t:'F[여]'}];
   // 캠퍼스 필터 = 전체 센터(비활성 포함 — 과거 학생 조회). 값=센터 code, 학생 s_campus 는 mvCampusCode 로 맞춤
@@ -1478,8 +1517,10 @@ window.M_students=(function(){
   function sexPill(s){s=String(s||'').toUpperCase();if(s==='M')return '<span class="mv-sex mv-m">M</span>';if(s==='F')return '<span class="mv-sex mv-f">F</span>';return '';}
 
   function cardHtml(i,r){
+    var on=bulkOn()&&r[18],ck=on&&state.sel.has(+r[18]);
     return '<div class="mv-std-card" data-i="'+i+'">'
       +'<div class="mv-r1">'
+        +(on?'<span class="mv-kv" data-sel="'+esc(r[18])+'" role="checkbox" aria-checked="'+(ck?'true':'false')+'" style="cursor:pointer;font-size:16px;padding:0 6px'+(ck?';color:var(--accent-ink);border-color:var(--accent)':'')+'">'+(ck?'☑':'☐')+'</span>':'')
         +'<span class="mv-nm">'+dv(r[2])+'</span>'
         +'<span class="mv-kor">'+esc(r[3]||'')+'</span>'
         +'<span class="mv-natchip">'+esc(natLabel(r[1]||''))+'</span>'
@@ -1509,7 +1550,7 @@ window.M_students=(function(){
     if(!total)return '<div class="mv-cnt">필터결과 <b>0</b>명</div><div class="mv-empty">조건에 맞는 학생이 없습니다.</div>';
     var slice=m.slice(0,state.shown),h='';
     for(var j=0;j<slice.length;j++){h+=cardHtml(slice[j],R[slice[j]]);}
-    var head='<div class="mv-cnt">필터결과 <b>'+nf(total)+'</b>명 · 표시 '+nf(Math.min(state.shown,total))+'</div>';
+    var head='<div class="mv-cnt">필터결과 <b>'+nf(total)+'</b>명 · 표시 '+nf(Math.min(state.shown,total))+'</div>'+(bulkOn()?bulkBar():'');
     var more=state.shown<total?'<button class="mv-more" data-more>더 보기 ('+nf(total-state.shown)+') ▾</button>':'';
     return head+h+more;
   }
@@ -1625,6 +1666,10 @@ window.M_students=(function(){
       if(e.target.closest('[data-filter]')){openFilter();return;}
       if(e.target.closest('[data-clear]')){state.f={nat:'',status:'',sex:'',campus:''};state.shown=25;renderChips();renderList();return;}
       if(e.target.closest('[data-more]')){state.shown+=25;renderList();return;}
+      // 5.5 선택(☐/☑) · 일괄 상태 변경 — 카드 상세보다 먼저 처리
+      var sl=e.target.closest('[data-sel]');if(sl){var id=+sl.getAttribute('data-sel');if(id){if(state.sel.has(id))state.sel.delete(id);else state.sel.add(id);}renderList();return;}
+      var bs=e.target.closest('[data-bulkst]');if(bs){bulkStatus(bs.getAttribute('data-bulkst'));return;}
+      if(e.target.closest('[data-selclr]')){state.sel.clear();renderList();return;}
       var card=e.target.closest('[data-i]');if(card){openDetail(+card.getAttribute('data-i'));return;}
     });
     root.addEventListener('input',function(e){
@@ -1687,6 +1732,7 @@ function mvMoveOpen(o){
     +(o.sid?'<div class="mm-fix" id="mmStu">'+E(o.name||('#'+o.sid))+'</div>'
       :'<input id="mmQ" class="mm-i" placeholder="'+T('이름 2글자 이상 입력','Type 2+ letters of a name')+'" autocomplete="off"><div id="mmList" class="mm-list"></div>')
     +'<div id="mmFacts" class="mm-note"></div>'
+    +'<button type="button" class="mv-btn" id="mmGrpGo" style="width:100%;margin-top:6px">👥 '+T('여러 명 함께 이동 (가족·단체)','Move several together (family / group)')+'</button>'
     +'<label class="mm-l">'+T('이동할 구역','Target group')+'</label><select id="mmGrp" class="mm-i"><option value="">'+T('선택','Select')+'</option>'
       +groups.map(g=>'<option value="'+E(g)+'">'+E(g)+'</option>').join('')+'</select>'
     +'<div class="mm-2"><div><label class="mm-l">'+T('방','Room')+'</label><select id="mmRoom" class="mm-i" disabled></select></div>'
@@ -1707,6 +1753,8 @@ function mvMoveOpen(o){
   sh.onclick=null;
   const $=id=>sh.querySelector('#'+id);
   let stu=o.sid?{sid:+o.sid,name:o.name||''}:null, last=null, busy=false, stuOut='';
+  // 5.3 이성이 있는 방: 경고 확인(gAck) 후 확인 상태로 다시 검사·저장(학생·침대·일시가 바뀌면 해제)
+  let gAck=false, gKey='';
   // 복귀 이동: 종료일 다음날(같은 시각) 원래 침대로. 종료일이 퇴실일보다 앞일 때만.
   const retDay=()=>{const e=$('mmEnd').value;if(!e)return '';const t=new Date(e+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+1);return t.toISOString().slice(0,10);};
   const retOk=()=>{const e=$('mmEnd').value;return !!(e&&(!stuOut||e<stuOut));};
@@ -1771,7 +1819,9 @@ function mvMoveOpen(o){
     if(endD&&endD<$('mmDate').value){box.innerHTML='<div class="mm-msg err">⛔ '+T('배정 종료일이 이동일보다 빠릅니다.','End date is before the move date.')+'</div>';$('mmSave').disabled=true;return;}
     if($('mmRet').checked&&!retOk()){box.innerHTML='<div class="mm-msg err">⛔ '+T('원래 방 복귀: 퇴실일보다 앞선 배정 종료일이 필요합니다.','Return: needs an end date before checkout.')+'</div>';$('mmSave').disabled=true;return;}
     box.innerHTML='<div class="mm-note">'+T('검사 중…','Checking…')+'</div>';
+    const gk=[stu.sid,$('mmBed').value,plannedAt(),endD].join('|');if(gk!==gKey){gAck=false;gKey=gk;}
     const vq=new URLSearchParams({op:'validate',s_idx:stu.sid,to_r_idx:$('mmBed').value,at:plannedAt()});if(endD)vq.set('end_date',endD);
+    if(gAck)vq.set('gender_ack','1');
     const j=await mmApi('GET',vq.toString());
     if(!j.ok){box.innerHTML='<div class="mm-msg err">'+E(j.message||j.error)+'</div>';$('mmSave').disabled=true;return;}
     last=j.validate||{};
@@ -1782,11 +1832,23 @@ function mvMoveOpen(o){
       +(ni?'<div class="mm-note">'+T('등록은 되지만 확정은 위 정보를 채워야 합니다.','Registration works, but confirming needs the info above.')+'</div>':'')
       +(last.notes||[]).map(x=>'<div class="mm-note">ℹ '+E(x.message)+' '+T('(참고 — 확정에는 영향 없음)','(note only — does not block)')+'</div>').join('')
       +($('mmRet').checked?'<div class="mm-note">↩ '+T('복귀 구간은 저장할 때 서버가 함께 검사합니다(막히면 저장 안 됨).','The return leg is checked on save (nothing is saved if blocked).')+'</div>':'');
+    // 5.3: 차단이 '이성 재실(확인 가능)'뿐이면 경고 대화상자로 확인받고 진행
+    const ackB=(last.blocks||[]).filter(x=>x.ackable);
+    if(!gAck&&ackB.length&&ackB.length===nb){
+      box.innerHTML+='<div class="mm-msg warn">⚠ '+T('이성이 있는 방입니다. 가족 등 함께 지내도 되는 경우에만 확인 후 진행하세요(확인 기록이 남습니다).','Opposite gender in this room. Proceed only if they may stay together (e.g. family) — your confirmation is recorded.')
+        +'</div><button type="button" class="mv-btn" id="mmGAck" style="width:100%">⚠ '+T('확인하고 진행','Confirm and proceed')+'</button>';
+      const gb=$('mmGAck');if(gb)gb.onclick=()=>{
+        if(!confirm(T('이성 재실 경고\n\n','Opposite-gender warning\n\n')+ackB.map(x=>'· '+x.message).join('\n')
+          +T('\n\n가족 등 같은 방을 써도 되는 관계임을 확인했습니까?','\n\nHave you confirmed they may share the room (e.g. family)?')))return;
+        gAck=true;check();};
+    }
+    if(gAck)box.innerHTML+='<div class="mm-note" style="color:#ca8a04">⚠ '+T('이성 재실을 확인하고 진행합니다(저장 시 기록).','Opposite gender confirmed (recorded on save).')+'</div>';
     $('mmExW').style.display=nw?'':'none';
     $('mmSave').disabled=nb>0;
     famPanel();
   }
   $('mmCheck').onclick=check;
+  {const gg=$('mmGrpGo');if(gg)gg.onclick=()=>{closeSheet();mvGroupMoveOpen();};}
   // 👪 가족 함께 이동(데스크톱 mvFamilyPanel 과 같은 규약) — 가까운 방 추천 → 구성원 일괄 등록(한 묶음)
   function famPanel(){
     const box=$('mmFam');if(!box)return;
@@ -1852,7 +1914,8 @@ function mvMoveOpen(o){
       move_reason:$('mmReason').value.trim()||null,exception_reason:$('mmEx').value.trim()||null,
       return_to_origin:!!$('mmRet').checked,
       return_at:$('mmRet').checked&&retDay()?retDay()+'T'+($('mmTime').value||'09:30')+':00+08:00':null,
-      idem:('mv:'+stu.sid+':'+$('mmBed').value+':'+plannedAt()+':'+($('mmEnd').value||'')+($('mmRet').checked?':r':'')).replace(/[^\w:.-]/g,'')};
+      gender_ack:gAck,   // 5.3 이성 재실 경고 확인(서버 감사로그)
+      idem:('mv:'+stu.sid+':'+$('mmBed').value+':'+plannedAt()+':'+($('mmEnd').value||'')+($('mmRet').checked?':r':'')+(gAck?':g':'')).replace(/[^\w:.-]/g,'')};
     const why=x=>E(x.message||x.error||'')+(()=>{const d=[].concat(x.blocks||[],x.info_required||[]).map(y=>y.message).join(' / ');return d?' — '+E(d):'';})();
     try{
       const j=await mmApi('POST',body);
@@ -1881,6 +1944,120 @@ function mvMoveOpen(o){
   check();
 }
 
+/* ===== 👥 가족·단체 함께 이동 (모바일 · 2026-12-23 감사 5.4) — 데스크톱 mvOpenGroupForm 과 같은 저장 경로 =====
+   여러 학생 → 묶음(family/group) → POST /api/moves {op:'family_create', group_type, ...} (한 트랜잭션, 하나라도 막히면 전부 취소)
+   이성 재실(5.3)은 묶음 전체에 대해 한 번 확인 · 멱등키(구성·침대·일시) · 저장 중 버튼 잠금 */
+function mvGroupMoveOpen(){
+  const T=mvT,E=s=>esc(s==null?'':String(s));
+  let beds=mmBeds();
+  if(!beds.length){toast(T('배치도 필요','Dormitory data needed'),T('기숙사현황을 한 번 열어 방·침대 정보를 불러오세요.','Open Dormitory Status once to load rooms and beds.'),false);return;}
+  const studs=mmStudents(),groups=[...new Set(beds.map(b=>b.gname))];
+  const d1=new Date(Date.now()+8*3600e3+864e5).toISOString().slice(0,10);
+  const html='<div class="mm">'
+    +'<div class="mm-2"><div><label class="mm-l">'+T('유형','Type')+'</label><select id="mgType" class="mm-i"><option value="group">'+T('단체','Group')+'</option><option value="family">'+T('가족','Family')+'</option></select></div>'
+      +'<div><label class="mm-l">'+T('묶음 이름','Name')+'</label><input id="mgLabel" class="mm-i" maxlength="100"></div></div>'
+    +'<div class="mm-2"><div><label class="mm-l">'+T('이동일','Date')+'</label><input id="mgDate" type="date" class="mm-i" value="'+d1+'"></div>'
+      +'<div><label class="mm-l">'+T('시각','Time')+'</label><input id="mgTime" type="time" class="mm-i" value="09:30"></div></div>'
+    +'<label class="mm-l">'+T('배정 종료일 (비우면 각자 퇴실일)','End (blank = each checkout)')+'</label><input id="mgEnd" type="date" class="mm-i">'
+    +'<label class="mm-l">'+T('학생 추가','Add students')+'</label><input id="mgQ" class="mm-i" placeholder="'+T('이름 2글자 이상','Type 2+ letters')+'" autocomplete="off"><div id="mgList" class="mm-list"></div>'
+    +'<label class="mm-l">'+T('이동할 구역 · 방','Target group · room')+'</label>'
+    +'<div class="mm-2"><select id="mgGrp" class="mm-i"><option value="">'+T('구역','Group')+'</option>'+groups.map(g=>'<option value="'+E(g)+'">'+E(g)+'</option>').join('')+'</select>'
+      +'<select id="mgRoom" class="mm-i" disabled></select></div>'
+    +'<button type="button" class="mv-btn" id="mgFill" style="width:100%">⤵ '+T('이 방 빈 침대에 배정','Fill free beds of this room')+'</button>'
+    +'<div id="mgMem"></div><div id="mgChk" class="mm-chk"></div>'
+    +'<label class="mm-l">'+T('사유','Reason')+'</label><input id="mgReason" class="mm-i" maxlength="200">'
+    +'<div id="mgExW" style="display:none"><label class="mm-l">'+T('예외 사유 (경고를 넘기려면 필수)','Exception reason (required to override warnings)')+'</label><input id="mgEx" class="mm-i" maxlength="500"></div>'
+    +'<label class="mm-ck"><input type="checkbox" id="mgNow"> <span>'+T('<b>바로 확정·완료</b> — 이동일이 오늘이면 실제 방이 즉시 바뀝니다.','<b>Confirm & complete now</b> — if the date is today rooms change immediately.')+'</span></label>'
+    +'<div class="mm-2"><button class="mv-btn" id="mgCheck">'+T('전체 검사','Check all')+'</button><button class="mv-btn primary" id="mgSave" disabled>'+T('함께 이동 등록','Register')+'</button></div></div>';
+  const sh=openSheet('👥 '+T('가족·단체 함께 이동','Family / group move'),html);if(!sh)return;
+  sh.onclick=null;
+  const $=id=>sh.querySelector('#'+id);
+  let mem=[],busy=false,gAck=false,checked=false;
+  const plannedAt=()=>{const d=$('mgDate').value,t=$('mgTime').value||'09:30';return d?d+'T'+t+':00+08:00':'';};
+  const bedLb=rid=>{const b=beds.find(x=>x.rid===+rid);return b?b.gname+' '+b.room+' · Bed '+b.bed:'#'+rid;};
+  const reset=()=>{checked=false;gAck=false;$('mgSave').disabled=true;$('mgChk').innerHTML='';};
+  const mixed=()=>{const by={};mem.forEach(m=>{const b=beds.find(x=>x.rid===+m.rid);if(!b)return;const k=b.gname+' '+b.room;(by[k]=by[k]||new Set()).add(String(m.sex||'').toUpperCase());});
+    return Object.keys(by).filter(k=>by[k].has('M')&&by[k].has('F'));};
+  const paint=()=>{$('mgMem').innerHTML=mem.length?mem.map((m,i)=>{const r=m.res;
+      const st=!r?'':r.err?'<div class="mm-msg err">⛔ '+E(r.err)+'</div>'
+        :(r.blocks||[]).map(x=>'<div class="mm-msg '+(x.ackable?'warn':'err')+'">'+(x.ackable?'⚠ ':'⛔ ')+E(x.message)+'</div>').join('')
+         +(r.warnings||[]).map(x=>'<div class="mm-msg warn">⚠ '+E(x.message)+'</div>').join('')
+         +(!(r.blocks||[]).length&&!(r.warnings||[]).length?'<div class="mm-msg ok">✔</div>':'');
+      return '<div class="mm-opt"><b>'+E(m.name)+'</b> <small>'+E(String(m.sex||'').toUpperCase())+' · '+E(m.room||'—')+' → '+(m.rid?E(bedLb(m.rid)):T('침대 미지정','no bed'))+'</small>'
+        +'<div style="display:flex;gap:6px;margin-top:4px">'+(m.rid?'<button type="button" class="mv-btn" data-unbed="'+i+'">'+T('침대 해제','Clear bed')+'</button>':'')+'<button type="button" class="mv-btn" data-rm="'+i+'">'+T('빼기','Remove')+'</button></div>'+st+'</div>';}).join('')
+    :'<div class="mm-note">'+T('학생을 추가하고 구역·방을 고른 뒤 [이 방 빈 침대에 배정]을 누르세요.','Add students, pick a room and press [Fill free beds].')+'</div>';
+    $('mgMem').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{mem.splice(+b.dataset.rm,1);reset();paint();});
+    $('mgMem').querySelectorAll('[data-unbed]').forEach(b=>b.onclick=()=>{mem[+b.dataset.unbed].rid=0;reset();paint();});};
+  $('mgQ').addEventListener('input',()=>{const q=$('mgQ').value.trim().toLowerCase(),box=$('mgList');
+    if(q.length<2){box.innerHTML='';return;}
+    box.innerHTML=studs.filter(s=>(s.name+' '+s.kor).toLowerCase().includes(q)&&!mem.some(m=>m.sid===s.sid)).slice(0,10).map(s=>
+      '<button type="button" class="mm-opt" data-sid="'+s.sid+'"><b>'+E(s.name)+'</b>'+(s.kor?' · '+E(s.kor):'')+'<small>'+E(String(s.sex).toUpperCase())+' · '+E(s.room||T('방 미상','no room'))+' · ~'+E(s.end)+'</small></button>').join('');});
+  $('mgList').addEventListener('click',e=>{const b=e.target.closest('[data-sid]');if(!b)return;
+    if(mem.length>=30){toast(T('최대 30명','Max 30'),'',false);return;}
+    const s=studs.find(x=>x.sid===+b.dataset.sid);if(!s)return;
+    mem.push({sid:s.sid,name:s.name||('#'+s.sid),sex:s.sex,room:s.room,end:s.end,rid:0,res:null});
+    $('mgQ').value='';$('mgList').innerHTML='';reset();paint();});
+  $('mgGrp').onchange=()=>{const g=$('mgGrp').value,rooms=[...new Set(beds.filter(b=>b.gname===g).map(b=>b.room))];
+    $('mgRoom').innerHTML='<option value="">'+T('방','Room')+'</option>'+rooms.map(r=>'<option value="'+E(r)+'">'+E(r)+'</option>').join('');$('mgRoom').disabled=!rooms.length;};
+  $('mgFill').onclick=()=>{const g=$('mgGrp').value,r=$('mgRoom').value,day=$('mgDate').value;
+    if(!g||!r||!day){toast(T('방 선택','Pick a room'),'',false);return;}
+    const todo=mem.filter(m=>!m.rid),used=new Set(mem.map(m=>+m.rid).filter(Boolean));let n=0;
+    beds.filter(b=>b.gname===g&&b.room===r&&!used.has(b.rid)).forEach(b=>{const m=todo[n];if(!m)return;
+      if(mmOcc(b,day,m.sid))return;
+      const end=$('mgEnd').value||String(m.end||'').slice(0,10);
+      if(end&&[].concat(b.segs||[],b.fut||[]).some(x=>x&&x.s&&+x.si!==+m.sid&&x.s>day&&x.s<=end))return;   // 기간 중간에 다른 예약
+      m.rid=b.rid;n++;});
+    if(n<todo.length)toast(T('빈 침대 부족','Not enough free beds'),T(n+'명만 배정 — 다른 방을 골라 다시 누르세요.','Placed '+n+' — pick another room for the rest.'),false);
+    reset();paint();};
+  ['mgDate','mgTime','mgEnd'].forEach(id=>$(id).addEventListener('change',()=>{reset();paint();}));
+  async function checkAll(ack){
+    if(!mem.length||mem.some(m=>!m.rid)){$('mgChk').innerHTML='<div class="mm-msg err">'+T('모든 학생에게 침대를 지정하세요.','Assign a bed to every member.')+'</div>';return;}
+    const endD=$('mgEnd').value;
+    if(endD&&endD<$('mgDate').value){$('mgChk').innerHTML='<div class="mm-msg err">⛔ '+T('배정 종료일이 이동일보다 빠릅니다.','End date is before the move date.')+'</div>';return;}
+    $('mgChk').innerHTML='<div class="mm-note">'+T('검사 중…','Checking…')+'</div>';$('mgSave').disabled=true;
+    for(const m of mem){const q=new URLSearchParams({op:'validate',s_idx:m.sid,to_r_idx:m.rid,at:plannedAt()});if(endD)q.set('end_date',endD);if(ack)q.set('gender_ack','1');
+      const j=await mmApi('GET',q.toString());m.res=j.ok?(j.validate||{}):{err:j.message||j.error||'error'};}
+    gAck=!!ack;
+    const all=mem.map(m=>m.res||{}),hard=all.some(r=>r.err||(r.blocks||[]).some(x=>!x.ackable)),ackable=all.some(r=>(r.blocks||[]).some(x=>x.ackable)),mx=mixed();
+    const nw=all.reduce((a,r)=>a+((r.warnings||[]).length),0);
+    let h=hard?'<div class="mm-msg err">⛔ '+T('막힌 학생이 있습니다. 침대를 바꾸거나 빼세요.','Some members are blocked. Change their bed or remove them.')+'</div>':'';
+    if(!hard&&!gAck&&(ackable||mx.length))h+='<div class="mm-msg warn">⚠ '+T('이성이 함께 지내게 되는 방이 있습니다','Opposite genders would share a room')+(mx.length?' ('+E(mx.join(', '))+')':'')+'</div><button type="button" class="mv-btn" id="mgAck" style="width:100%">⚠ '+T('확인하고 진행','Confirm and proceed')+'</button>';
+    if(gAck)h+='<div class="mm-note" style="color:#ca8a04">⚠ '+T('이성 재실 확인됨(저장 시 기록)','Opposite gender confirmed (recorded on save)')+'</div>';
+    if(!hard&&(gAck||!(ackable||mx.length))&&!nw)h+='<div class="mm-msg ok">✔ '+T('충돌 없음','No conflicts')+'</div>';
+    $('mgChk').innerHTML=h;$('mgExW').style.display=nw?'':'none';
+    checked=!hard&&(gAck||!(ackable||mx.length));$('mgSave').disabled=!checked;
+    const ab=$('mgAck');if(ab)ab.onclick=()=>{if(!confirm(T('이성 재실 경고\n\n','Opposite-gender warning\n\n')
+      +[].concat(...all.map(r=>(r.blocks||[]).filter(x=>x.ackable).map(x=>'· '+x.message)),mx.map(k=>'· '+k)).join('\n')
+      +T('\n\n가족 등 같은 방을 써도 되는 관계임을 확인했습니까?','\n\nHave you confirmed they may share the room (e.g. family)?')))return;checkAll(true);};
+    paint();
+  }
+  $('mgCheck').onclick=()=>checkAll(gAck);
+  $('mgSave').onclick=async()=>{
+    if(busy||!checked)return;
+    const nw=mem.reduce((a,m)=>a+(((m.res||{}).warnings||[]).length),0);
+    if(nw&&!$('mgEx').value.trim()){toast(T('예외 사유 필요','Reason required'),'',false);return;}
+    const now=$('mgNow').checked,day=$('mgDate').value,today=mmToday(),type=$('mgType').value;
+    if(!confirm(T(mem.length+'명 함께 이동 등록:\n\n','Register '+mem.length+' together:\n\n')+mem.map(m=>'· '+m.name+' → '+bedLb(m.rid)).join('\n')
+      +T('\n\n한 명이라도 막히면 아무것도 저장되지 않습니다. 진행할까요?','\n\nIf any one is blocked, nothing is saved. Continue?')))return;
+    busy=true;$('mgSave').disabled=true;
+    const plan=mem.map(m=>({s_idx:m.sid,to_r_idx:+m.rid}));
+    const sig=plan.map(p=>p.s_idx+'-'+p.to_r_idx).sort().join('.')+'|'+plannedAt()+'|'+($('mgEnd').value||'')+'|'+type+(gAck?'|g':'');
+    let h=5381;for(let i=0;i<sig.length;i++)h=((h<<5)+h+sig.charCodeAt(i))>>>0;
+    try{
+      const j=await mmApi('POST',{op:'family_create',moves:plan,planned_move_at:plannedAt(),end_date:$('mgEnd').value||null,
+        move_reason:$('mgReason').value.trim()||null,exception_reason:$('mgEx').value.trim()||null,
+        group_type:type,group_label:$('mgLabel').value.trim()||null,gender_ack:gAck,idem:'grp:'+h.toString(36)+':'+plan.length+':'+day});
+      if(!j.ok){if(j.error==='need_exception_reason')$('mgExW').style.display='';
+        toast(T('함께 이동 실패','Group move failed'),E(j.message||j.error||'')+' '+E([].concat(j.blocks||[],j.warnings||[]).map(x=>x.message).join(' / ')),false);return;}
+      let msg=j.replayed?T('이미 등록된 묶음','Already registered'):T(j.count+'명 등록 (묶음 #'+j.group_id+')','Registered '+j.count+' (group #'+j.group_id+')');
+      if(now){let bad=0;for(const mid of (j.move_ids||[])){const c=await mmApi('POST',{op:'confirm',move_id:mid});if(!c.ok){bad++;continue;}
+          if(day<=today){const d=await mmApi('POST',{op:'complete',move_id:mid,actual_move_at:plannedAt()});if(!d.ok)bad++;}}
+        msg+=bad?T(' · '+bad+'건 확정/완료 필요',' · '+bad+' need confirm/complete'):T(' · 확정 완료',' · confirmed');}
+      toast(T('함께 이동','Group move'),msg,true);closeSheet();mmRefresh();
+    }finally{busy=false;const b=$('mgSave');if(b)b.disabled=!checked;}
+  };
+  paint();
+}
 /* ===== M_visaguide — 1.6 비자 안내 (여행·공휴일) · 데스크톱 R.visaguide 와 같은 판정 (2026-12-21) =====
    계산·공휴일·안내문 = /visa-guide.js 공용. 여행 일정 저장 = /api/visa → 없으면 이 브라우저. */
 window.M_visaguide=(function(){
@@ -2062,8 +2239,43 @@ window.M_unassigned=(function(){
       var k=e.target.closest('[data-ui]');if(k){var o=(window._mvUnas||[])[+k.getAttribute('data-ui')];if(o)openDetail(o);}
     });
   };
+  fn.list=list;   // 5.7 로그인 팝업(mvUnasLoginPopup)이 같은 판정을 쓴다
   return fn;
 })();
+/* ===== 5.7 (2026-12-23) 로그인 직후 기숙사 미배정 학생 팝업 — 데스크톱 unasLoginPopup 과 같은 규칙 =====
+   직원 Lv7+ · M_unassigned 판정 + 정상(normal) 상태 실제 학생만(방막기 mvIsRoomBlocker 제외) · 시작일 가까운 순
+   '오늘 다시 보지 않기' = localStorage(데스크톱과 같은 키) · 같은 탭 세션에서는 한 번만 */
+async function mvUnasLoginPopup(lvl){
+  try{
+    const lv=Number(lvl)||mLv();if(lv<7)return;
+    const today=new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
+    let who='';try{who=(JSON.parse(sessionStorage.getItem('smeag_admin_session')||'null')||{}).username||'';}catch(e){}
+    const key=who+'|'+today;
+    try{if(localStorage.getItem('smeag_unas_pop_hide')===key||sessionStorage.getItem('smeag_unas_pop_shown')===key)return;}catch(e){}
+    try{await mvLiveSync({k:'unassigned'},false);}catch(e){}
+    const all=window.M_unassigned&&window.M_unassigned.list&&window.M_unassigned.list();
+    if(!Array.isArray(all))return;
+    const ok=d=>/^\d{4}-\d\d-\d\d$/.test(d||'');
+    const list=all.filter(o=>String(o.r[11]||'').toLowerCase()==='normal'&&!mvIsRoomBlocker(o.r))
+      .sort((a,b)=>{const x=ok(a.r[8])?a.r[8]:'9999',y=ok(b.r[8])?b.r[8]:'9999';return x<y?-1:x>y?1:0;});
+    if(!list.length)return;
+    try{sessionStorage.setItem('smeag_unas_pop_shown',key);}catch(e){}
+    const E=s=>esc(s==null?'':String(s)),MAX=40;
+    const html='<div class="mm"><div class="mm-note">'+mvT('정상(NORMAL) 상태로 재학 중이거나 입학 예정인데 아직 방이 없는 학생 · 시작일 가까운 순 · 방막기 제외','NORMAL students enrolled or arriving without a room · nearest start first · room blocks excluded')+'</div>'
+      +list.slice(0,MAX).map(o=>{const r=o.r,late=ok(r[8])&&r[8]<=today;
+        return '<div class="mv-std-card" style="border-left:4px solid '+(late?'var(--female)':'var(--warn)')+'"><div class="mv-r1"><span class="mv-kv"'+(late?' style="color:var(--female)"':'')+'>'+E(r[8]||'—')+'</span><span class="mv-nm">'+E(r[2]||r[3]||'')+'</span><span class="mv-natchip">'+E(String(r[1]||'').toUpperCase())+'</span><span class="mv-sex '+(String(r[5]||'').toUpperCase()==='F'?'mv-f':'mv-m')+'">'+E(String(r[5]||'').toUpperCase()||'?')+'</span></div>'
+          +'<div class="mv-r3">'+mvT('입국','Arr')+' '+E(r[7]||'—')+' → '+E(r[9]||'—')+' · '+E(r[14]||'—')+' · '+E(r[0]||'')+'</div></div>';}).join('')
+      +(list.length>MAX?'<div class="mm-note">'+mvT('외 '+(list.length-MAX)+'명 — 미배정 학생 화면에서 확인','+'+(list.length-MAX)+' more — see Unassigned Students')+'</div>':'')
+      +'<label class="mm-ck"><input type="checkbox" id="mmUnasHide"> <span>'+mvT('오늘 다시 보지 않기',"Don't show again today")+'</span></label>'
+      +'<div class="mm-2"><button class="mv-btn" id="mmUnasClose">'+mvT('닫기','Close')+'</button><button class="mv-btn primary" id="mmUnasGo">🛏 '+mvT('미배정 학생 화면','Unassigned list')+'</button></div></div>';
+    const sh=openSheet('🛏 '+mvT('기숙사 미배정 학생 ','Students without a room ')+list.length,html);if(!sh)return;
+    const hide=()=>{try{const c=sh.querySelector('#mmUnasHide');if(c&&c.checked)localStorage.setItem('smeag_unas_pop_hide',key);}catch(e){}};
+    sh.querySelector('#mmUnasHide').addEventListener('change',hide);
+    sh.querySelector('#mmUnasClose').onclick=()=>{hide();closeSheet();};
+    sh.querySelector('#mmUnasGo').onclick=()=>{hide();closeSheet();
+      try{for(const g of MENU){const it=(g.items||[]).find(x=>x.k==='unassigned');if(it){navRender(Object.assign({tab:it.tab||g.id},it));break;}}}catch(e){}};
+  }catch(e){/* 보조 기능 — 실패해도 로그인 흐름에 영향 없음 */}
+}
 
 /* ===== M_roomstat ===== */
 (function(){
@@ -3276,6 +3488,8 @@ window.M_table = (function(){
     msg.className='mv-gate-msg';msg.textContent='';
     hideGate();boot();
     try{mvCentersLoad(true);}catch(e){}   // 센터 목록(app.centers) 캐시 — 캠퍼스 선택지·배치도 센터 필터
+    // 5.7 로그인 직후 기숙사 미배정 학생 팝업(직원 Lv7+ · 오늘 다시 보지 않기)
+    try{setTimeout(function(){mvUnasLoginPopup(Number(s&&s.mb_level)||0);},800);}catch(e){}
   }
   // 세션 만료/부재 → 게이트 재표시(mvLiveSync 401 및 ⟳ 버튼에서 호출)
   window.mvRelogin=function(note){

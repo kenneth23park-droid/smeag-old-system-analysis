@@ -610,7 +610,9 @@ const CL_DEEP_MAX = 50000;    // offset 상한 — 이보다 깊으면 page 를 
 const CL_COUNT_CAP = 10001;   // 총건수 근사 상한(넘으면 10,000+ 로 표기 — total 은 10000 으로 내린다)
 const CL_KINDS_LEGACY = ["ROOM_CHANGE", "CHECK_IN", "CHECK_OUT"];
 const CL_KINDS_APP = ["WRITE", "AUTH", "READ"];
-const CL_KINDS = CL_KINDS_LEGACY.concat(CL_KINDS_APP);
+// 5.10 (2026-12-23): 신전산 방 처리 기록(app.v_room_ops_log) — 방배정·방이동·방막기/해제·퇴실/빈방
+const CL_KINDS_ROOM = ["ROOM_MOVE", "ROOM_BLOCK", "ROOM_CLEAR", "ROOM_CHECKOUT"];
+const CL_KINDS = CL_KINDS_LEGACY.concat(CL_KINDS_APP, CL_KINDS_ROOM);
 const CL_CAMPUSES = ["CAPITAL", "ENCANTO", "CLASSIC", "SPARTA", "TEMPORARY", "(NONE)"];
 
 const CL_OLD = "coalesce(r.old_room_info,'')";
@@ -679,6 +681,22 @@ function clWriteWhere(f, add) {
   if (f.actor) w.push(`lower(coalesce(w.actor,'')) = ${add(f.actor)}`);
   return w;
 }
+// 5.10: 신전산 방 처리 기록 필터 — 학생·방·이름 검색도 된다(캠퍼스·유학원 스코프는 분기 자체를 뺀다)
+function clRoomWhere(f, add) {
+  const w = [];
+  if (f.from) w.push(`to_char(o.at,'YYYY-MM-DD') >= ${add(f.from)}`);
+  if (f.to) w.push(`to_char(o.at,'YYYY-MM-DD') <= ${add(f.to)}`);
+  if (f.actor) w.push(`lower(coalesce(o.actor,'')) = ${add(f.actor)}`);
+  if (f.sid) w.push(`o.s_idx = ${add(f.sid)}::int`);
+  if (f.room) { const k = add(f.room); w.push(`(o.old_room = ${k} or o.new_room = ${k})`); }
+  if (f.type) w.push(`o.kind = ${add(f.type)}::text`);
+  if (f.q) {
+    const k = add("%" + clLike(f.q) + "%");
+    w.push(`o.s_idx in (select s_idx from app.v_student_info`
+      + ` where k_name ilike ${k} or e_name ilike ${k} order by s_idx desc limit 500)`);
+  }
+  return w;
+}
 function clAdminWhere(f, add) {
   const w = [];
   if (f.from) w.push(`to_char(a.at,'YYYY-MM-DD') >= ${add(f.from)}`);
@@ -714,7 +732,24 @@ async function loadChangelog(q, scope, f) {
   const wantWrite = appOK && (!f.type || f.type === "WRITE");
   const wantAdmin = appOK && (!f.type || f.type === "AUTH" || f.type === "READ");
 
+  // 5.10: 신전산 방배정·방이동·방막기·빈방 처리 기록(누가·언제·어떤 방→어떤 방)
+  const wantRoom = !f.campus && !scope.agency && (!f.type || CL_KINDS_ROOM.indexOf(f.type) >= 0);
+
   const branches = [legacySql];
+  if (wantRoom) {
+    const w = clRoomWhere(f, add);
+    branches.push(`(select 'APP_ROOM'::text src, o.src_id::bigint src_id,
+        to_char(o.at,'YYYY-MM-DD HH24:MI:SS') at_txt, o.s_idx sid,
+        coalesce(nullif(btrim(si.k_name),''), nullif(btrim(si.e_name),''),'') nm,
+        coalesce(nullif(btrim(si.e_name),''),'') nm_en,
+        coalesce(si.uhak_id,'') agency, o.kind kind,
+        o.old_room oldrm, o.new_room newrm, o.old_label oldinfo, o.new_label newinfo, ''::text campus,
+        coalesce(o.actor,'') actor, coalesce(o.detail,'') detail
+       from app.v_room_ops_log o
+       left join app.v_student_info si on si.s_idx = o.s_idx
+       ${w.length ? "where " + w.join(" and ") : ""}
+       order by o.at desc limit ${take})`);
+  }
   if (wantWrite) {
     const w = clWriteWhere(f, add);
     branches.push(`(select 'APP_WRITE'::text src, w.audit_id::bigint src_id,
@@ -763,6 +798,10 @@ async function loadChangelog(q, scope, f) {
     const cw = clLegacyWhere(f, scope, addC);
     cSel.push(`(select count(*)::int from (select 1 from legacy.room_change_log r
        ${cw.length ? "where " + cw.join(" and ") : ""} limit ${CL_COUNT_CAP}) z)`);
+  }
+  if (wantRoom) {
+    const cw = clRoomWhere(f, addC);
+    cSel.push(`(select count(*)::int from app.v_room_ops_log o ${cw.length ? "where " + cw.join(" and ") : ""})`);
   }
   if (wantWrite) {
     const cw = clWriteWhere(f, addC);
@@ -1698,7 +1737,10 @@ const PART_STAMP = {
              || '/' || coalesce((select max(id) from app.room_assignments)::text,'')
              || '/' || coalesce((select max(updated_at)::text from app.room_assignments),'')`,
   // D11: admin_activity_log(AUTH/READ 접속로그)는 cl_max/wa_max 로 감지되지 않는다.
-  changelog: `coalesce((select max(id) from app.admin_activity_log)::text,'')`,
+  changelog: `coalesce((select max(id) from app.admin_activity_log)::text,'')
+             || '/' || coalesce((select max(id) from app.room_move_events)::text,'')
+             || '/' || coalesce((select max(id) from app.bed_cell_events)::text,'')
+             || '/' || coalesce((select max(id)::text || ':' || coalesce(max(released_at)::text,'') from app.room_blocks),'')`,
   agencyvisit: `coalesce((select max(d_idx) from legacy.uhak_day_info)::text,'')`,
   dayoff: `coalesce((select max(id) from legacy.smeag_dayoff)::text,'')
            || '/' || coalesce((select max(id) from legacy.smeag_sched_info)::text,'')`,
