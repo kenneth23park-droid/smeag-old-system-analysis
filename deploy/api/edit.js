@@ -116,6 +116,81 @@ async function readBody(req) {
 const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const S = (v, n) => String(v == null ? "" : v).slice(0, n);
 
+// ── 커미션 규칙 DB 공유 저장 (2026-12-23, migration/schema/commission_rules_20261223.sql) ──────
+//   app.commission_rules(id=1) 한 줄 = 화면 COMM_DEFAULT 와 같은 모양. 조회 Lv7+, 저장 Lv10.
+const COMMRULES_READ_LEVEL = 7;
+const COMMRULES_EDIT_LEVEL = 10;
+const CR_CODE_RE = /^([A-Z][A-Z0-9_]{2,40}):\s*([\s\S]*)$/;
+// 규칙 검증·정리 → { rules } 또는 { error } (모르는 키는 버린다)
+function cleanCommRules(r) {
+  const num = (v, lo, hi) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
+  if (!r || typeof r !== "object" || Array.isArray(r)) return { error: "규칙은 객체여야 합니다" };
+  let size = 0;
+  try { size = Buffer.byteLength(JSON.stringify(r), "utf8"); } catch { return { error: "규칙을 JSON 으로 바꿀 수 없습니다" }; }
+  if (size > 32 * 1024) return { error: `규칙이 너무 큽니다(${size} > 32KB)` };
+  const out = {};
+  if (r.v != null) { if (!Number.isInteger(r.v) || r.v < 1 || r.v > 100) return { error: "v 값이 잘못됐습니다" }; out.v = r.v; }
+  if (!r.country || typeof r.country !== "object" || Array.isArray(r.country)) return { error: "country 는 객체여야 합니다" };
+  out.country = {};
+  for (const [k, v] of Object.entries(r.country)) {
+    if (!/^[a-z_]{1,10}$/.test(k)) return { error: `country 키 '${S(k, 20)}' 가 잘못됐습니다` };
+    if (!num(v, 0, 100)) return { error: `country.${k} 는 0~100 숫자여야 합니다` };
+    out.country[k] = v;
+  }
+  if (r.dormInBase != null) { if (typeof r.dormInBase !== "boolean") return { error: "dormInBase 는 true/false 입니다" }; out.dormInBase = r.dormInBase; }
+  if (r.regist != null) {
+    if (typeof r.regist !== "object" || Array.isArray(r.regist)) return { error: "regist 는 객체여야 합니다" };
+    out.regist = {};
+    for (const [k, v] of Object.entries(r.regist)) {
+      if (!/^[a-z_]{1,10}$/.test(k)) return { error: `regist 키 '${S(k, 20)}' 가 잘못됐습니다` };
+      if (v !== "rate" && !num(v, 0, 100)) return { error: `regist.${k} 는 'rate' 또는 0~100 숫자여야 합니다` };
+      out.regist[k] = v;
+    }
+  }
+  if (r.agency != null) {
+    if (!Array.isArray(r.agency) || r.agency.length > 50) return { error: "agency 는 최대 50개 배열입니다" };
+    out.agency = [];
+    for (const a of r.agency) {
+      if (!a || typeof a !== "object" || Array.isArray(a)) return { error: "agency 항목이 잘못됐습니다" };
+      const name = a.name == null ? "" : a.name, id = a.id == null ? "" : a.id;
+      if (typeof name !== "string" || name.length > 80) return { error: "agency.name 은 80자 이하 문자열입니다" };
+      if (typeof id !== "string" || id.length > 40) return { error: "agency.id 는 40자 이하 문자열입니다" };
+      if (a.pct != null && !num(a.pct, 0, 100)) return { error: `agency '${S(name, 40)}' 계약율은 0~100 입니다` };
+      if (a.regFixed != null && !num(a.regFixed, 0, 1e8)) return { error: `agency '${S(name, 40)}' 입학금 정액은 0~100,000,000 입니다` };
+      out.agency.push({ name, id, pct: a.pct == null ? null : a.pct, regFixed: a.regFixed == null ? null : a.regFixed });
+    }
+  }
+  if (r.noComm != null) {
+    if (!Array.isArray(r.noComm) || r.noComm.length > 50) return { error: "noComm 은 최대 50개 배열입니다" };
+    if (r.noComm.some((x) => typeof x !== "string" || x.length > 40)) return { error: "noComm 항목은 40자 이하 문자열입니다" };
+    out.noComm = r.noComm.slice();
+  }
+  if (r.course != null) {
+    if (!Array.isArray(r.course) || r.course.length > 50) return { error: "course 는 최대 50개 배열입니다" };
+    out.course = [];
+    for (const c of r.course) {
+      if (!c || typeof c !== "object" || typeof c.kw !== "string" || !c.kw.trim() || c.kw.length > 40) return { error: "course.kw 는 1~40자 문자열입니다" };
+      if (!num(c.amt, 0, 1e6)) return { error: `course '${S(c.kw, 40)}' 정액은 0~1,000,000 입니다` };
+      out.course.push({ kw: c.kw, amt: c.amt });
+    }
+  }
+  if (r.building != null) {
+    if (typeof r.building !== "object" || Array.isArray(r.building)) return { error: "building 은 객체여야 합니다" };
+    out.building = {};
+    const ks = Object.keys(r.building);
+    if (ks.length > 50) return { error: "building 은 최대 50개입니다" };
+    for (const k of ks) {
+      if (!k || k.length > 40) return { error: "building 키는 1~40자입니다" };
+      if (!num(r.building[k], 0, 1e6)) return { error: `building.${S(k, 40)} 는 0~1,000,000 숫자여야 합니다` };
+      out.building[k] = r.building[k];
+    }
+  }
+  for (const k of ["courseDefault", "buildingDefault"]) {
+    if (r[k] != null) { if (!num(r[k], 0, 1e6)) return { error: `${k} 는 0~1,000,000 숫자여야 합니다` }; out[k] = r[k]; }
+  }
+  return { rules: out };
+}
+
 // 화이트리스트 — RPC 에서도 재검증하지만 여기서 1차로 걸러 불필요한 왕복을 줄인다.
 const CHGREF_COLS = new Set(["info_due_date", "info_process", "info_result", "info_complete_date"]);
 const CPAY_COLS = new Set(["pay_status", "pay_channel", "exchange_date", "exchange_rate",
@@ -558,6 +633,21 @@ export default async function handler(req, res) {
         }
         return res.end(JSON.stringify({ ok: true, sidx, items: await invoiceHistory(await getClient(), sidx) }));
       }
+      // 커미션 규칙(공유): GET /api/edit?op=commrules — 직원 Lv7+ (유학원 Lv1~5 불가)
+      if (gop === "commrules") {
+        if (level < COMMRULES_READ_LEVEL) {
+          res.statusCode = 403;
+          return res.end(JSON.stringify({ ok: false, error: "forbidden",
+            message: `조회 권한이 없습니다(Lv${level} < Lv${COMMRULES_READ_LEVEL}).` }));
+        }
+        const c = await getClient();
+        const { rows } = await c.query(
+          `select rules, version, updated_by, updated_at from app.commission_rules where id = 1`);
+        const row = rows[0] || null;
+        return res.end(JSON.stringify({ ok: true, rules: row ? row.rules : null, version: row ? row.version : 0,
+          updated_by: row ? row.updated_by : "", updated_at: row ? row.updated_at : null,
+          can_edit: level >= COMMRULES_EDIT_LEVEL }));
+      }
       if (gop !== "splits") {
         res.statusCode = 400;
         return res.end(JSON.stringify({ ok: false, error: "bad_op" }));
@@ -896,9 +986,43 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(r));
     }
 
+    // 커미션 규칙 저장(공유) — Lv10 전용. version 이 다르면 VERSION_CONFLICT(덮어쓰기 방지)
+    if (body.op === "commrules_save") {
+      if (level < COMMRULES_EDIT_LEVEL) {
+        res.statusCode = 403;
+        return res.end(JSON.stringify({ ok: false, error: "forbidden",
+          message: `커미션 규칙 수정 권한이 없습니다(Lv${level} < Lv${COMMRULES_EDIT_LEVEL}).` }));
+      }
+      const cr = cleanCommRules(body.rules);
+      if (cr.error) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "BAD_RULES", message: cr.error }));
+      }
+      const ver = body.version == null || body.version === "" ? null : Number(body.version);
+      if (ver !== null && (!Number.isInteger(ver) || ver < 0)) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_version", message: "version 값이 잘못됐습니다." }));
+      }
+      try {
+        const r = await rpc("select app.commission_rules_save($1::jsonb,$2::int,$3,$4) as r",
+          [JSON.stringify(cr.rules), ver, actor, idem]);
+        return res.end(JSON.stringify(r));
+      } catch (e) {
+        // 같은 멱등키 동시 재전송(더블클릭) → 뒤 요청이 유니크 충돌: 중복으로 응답
+        if (e && e.code === "23505" && e.constraint === "commission_rules_log_idem") {
+          const { rows } = await (await getClient()).query(`select version, rules from app.commission_rules where id = 1`);
+          return res.end(JSON.stringify({ ok: true, dup: true, version: rows[0] && rows[0].version, rules: rows[0] && rows[0].rules }));
+        }
+        const m = CR_CODE_RE.exec(String((e && e.message) || ""));
+        if (!m || m[1] === "LEGACY_READONLY") throw e;
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: m[1], message: m[2].trim().slice(0, 300) }));
+      }
+    }
+
     res.statusCode = 400;
     return res.end(JSON.stringify({ ok: false, error: "bad_op",
-      message: "op 은 chgref | chgref_new | centerpay | member | student | price_save | price_copy 중 하나입니다." }));
+      message: "op 은 chgref | chgref_new | centerpay | member | student | price_save | price_copy | commrules_save 중 하나입니다." }));
   } catch (e) {
     // 테스트 모드: 과거 데이터(legacy.*)는 DB 트리거로 조회 전용 (migration/schema/legacy_readonly.sql)
     if (/LEGACY_READONLY/.test(String((e && e.message) || ""))) {

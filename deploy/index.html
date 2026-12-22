@@ -7231,6 +7231,14 @@ R.elec__init = function (m) {
 // ─── COMMISSION RULES (수수료 규칙 설정) — 나라 정율% + 코스 정액 + 빌딩 정액 (합산) ───
 R.commrules=function(m){
   const R2=commRules();
+  const DB=window.COMM_RULES_DB||null, crCan=!!(DB&&DB.can_edit);
+  const crAt=(DB&&DB.updated_at)?(()=>{const d=new Date(DB.updated_at);if(isNaN(d))return String(DB.updated_at);const z=n=>String(n).padStart(2,'0');
+    return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes());})():'';
+  const crStatus=DB
+    ?`<div class="card pad" id="crStatus" style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">🗄️ <b>${T('공유 규칙','Shared rules')} v${DB.version}</b> · ${esc(DB.updated_by||'—')} · <span class="mono">${esc(crAt||'—')}</span>
+        ${crCan?'':`<span style="color:var(--dim);font-size:12px">${T('읽기 전용 — 규칙 수정은 관리자 Lv10 만 가능합니다.','Read-only — only admin Lv10 can edit the rules.')}</span>`}</div>`
+    :`<div class="card pad" id="crStatus" style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:#b45309;color:#b45309">⚠️ ${T('공유 규칙(DB)을 불러오지 못했습니다 — 이 브라우저의 사본/기본값을 보여 줍니다(읽기 전용).','Could not load the shared rules (DB) — showing this browser\'s copy/defaults (read-only).')} ${window.COMM_RULES_ERR?'<span class="mono" style="font-size:11px">'+esc(String(window.COMM_RULES_ERR).slice(0,120))+'</span>':''}
+        <button class="btn" type="button" id="crReload">🔄 ${T('새로 불러오기','Reload')}</button></div>`;
   const NATN={kor:'KOR',chi:'CHI',jap:'JAP',twa:'TWA',vtn:'VTN',tha:'THA',rus:'RUS',mgl:'MGL',om:'OM',sa:'SA',etc:'ETC'};
   const natRows=Object.keys(R2.country).map(k=>`<tr><td><b>${(NATN[k]||k.toUpperCase())}</b> <span class="mono" style="color:var(--dim)">${k}</span></td>
     <td><input class="rs-ctrl cr-nat" data-k="${k}" type="number" step="0.1" value="${R2.country[k]}" style="width:90px"> %</td></tr>`).join('');
@@ -7247,7 +7255,9 @@ R.commrules=function(m){
   const regSel=(k)=>{const v=RG[k]==null?'':RG[k];return `<input class="rs-ctrl cr-reg" data-k="${k}" value="${esc(String(v))}" style="width:70px">`;};
   return `
   <div class="ph"><h1>${T('수수료 규칙 (COMMISSION RULES)','Commission Rules')}</h1><span class="sub">${T('나라 정율% + 코스 정액$ + 빌딩 정액$ — 합산','Country %% + Course fixed$ + Building fixed$ — summed')}</span><span class="url">commission_rules</span></div>
-  <div class="banner">${T('학생 커미션 = <b>학비 × 정율%</b>(유학원 계약율 우선, 없으면 나라 정율) + <b>코스 정액$</b> + <b>빌딩 정액$</b> + <b>입학금 커미션</b>(<b>학비와 같은 커미션 비율</b> — 유학원 계약율 우선 · 유학원 정액이 있으면 그 금액). <b>PRE PAY(선불금)는 커미션에 반영하지 않습니다.</b> <b>SME 등록(유학원 ID sme)은 커미션 0.</b> 값 수정 후 <b>저장</b>하면 학생 COMMISSION INFO·인보이스에 즉시 반영됩니다(브라우저 저장).','Student commission = <b>tuition × rate %%</b> (agency contract first, else country) + <b>course fixed$</b> + <b>building fixed$</b> + <b>registration commission</b> (<b>same commission rate as tuition</b> — agency contract first · agency fixed amount overrides). <b>PRE PAY is excluded from commission.</b> <b>SME registration (agency ID sme) = no commission.</b> Save to apply immediately to student COMMISSION INFO·invoice (stored in browser).')}</div>
+  <div class="banner">${T('학생 커미션 = <b>학비 × 정율%</b>(유학원 계약율 우선, 없으면 나라 정율) + <b>코스 정액$</b> + <b>빌딩 정액$</b> + <b>입학금 커미션</b>(<b>학비와 같은 커미션 비율</b> — 유학원 계약율 우선 · 유학원 정액이 있으면 그 금액). <b>PRE PAY(선불금)는 커미션에 반영하지 않습니다.</b> <b>SME 등록(유학원 ID sme)은 커미션 0.</b> 값 수정 후 <b>저장</b>하면 학생 COMMISSION INFO·인보이스에 즉시 반영됩니다(DB 공유 저장 — 모든 직원에게 적용).','Student commission = <b>tuition × rate %%</b> (agency contract first, else country) + <b>course fixed$</b> + <b>building fixed$</b> + <b>registration commission</b> (<b>same commission rate as tuition</b> — agency contract first · agency fixed amount overrides). <b>PRE PAY is excluded from commission.</b> <b>SME registration (agency ID sme) = no commission.</b> Save to apply immediately to student COMMISSION INFO·invoice (shared in DB — applies to all staff).')}</div>
+  ${crStatus}
+  <div id="crMsg" style="display:none;margin-top:10px"></div>
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:14px;align-items:start">
     <div class="card pad"><b style="color:var(--accent-ink)">🌐 ${T('나라 정율(%)','Country rate (%)')}</b>
       <table class="grid" style="margin-top:8px"><thead><tr><th>${T('국적','Nationality')}</th><th>${T('정율','Rate')} %</th></tr></thead><tbody>${natRows}</tbody></table></div>
@@ -7271,10 +7281,10 @@ R.commrules=function(m){
           <button type="button" class="cr-regpick" data-k="etc" data-v="rate" style="font-size:11px;padding:1px 6px;margin:1px;border:1px solid var(--line,#ccc);border-radius:10px;background:${RG.etc==='rate'||RG.etc==null?'var(--accent-soft,#e7f0ff)':'transparent'};cursor:pointer">${T('나라 정율%','country rate %')}</button></td><td>${regSel('etc')}</td></tr>
       </tbody></table></div>
   </div>
-  <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+  ${crCan?`<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
     <button class="btn" id="crReset">${T('기본값 복원','Reset to default')}</button>
     <button class="btn primary" id="crSave">💾 ${T('저장','Save')}</button>
-  </div>
+  </div>`:''}
   <div id="crPreview" class="card pad" style="margin-top:14px"></div>`;
 };
 R.commrules__init=function(m){
@@ -7302,11 +7312,37 @@ R.commrules__init=function(m){
       +ex.map(([n,c,b,t,rg,u,ag])=>{const r=calcComm(n,c,b,t,R2,{agency:ag,regist:rg});return `<tr><td>${n.toUpperCase()}</td><td>${esc(r.agency||ag||'—')}</td><td>${esc(c)}</td><td>${b}</td><td class="mono">${t.toLocaleString()}</td><td class="mono">${r.pct}% → ${r.ratePart.toLocaleString()}</td><td class="mono">${r.courseAmt}</td><td class="mono">${r.bldgAmt}</td><td class="mono">${regTxt(r)} × ${rg.toLocaleString()} → ${r.registCom.toLocaleString()}</td><td class="mono"><b style="color:var(--good)">${r.total.toLocaleString()} ${u}</b></td></tr>`;}).join('')
       +'</tbody></table>';}
   preview();
-  const sv=root.querySelector('#crSave');if(sv)sv.onclick=()=>{saveCommRules(collect());preview();
-    if(window.adminAuthLog)try{window.adminAuthLog('commission_rules_save',{},'update');}catch(_){}
-    toast(T('저장됨','Saved'),T('수수료 규칙이 저장되었습니다 — 학생 COMMISSION INFO에 반영','Commission rules saved — applied to student COMMISSION INFO'),true);};
-  const rs=root.querySelector('#crReset');if(rs)rs.onclick=()=>{saveCommRules(JSON.parse(JSON.stringify(COMM_DEFAULT)));renderMain();
-    toast(T('복원됨','Reset'),T('기본값으로 복원했습니다','Reset to default values'),true);};
+  const DB=window.COMM_RULES_DB||null;
+  // 권한 없음(can_edit=false)·DB 미로딩 → 입력칸 읽기 전용(저장 버튼은 렌더 단계에서 숨김)
+  if(!(DB&&DB.can_edit))root.querySelectorAll('.cr-nat,.cr-ckw,.cr-camt,.cr-bld,#crCourseDef,.cr-agn,.cr-agid,.cr-agp,.cr-agr,.cr-reg,.cr-regpick').forEach(i=>{i.disabled=true;});
+  const msg=root.querySelector('#crMsg');
+  async function reload(btn){if(btn)btn.disabled=true;
+    const r=await loadCommRules(true);
+    if(!r){if(btn)btn.disabled=false;toast(T('불러오기 실패','Load failed'),esc(String(window.COMM_RULES_ERR||'')),false);return;}
+    if(curKey==='commrules'){renderMain();if(typeof i18nApply==='function')try{i18nApply(document.body);}catch(_){}}
+    toast(T('새로 불러옴','Reloaded'),T('공유 규칙 v'+r.version+' 을 불러왔습니다','Loaded shared rules v'+r.version),true);}
+  const rl=root.querySelector('#crReload');if(rl)rl.onclick=()=>reload(rl);
+  function showErr(j){if(!msg)return;const conflict=j&&j.error==='VERSION_CONFLICT';
+    msg.style.display='';msg.className='card pad';msg.style.borderColor='#b91c1c';msg.style.color='#b91c1c';
+    msg.innerHTML='⚠️ <b>'+(conflict?T('다른 직원이 먼저 저장했습니다','Another staff member saved first'):T('저장 실패','Save failed'))+'</b> — '
+      +esc(String((j&&(j.message||j.error))||''))+(conflict?' <button class="btn" type="button" id="crReload2" style="margin-left:8px">🔄 '+T('새로 불러오기','Reload')+'</button>'
+      +'<div style="font-size:12px;margin-top:4px">'+T('새로 불러오면 지금 화면에서 고친 값은 사라집니다 — 최신 규칙에 다시 입력한 뒤 저장하세요.','Reloading discards your edits on this screen — re-enter them on the latest rules, then save.')+'</div>':'');
+    const b=msg.querySelector('#crReload2');if(b)b.onclick=()=>reload(b);}
+  let crBusy=false;   // 더블서밋 가드(저장·기본값 복원 공용)
+  async function doSave(btn,rules,okMsg){if(crBusy)return;crBusy=true;
+    const btns=[root.querySelector('#crSave'),root.querySelector('#crReset')].filter(Boolean);btns.forEach(b=>b.disabled=true);
+    const old=btn.innerHTML;btn.innerHTML='⏳ '+T('저장 중…','Saving…');if(msg){msg.style.display='none';msg.innerHTML='';}
+    let j;try{j=await saveCommRules(rules);}catch(e){j={ok:false,error:'exception',message:String((e&&e.message)||e)};}
+    crBusy=false;btns.forEach(b=>b.disabled=false);btn.innerHTML=old;
+    if(!(j&&j.ok)){showErr(j);return;}
+    if(window.adminAuthLog)try{window.adminAuthLog('commission_rules_save',{version:j.version},'update');}catch(_){}
+    if(curKey==='commrules'){renderMain();if(typeof i18nApply==='function')try{i18nApply(document.body);}catch(_){}}
+    toast(T('저장됨','Saved'),okMsg+' (v'+j.version+')'+(j.dup?' ('+T('중복 요청 — 최초 결과','duplicate request — original result')+')':''),true);}
+  const sv=root.querySelector('#crSave');if(sv)sv.onclick=()=>doSave(sv,collect(),
+    T('수수료 규칙이 저장되었습니다 — 모든 직원의 학생 COMMISSION INFO에 반영','Commission rules saved — applied to student COMMISSION INFO for all staff'));
+  const rs=root.querySelector('#crReset');if(rs)rs.onclick=()=>{
+    if(!confirm(T('모든 직원이 쓰는 공유 규칙을 기본값으로 되돌립니다. 계속할까요?','Reset the shared rules used by all staff to defaults. Continue?')))return;
+    doSave(rs,JSON.parse(JSON.stringify(COMM_DEFAULT)),T('기본값으로 복원했습니다(공유 저장)','Reset to default values (shared)'));};
   root.querySelectorAll('.cr-nat,.cr-ckw,.cr-camt,.cr-bld,#crCourseDef,.cr-agn,.cr-agid,.cr-agp,.cr-agr,.cr-reg').forEach(i=>i.addEventListener('input',preview));
   // 그 외(다른 에이전시) 입학금 커미션 빠른 선택: 0% · 30% · 35% · 나라 정율 (12-22) — 저장 버튼으로 확정
   root.querySelectorAll('.cr-regpick').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.k;
@@ -7862,8 +7898,40 @@ const COMM_DEFAULT={
   building:{ENCANTO:0,CLASSIC:0,CAPITAL:20,ETC:0}, // 정액 $ (캠퍼스/빌딩)
   buildingDefault:0
 };
+/* 커미션 규칙 DB 공유 저장(2026-12-23) — app.commission_rules(id=1) · /api/edit op=commrules / commrules_save
+   · loadCommRules(): 로그인 직후 GET → window.COMM_RULES_DB={rules,version,can_edit,updated_by,updated_at}, localStorage 캐시
+   · 실패(403·오프라인)하면 commRules() 가 기존 localStorage → COMM_DEFAULT 순으로 폴백
+   · saveCommRules(o): async POST(version 불일치 = VERSION_CONFLICT, 다른 직원 저장분 덮어쓰기 방지) */
+function setCommRulesDB(j){
+  window.COMM_RULES_DB={rules:j.rules,version:Number(j.version)||0,can_edit:!!j.can_edit,
+    updated_by:j.updated_by||'',updated_at:j.updated_at||null};
+  try{localStorage.setItem('smeag-commrules',JSON.stringify(j.rules));}catch(e){}}
+async function loadCommRules(force){
+  if(window._commRulesP&&!force)return window._commRulesP;
+  const p=(async()=>{
+    try{const r=await fetch('/api/edit?op=commrules',{credentials:'same-origin'});
+      const j=await r.json().catch(()=>null);
+      if(r.ok&&j&&j.ok&&j.rules&&typeof j.rules==='object'&&!Array.isArray(j.rules)){
+        const first=!window.COMM_RULES_DB;setCommRulesDB(j);window.COMM_RULES_ERR='';
+        // 규칙 화면을 DB 도착 전에 열었으면(폴백 값 표시 중) 한 번 다시 그린다 — 학생 상세는 다음 열 때 반영
+        if(first&&typeof curKey!=='undefined'&&curKey==='commrules'&&typeof renderMain==='function'){
+          let n=0;const rer=()=>{if(curKey!=='commrules')return;
+            if(typeof LIVE==='object'&&LIVE&&LIVE.busy>0&&n++<25)return void setTimeout(rer,600);
+            try{renderMain();if(typeof i18nApply==='function')i18nApply(document.body);}catch(_){}};rer();}
+        return window.COMM_RULES_DB;}
+      if(r.status===401||r.status===403)window.COMM_RULES_DB=null;   // 다른 계정 재로그인 등 — 이전 계정의 권한(can_edit) 남기지 않음
+      window.COMM_RULES_ERR=(j&&(j.message||j.error))||('HTTP '+r.status);
+    }catch(e){window.COMM_RULES_ERR=String((e&&e.message)||e);}
+    window._commRulesP=null;return null;   // 다음 호출 때 다시 시도, 그동안은 localStorage → 기본값
+  })();
+  window._commRulesP=p;return p;}
+window.loadCommRules=loadCommRules;
 function commRules(){
   const D=JSON.parse(JSON.stringify(COMM_DEFAULT));
+  const db=window.COMM_RULES_DB;
+  if(db&&db.rules&&typeof db.rules==='object'){const o=JSON.parse(JSON.stringify(db.rules));   // DB 공유 규칙(깊은 복사)
+    o.country=o.country||D.country;o.agency=o.agency||[];o.regist=o.regist||D.regist;o.noComm=o.noComm||D.noComm;
+    o.course=o.course||[];o.building=o.building||D.building;return o;}
   try{const s=localStorage.getItem('smeag-commrules');if(s){const o=JSON.parse(s);
     if(!o.v||o.v<2){                                  // v1 저장본 승격: 유학원 계약율·입학금 규칙 추가, JAP 구 기본값 12 → 30
       if(o.country&&o.country.jap===12)o.country.jap=30;
@@ -7872,7 +7940,15 @@ function commRules(){
       const rg=o.regist=o.regist||{};if(rg.kor===100||rg.kor==null)rg.kor='rate';if(rg.etc===30||rg.etc==null)rg.etc='rate';if(rg.jap==null)rg.jap='rate';o.v=3;}
     o.agency=o.agency||[];o.regist=o.regist||D.regist;o.noComm=o.noComm||D.noComm;return o;}}catch(e){}
   return D;}
-function saveCommRules(o){try{o.v=3;localStorage.setItem('smeag-commrules',JSON.stringify(o));}catch(e){}}
+async function saveCommRules(o){
+  o.v=Math.max(Number(o.v)||0,COMM_DEFAULT.v);   // 버전 표시는 내리지 않는다(낮추면 구버전 승격 로직이 다시 돌 수 있음)
+  const db=window.COMM_RULES_DB;
+  if(!db)return {ok:false,error:'not_loaded',message:T('공유 규칙을 아직 불러오지 못했습니다 — 새로 불러온 뒤 다시 저장하세요.','Shared rules are not loaded yet — reload, then save again.')};
+  const j=await editPost({op:'commrules_save',rules:o,version:db.version,idem:editIdem('commrules')});
+  if(j&&j.ok){let who='';try{who=(JSON.parse(sessionStorage.getItem('adminAuthSession')||'null')||{}).username||'';}catch(_){}
+    setCommRulesDB({rules:j.rules||o,version:j.version,can_edit:db.can_edit,
+      updated_by:j.dup?db.updated_by:(who||db.updated_by),updated_at:j.dup?db.updated_at:new Date().toISOString()});}
+  return j||{ok:false,error:'no_response'};}
 const _agNorm=s=>String(s||'').toLowerCase().replace(/[\s.,()（）\-_・·'"]/g,'');
 // 학생의 유학원 ID → 계약율 규칙(이름 또는 ID 매칭). 없으면 null
 function commAgencyRule(agencyId,R2){
@@ -11496,6 +11572,8 @@ function liveMonthRefresh(){liveSync({parts:['roomstat'],quiet:true}).then(st=>{
       if(typeof LIVE === "object" && LIVE){ LIVE.off=false; LIVE.at={}; LIVE.etags={}; }
       if(typeof goMenu === "function") goMenu({ quiet:true });
     }catch(e){}
+    // 커미션 규칙(app.commission_rules) — 로그인 직후 한 번 불러 직원 모두 같은 규칙 사용(실패 시 브라우저 사본 → 기본값)
+    try{ window.COMM_RULES_DB = null; if(typeof window.loadCommRules === "function" && !(Number(lvl) >= 1 && Number(lvl) <= 5)) window.loadCommRules(true); }catch(e){}
   }
 
   // ── 로그인 처리 ─────────────────────────────────────────────────────
