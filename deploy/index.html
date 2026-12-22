@@ -1034,6 +1034,7 @@ const MENU={
     {k:'chgref',t:'2.CHG-REF-HOLD',u:'student_list_change-back.php',note:'변경환불홀딩 영문 변형'},
     {k:'tuitionprice',t:'2.1.학비표 (연도별)',u:'tuition_price',ext:1,note:'연도별 코스·기숙사 주당 단가 — 환불은 등록 연도 학비, 코스변경은 입교 연도 학비표 차액으로 자동 계산 (app.tuition_price)'},
     {k:'paylist',t:'3.수금관리',u:'student_list_pay.php',note:'학비 입금 확인 — pay_status·pay_channel·센터납부'},
+    {k:'localfee',lv:8,t:'3.1.현지납부비 미납 (연장 전)',u:'local_fee_unpaid',ext:1,note:'신전산 전용(4.2) — 연장 시작 전인데 현지납부비(SSP·VISA·I-CARD·교재·전기 등) 기록이 없는 학생 · legacy.student_payment 기준'},
     {k:'deposit',t:'4.DEPOSIT',u:'student_payment.php'},
     {k:'spec',t:'4.1.Deposit(test)',u:'student_payment-2.php',cols:['Deposit #','NAT','eNAME','CAMPUS','STATUS','DEPOSIT','UNIT','DATE']},
     {k:'spec',t:'5.FARM & GYM',u:'student_farm.php',cols:['NAT','NAME','GYM START','GYM PERIOD','FARM ARRIVAL','FARM FLIGHT','COMMENTS','COMMISSION','APPLY']},
@@ -1244,6 +1245,7 @@ const LIVE_PARTS={
   // 레거시 빈 화면 5종(2026-12-17)
   paylist:['students','courses','agencies'], mcreport1:['students','courses','agencies'],
   agencyaddr:['agencies'], agencyout:['agencies'], roomprice:['rooms'],
+  localfee:['localfee','students'],                      // 4.2 현지납부비 미납(연장 전) — 직원 Lv8+ 전용 조각
 };
 // 명세화면(k:'spec')은 레거시 URL 로 실제 화면이 갈리므로 URL 우선 매핑
 const LIVE_PARTS_URL={
@@ -1287,6 +1289,7 @@ function liveHave(p){
   if(p==='tuition')return !!(REAL.tuition&&REAL.tuition.rows&&REAL.tuition.rows.length);
   if(p==='elec')return !!(REAL.elec&&REAL.elec.rows);
   if(p==='rooms')return !!(REAL.rooms&&REAL.rooms.rows&&REAL.rooms.rows.length);
+  if(p==='localfee')return !!(REAL.localfee&&REAL.localfee.rows);
   // 표(tables) 기반 신규 조각: 지금 보는 화면의 표가 있으면 그것만, 아니면 조각 내 아무 표라도 있으면 있다고 본다.
   if(PART_TABLES[p]){const cu=(curMenu&&curMenu.u)||'';
     return PART_TABLES[p].indexOf(cu)>=0?_liveTbl(cu):PART_TABLES[p].some(_liveTbl);}
@@ -1362,6 +1365,7 @@ async function liveSync(o){
     if(j.tuition)REAL.tuition=j.tuition;
     if(j.elec)REAL.elec=j.elec;
     if(j.rooms)REAL.rooms=j.rooms;
+    if(j.localfee)REAL.localfee=j.localfee;
     // out.tables = {"<레거시 URL>":{cols,rows}} → REAL.tables 에 병합(기존 키 유지, 같은 키는 최신값으로 교체)
     if(j.tables&&typeof j.tables==='object')REAL.tables=Object.assign(REAL.tables||{},j.tables);
     // 500행 상한: 이번 응답에 실린 표만 갱신(다른 화면의 옛 표시가 남지 않게 URL 단위로 관리)
@@ -7606,6 +7610,83 @@ R.paylist__init=function(root){
   draw();
 };
 
+// ─── 3.1 현지납부비 미납 (연장 전) — 감사보고서 4.2 · 신전산 전용 (2026-12-22) ──────────────
+//  서버 /api/data?parts=localfee (직원 Lv8+). 판정(보수적): 연장 등록건 student_payment 에 현지납부 항목
+//  금액(SSP·VISA·I-CARD·교재·전기 등)이 하나도 없으면 미납. 기록이 있으면 항목·금액을 보여 주고 직원이 판단.
+const LF_ST={page:0,per:50,q:{show:'unpaid',name:'',campus:'',from:'',to:'',started:false}};
+const lfRows=()=>(REAL&&REAL.localfee&&REAL.localfee.rows)||null;
+function lfFind(sid){const rs=lfRows();sid=Number(sid||0);return rs&&sid?rs.find(x=>x.sid===sid)||null:null;}
+// 학생 상세 배지: 연장 시작 전 + 현지납부 기록 없음 → '현지납부비 미납'
+function lfBadgeHtml(sid){const x=lfFind(sid);if(!x||!x.unpaid||x.started)return '';
+  return `<span class="smi-badge" style="background:var(--return);color:#fff;margin-left:6px" title="${esc(T('연장 시작 '+x.sdate+' 전 · student_payment 현지납부 기록 없음 (원장님 확인 필요한 보수적 판정)','Extension starts '+x.sdate+' · no local-fee record in student_payment (conservative rule)'))}">${T('현지납부비 미납','LOCAL FEE UNPAID')}</span>`;}
+R.localfee=function(m){
+  const lf=REAL&&REAL.localfee;const q=LF_ST.q;
+  if(!lf)return lgNoData(mlabel(m),m.u,T('현지납부비 자료를 불러오는 중이거나 권한(관리자 Lv8+)이 없습니다.','Loading local-fee data, or no permission (admin Lv8+).'));
+  return `<div class="ph"><h1>${mlabel(m)}</h1><span class="sub">${T('연장 시작 전인데 현지납부비(SSP·VISA·I-CARD·교재·전기 등) 납부 기록이 없는 학생','Extension students whose extension has not started yet and who have no local-fee (SSP · VISA · I-CARD · textbook · electricity …) record')}</span><span class="url">${m.u}</span>
+    <span class="actions" style="margin-left:auto"><button class="btn" id="lfXls">📊 EXCEL</button></span></div>
+  <div class="filters">
+    <div class="field"><label>${T('구분','Show')}</label><select id="lfShow"><option value="unpaid"${q.show==='unpaid'?' selected':''}>LOCAL FEE UNPAID</option><option value="all"${q.show==='all'?' selected':''}>${T('전체 연장생','All extensions')}</option><option value="rec"${q.show==='rec'?' selected':''}>${T('기록 있음','Has record')}</option></select></div>
+    <div class="field"><label>${T('연장 시작일','Ext. start')}</label><input id="lfFrom" type="date" value="${esc(q.from)}"></div>
+    <div class="field"><label>~</label><input id="lfTo" type="date" value="${esc(q.to)}"></div>
+    <div class="field"><label>${T('캠퍼스','Campus')}</label><select id="lfCampus"><option value="">ALL</option>${['CAPITAL','ENCANTO'].map(c=>`<option${q.campus===c?' selected':''}>${c}</option>`).join('')}</select></div>
+    <div class="field"><label>${T('검색 (이름·ID·유학원·캠퍼스·시작일)','Search (name · ID · agency · campus · start)')}</label><input id="lfQ" value="${esc(q.name)}" placeholder="${T('예: TANG / 99371 / 2027-01','e.g. TANG / 99371 / 2027-01')}"></div>
+    <div class="field"><label>&nbsp;</label><label class="dl-chk"><input type="checkbox" id="lfStarted"${q.started?' checked':''}> ${T('이미 시작한 연장 포함(최근 60일)','Include started (last 60 days)')}</label></div>
+    <div class="field"><label>&nbsp;</label><button class="btn primary" id="lfGo">SEARCH</button></div>
+  </div>
+  <div class="chips" style="margin-bottom:10px" id="lfChips"></div>
+  <div id="lfBody"></div>
+  <div class="banner">${T('판정(보수적): 상태 EXTEND 등록건의 <span class="mono">legacy.student_payment</span> 현지납부 칸(SSP·VISA·I-CARD·Annual·교재·전기·택시·GYM·FARM·터미널·액티비티·송금수수료·ETC)에 금액이 하나도 없으면 <b>미납</b>으로 봅니다. 해당 칸은 2020년 이후 입력이 거의 없어 대부분 미납으로 표시됩니다 — 실제 수납 장부 기준은 원장님 확인이 필요합니다. 이름 클릭 = 학생 상세(배지 표시). 읽기 전용입니다.',
+    'Rule (conservative): an EXTEND registration is <b>UNPAID</b> when its <span class="mono">legacy.student_payment</span> local-fee fields (SSP · VISA · I-CARD · Annual · textbook · electricity · taxi · gym · farm · terminal · activities · sending fee · ETC) hold no amount. Those fields have barely been used since 2020, so most students show as unpaid — the real cash-book source needs the director\'s confirmation. Click a name for student details (badge shown). Read-only.')}</div>`;
+};
+R.localfee__init=function(root){
+  const lf=REAL&&REAL.localfee;if(!lf)return;const q=LF_ST.q;const $=id=>root.querySelector('#'+id);
+  const today=lf.today||new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
+  function filtered(){
+    const n=(q.name||'').toLowerCase();
+    return (lf.rows||[]).filter(x=>{
+      if(!q.started&&x.started)return false;
+      if(q.show==='unpaid'&&!x.unpaid)return false;
+      if(q.show==='rec'&&x.unpaid)return false;
+      if(q.from&&!(x.sdate>=q.from))return false;
+      if(q.to&&!(x.sdate<=q.to))return false;
+      if(q.campus&&x.campus!==q.campus)return false;
+      if(n&&![x.name,x.kor,String(x.sid),x.agency,lgAgName(x.agency),x.campus,x.sdate].some(v=>String(v||'').toLowerCase().includes(n)))return false;
+      return true;});
+  }
+  function draw(){
+    const rows=filtered();window._lfRows=rows;
+    const all=(lf.rows||[]).filter(x=>!x.started);
+    $('lfChips').innerHTML=`${typeof REALBADGE!=='undefined'?REALBADGE:''}<span class="chip">${T('기준일','As of')} <b class="mono">${esc(today)}</b></span>
+      <span class="chip">${T('표시','Shown')} <b>${rows.length}</b></span>
+      <span class="chip">${T('시작 전 연장생','Upcoming extensions')} <b>${all.length}</b></span>
+      <span class="chip" style="color:var(--return)">LOCAL FEE UNPAID <b>${all.filter(x=>x.unpaid).length}</b></span>
+      <span class="chip">${T('기록 있음','Has record')} <b>${all.filter(x=>!x.unpaid).length}</b></span>`;
+    const head=`<tr><th>${T('연장 시작','Ext. start')}</th><th>D-</th><th>${T('종료','End')}</th><th>${T('이름','Name')}</th><th>ID#</th><th>${T('유학원','Agency')}</th><th>${T('국적','Nat')}</th><th>${T('캠퍼스','Campus')}</th><th>${T('기간','Weeks')}</th><th>${T('현지납부비','Local fee')}</th><th>${T('기록 항목','Recorded items')}</th><th>DEPOSIT</th><th>${T('학비','Tuition')}</th></tr>`;
+    lgTable($('lfBody'),LF_ST,rows,head,(x,i)=>`<tr>
+      <td class="mono">${esc(x.sdate)}</td><td class="num">${x.days==null?'':x.days<0?esc(T('시작됨','started')):'D-'+x.days}</td><td class="mono">${esc(x.edate)}</td>
+      <td class="sp-name" data-lfi="${i}" title="${T('클릭 → 상세정보','Click → details')}">${esc(x.name||x.kor)}${x.kor&&x.kor!==x.name?`<div style="color:var(--dim);font-size:11px">${esc(x.kor)}</div>`:''}</td>
+      <td class="mono">${x.sid}</td><td>${esc(lgAgName(x.agency))}</td><td>${esc(x.nat)}</td><td>${esc(x.campus)}</td><td>${x.weeks?esc(x.weeks)+T('주','w'):''}</td>
+      <td style="font-weight:800;color:${x.unpaid?'var(--return)':'var(--good)'}">${x.unpaid?'UNPAID':T('기록 있음','RECORDED')}</td>
+      <td style="font-size:12px">${x.items.map(it=>esc(it.label+' ₱'+Number(it.amount).toLocaleString()+(it.date?' ('+it.date+')':''))).join('<br>')||'<span style="color:var(--dim)">—</span>'}</td>
+      <td>${esc(x.deposit||'—')}</td><td>${esc(payStatLb(x.pay))}</td></tr>`,
+      T('조건에 맞는 연장 학생이 없습니다.','No matching extension students.'));
+  }
+  $('lfBody').addEventListener('click',e=>{const nm=e.target.closest('[data-lfi]');if(!nm)return;
+    const x=(window._lfRows||[])[+nm.dataset.lfi];if(!x)return;
+    const sr=(_sfRows()||[]).find(r=>Number(r[18])===x.sid);
+    if(sr)openStudentEdit(sr,'edit');else toast(T('학생 상세','Student details'),T('학생 목록에 아직 없습니다(2025 이후 슬라이스) — ID# ','Not in the student slice yet — ID# ')+x.sid,false);});
+  const read=()=>{q.show=$('lfShow').value;q.from=$('lfFrom').value;q.to=$('lfTo').value;q.campus=$('lfCampus').value;
+    q.name=$('lfQ').value.trim();q.started=$('lfStarted').checked;LF_ST.page=0;draw();};
+  $('lfGo').onclick=read;$('lfQ').addEventListener('keydown',e=>{if(e.key==='Enter')read();});
+  ['lfShow','lfFrom','lfTo','lfCampus','lfStarted'].forEach(id=>$(id).addEventListener('change',read));
+  $('lfXls').onclick=()=>{const rows=window._lfRows||[];
+    csvDownload([['EXT START','END','NAME','KOR','ID','AGENCY','NAT','CAMPUS','WEEKS','LOCAL FEE','RECORDED ITEMS','DEPOSIT','TUITION PAY'],
+      ...rows.map(x=>[x.sdate,x.edate,x.name,x.kor,x.sid,x.agency,x.nat,x.campus,x.weeks,x.unpaid?'UNPAID':'RECORDED',
+        x.items.map(it=>it.label+' '+it.amount+(it.date?' ('+it.date+')':'')).join(' / '),x.deposit,x.pay])],'SMEAG_LOCAL_FEE_UNPAID.csv');
+    toast(T('엑셀 내보내기','Exported'),rows.length+T('건','rows'),true);};
+  draw();
+};
+
 // ─── 1.2 MC Report 1 (Course Report1) — student_list3_en1.php ──────────────────
 //  새 코스 시작일 기준(멀티코스 포함): 학생의 코스 구간마다 1행.
 //  구간 = course_info_detail "14,17," × course_info_week "9,4," → 시작일부터 주수만큼 이어 붙인다.
@@ -7868,6 +7949,7 @@ const MENU_EN={
   '한국학생등록현황':'Korean Students','외국학생등록현황':'Foreign Students','학생등록통합관리':'Tuition · Invoice',
   '연장학생통합관리':'Extension Students','변경환불홀딩관리':'Change/Refund/Hold',
   'COMMISSION RULES (수수료 규칙)':'COMMISSION RULES','유학원 방문(VISIT)':'Agency Visit'};
+MENU_EN['3.1.현지납부비 미납 (연장 전)']='3.1.LOCAL FEE UNPAID (before extension)';   // 4.2
 function mlabel(m){return LANG==='en'?(MENU_EN[m.t]||m.t):m.t;}
 function T(ko,en){return LANG==='en'?en:ko;} // 화면 문구 언어 전환
 
@@ -10374,7 +10456,7 @@ function openStudentEdit(row,act){
     <tr class="smi-dc" id="smiInvNext" style="background:var(--surface-2)"><td class="mono" style="color:var(--dim)">NEXT</td><td>${link('AGENCY','smiInvAg')} ${link('STUDENT','smiInvSt')} <span style="color:var(--dim);font-size:11px">${T('(미발행 미리보기)','(preview, not issued)')}</span></td><td class="mono">—</td><td class="mono" id="smiInvLine">TOTAL ${grand.toLocaleString()} · COM ${comAmt.toLocaleString()} · NET ${netAmt.toLocaleString()}</td></tr>`;
   const ov=el('div','modal-ov');ov.id='smiModal';
   ov.innerHTML=`<div class="modal smi">
-    <div class="modal-h"><b>STUDENT MANAGEMENT INFORMATION</b><span class="smi-badge">${actLbl}</span>
+    <div class="modal-h"><b>STUDENT MANAGEMENT INFORMATION</b><span class="smi-badge">${actLbl}</span><span id="smiLfBadge">${lfBadgeHtml(row[18])}</span>
       <span class="smi-first">First Applier : ${g(2)||g(3)} (${g(0)})</span><button class="modal-x" id="smiClose">✕</button></div>
     <div class="smi-body"><table class="smi-t">
       ${sec('AGENCY INFORMATION')}
@@ -10482,6 +10564,9 @@ function openStudentEdit(row,act){
     <div class="modal-foot"><button class="btn" id="smiCancel">LIST</button><button class="btn primary" id="smiSave">SUBMIT</button></div>
   </div>`;
   document.body.appendChild(ov);
+  // 4.2 현지납부비 미납 배지 — 연장(extend) 학생인데 localfee 조각이 아직 없으면 조용히 받아 채운다(Lv8+만)
+  if(String(row[11]||'').toLowerCase()==='extend'&&!(REAL&&REAL.localfee)&&Number(window.SMEAG_LV||0)>=8&&typeof liveSync==='function')
+    liveSync({parts:['localfee'],quiet:true}).then(()=>{const b=ov.querySelector('#smiLfBadge');if(b)b.innerHTML=lfBadgeHtml(row[18]);}).catch(()=>{});
   const close=()=>ov.remove();
   ov.querySelector('#smiClose').onclick=close;ov.querySelector('#smiCancel').onclick=close;
   // MULTI COURSE CHOICE ↔ COURSE CHOICE 줄 수
