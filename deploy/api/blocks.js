@@ -11,6 +11,7 @@
 //   POST /api/blocks  {op:'block',   items:[...], from,to, reason, memo, idem}
 //   POST /api/blocks  {op:'release', items:[...], from,to}
 //   POST /api/blocks  {op:'use', ids:[...], use_per}   ← 용도 인원(2인실용/3인실용) 변경
+//   POST /api/blocks  {op:'memo', ids:[...], memo, reason?}  ← 적요(메모)·사유 수정(FREEZE 제외)
 //     block 요청에도 use_per(2|3) 를 실으면 함께 저장된다(app.room_blocks.use_per)
 //     items: [{room_key:'BX|CAPITAL1|415', bed_no:1, campus, group_name, room_no}]
 //     bed_no 0 = 방 전체 / from,to 생략 = 무기한(기존 방막기와 동일 의미)
@@ -215,6 +216,21 @@ export default async function handler(req, res) {
       const r = await c.query(
         "update app.room_blocks set use_per = $1 where id = any($2::bigint[]) and released_at is null", [up, ids]);
       return res.status(200).json({ ok: true, updated: r.rowCount, use_per: up, actor: actor.name, verified: actor.verified });
+    }
+
+    // 적요(메모)·사유 수정: {op:'memo', ids:[...], memo, reason?} — 같은 값 재요청은 결과 동일(멱등)
+    if (body.op === "memo") {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter((n) => Number.isFinite(n) && n > 0).slice(0, MAX_ITEMS);
+      if (!ids.length) return res.status(400).json({ ok: false, error: "no_items" });
+      const memo = body.memo == null ? null : (String(body.memo).trim().slice(0, 500) || null);
+      const rs = body.reason == null ? null : String(body.reason).toUpperCase();
+      if (rs != null && (!REASONS.has(rs) || rs === "FREEZE"))
+        return res.status(400).json({ ok: false, error: "bad_reason" });
+      const c = await getClient();
+      const r = await c.query(
+        "update app.room_blocks set memo = $1, reason = coalesce($2, reason) " +
+        "where id = any($3::bigint[]) and released_at is null and reason <> 'FREEZE'", [memo, rs, ids]);
+      return res.status(200).json({ ok: true, updated: r.rowCount, memo, actor: actor.name, verified: actor.verified });
     }
 
     const items = normItems(body.items);

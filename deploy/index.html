@@ -513,7 +513,7 @@
   .gantt tbody.room-block.rs-blocked td{background:color-mix(in srgb,var(--female) 12%,var(--surface))}
   .gantt tbody.room-block.rs-blocked td.dcell{background:color-mix(in srgb,var(--female) 16%,var(--surface))}
   /* ── 구간막대 렌더(하루=셀 대체). 날짜 격자는 배경, X 는 막대 무늬 ── */
-  .gantt td.dlane{padding:0;position:relative;height:21px;border-right:0;cursor:pointer;
+  .gantt td.dlane{padding:0;position:relative;z-index:0;height:21px;border-right:0;cursor:pointer;
     background:repeating-linear-gradient(90deg,var(--surface) 0 18px,var(--gline) 18px 19px)}
   .gantt td.dlane .dlanein{position:absolute;left:0;top:0;bottom:0;display:block}
   .gantt .dbar{position:absolute;top:0;bottom:0;background-color:var(--surface);
@@ -521,13 +521,13 @@
     background-repeat:repeat-x}
   .gantt .dcap{position:absolute;top:0;bottom:0;text-align:center;font-size:10.5px;font-weight:800;
     line-height:21px;color:#fff}
-  .gantt .dcap.bin{background:var(--female)}    /* 입실(S) */
-  .gantt .dcap.bout{background:var(--return)}   /* 퇴실(E) */
-  .gantt .dcap.brsv{background:var(--good)}     /* 예약(R) */
+  .gantt .dcap.bin{background:#FF0000}    /* 입실(S) */
+  .gantt .dcap.bout{background:#CC99FF}   /* 퇴실(E) */
+  .gantt .dcap.brsv{background:#008000}     /* 예약(R) */
   .gantt .dcap.bhold{background:color-mix(in srgb,var(--return) 60%,var(--surface))}
   /* 같은 날 퇴실+입실 → 좌상단 퇴실 / 우하단 입실 대각선 분할 */
-  .gantt .dcap.boutin{background:linear-gradient(to bottom right,var(--return) 0 49%,
-    color-mix(in srgb,var(--surface) 85%,transparent) 49% 51%,var(--female) 51% 100%)}
+  .gantt .dcap.boutin{background:linear-gradient(to bottom right,#CC99FF 0 49%,
+    color-mix(in srgb,var(--surface) 85%,transparent) 49% 51%,#FF0000 51% 100%)}
   /* ── 방 셀 위 학생이름·기간 오버레이(반투명, 투명도 조절) ── */
   .gantt .dlab{position:absolute;top:0;bottom:0;display:none;padding:0 3px;font-size:10px;line-height:21px;
     font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);
@@ -586,8 +586,9 @@
   #authBox .auth-warn{color:var(--warn);font-weight:700}
   #authBox .auth-msg{line-height:1.75;color:var(--text)}
   @media(prefers-reduced-motion:reduce){#authBox{animation:none}}
-  .modal-x{border:1px solid var(--border);background:var(--surface);color:var(--dim);
+  .modal-x{border:1px solid #FB1C18;background:#FB1C18;color:#fff;font-weight:800;
     border-radius:8px;width:30px;height:30px;cursor:pointer;font-size:14px}
+  .modal-x:hover{background:#d91410;border-color:#d91410}
   .modal-body{display:grid;grid-template-columns:1fr 1.15fr;gap:18px;padding:18px}
   .rp-t{font-size:12px;font-weight:750;color:var(--dim);margin-bottom:8px}
   /* 방 이동경로(ROOM MOVE PATH) */
@@ -3534,7 +3535,7 @@ R.roomstat=()=>{
       if(z<a)return;
       const lb=blkReasonLb(b.reason);
       out+=`<span class="dblk r-${esc(b.reason)}" data-blkid="${b.id}" style="left:${a*CELLW}px;width:${(z-a+1)*CELLW}px" `
-         +`title="${esc(T('차단','BLOCKED'))} ${esc(b.from_date)}~${esc(b.to_date)} · ${esc(lb)}${b.use_per?' · '+esc(blkUseLb(b)):''}${b.memo?' · '+esc(b.memo):''} · ${esc(b.created_by)}${T(' — 클릭하면 해제',' — click to release')}">${b.reason==='FREEZE'?'❄ '+esc(lb):'🔒 '+esc(blkUseLb(b))+' · '+esc(lb)}</span>`;});
+         +`title="${esc(T('차단','BLOCKED'))} ${esc(b.from_date)}~${esc(b.to_date)} · ${esc(lb)}${b.use_per?' · '+esc(blkUseLb(b)):''}${b.memo?' · '+esc(b.memo):''} · ${esc(b.created_by)}${b.reason==='FREEZE'?T(' — 클릭하면 해제',' — click to release'):T(' — 클릭: 적요 수정·해제',' — click: edit memo / release')}">${b.reason==='FREEZE'?'❄ '+esc(lb)+(b.memo?' · '+esc(b.memo):''):'🔒 '+esc(blkUseLb(b))+' · '+esc(lb)+(b.memo?' · '+esc(b.memo):'')}</span>`;});
     // 미래 배정(→IN) — 이 침대로 들어올 학생. 확정/재실/미확정을 테두리 색과 라벨로 구분한다.
     (fut||[]).forEach(a=>{
       let x=DIDX[a.s], y=DIDX[a.e];
@@ -3633,9 +3634,9 @@ R.roomstat=()=>{
     <div class="month-jump" title="${T('선택월 1일이 고정열 옆으로 정렬됩니다 (±6개월 조회)','Selected month starts next to the frozen columns (±6 months in view)')}">${sel}</div>
   </div>
   ${rsReady?`<div class="state-legend" style="margin-bottom:12px">
-    <span><i style="background:var(--female)">X</i> ${T('입실 (CHECK-IN)','CHECK-IN')}</span>
-    <span><i style="background:var(--return)">X</i> ${T('퇴실 (CHECK-OUT)','CHECK-OUT')}</span>
-    <span><i style="background:var(--good)">X</i> ${T('방변경 (ROOM-CHANGE)','ROOM-CHANGE')}</span>
+    <span><i style="background:#FF0000">X</i> ${T('입실 (CHECK-IN)','CHECK-IN')}</span>
+    <span><i style="background:#CC99FF">X</i> ${T('퇴실 (CHECK-OUT)','CHECK-OUT')}</span>
+    <span><i style="background:#008000">X</i> ${T('방변경 (ROOM-CHANGE)','ROOM-CHANGE')}</span>
     <span><i style="background:var(--surface-2);color:var(--faint);border:1px solid var(--border)">X</i> ${T('재실 (STAY)','STAY')}</span>
     <span><i style="background:var(--surface);border:1px solid var(--border)"></i> ${T('빈방 (VACANT)','VACANT')}</span>
     <span><i style="background:transparent;box-shadow:inset 0 0 0 2px var(--good)"></i> →IN ${T('이동/입실 예정','incoming')}</span>
@@ -4085,6 +4086,15 @@ async function blkSetUse(ids,usePer){
   if(BLK.flight)return {ok:false,busy:true};
   BLK.flight=true;
   try{const j=await blkPost({op:'use',ids,use_per:+usePer||0});
+    if(j&&j.ok)await blkFetch();return j;}
+  catch(e){return {ok:false,error:'server'};}
+  finally{BLK.flight=false;}
+}
+// 적요(메모)·사유 수정 — {op:'memo'} · 같은 값 재요청은 결과 동일(멱등) · 버튼 잠금은 호출부
+async function blkSetMemo(ids,memo,reason){
+  if(BLK.flight)return {ok:false,busy:true};
+  BLK.flight=true;
+  try{const j=await blkPost({op:'memo',ids,memo:memo||null,reason:reason||undefined});
     if(j&&j.ok)await blkFetch();return j;}
   catch(e){return {ok:false,error:'server'};}
   finally{BLK.flight=false;}
@@ -10427,7 +10437,7 @@ function renderMain(){if(isAgencyAcct()&&curKey!=='agency')agencyHome();try{if(t
       const grp=b.reason==='FREEZE'?BLK.list.filter(x=>x.reason==='FREEZE'&&x.created_at===b.created_at&&x.from_date===b.from_date&&x.to_date===b.to_date):[];
       const ov=el('div','modal-ov');
       ov.innerHTML=`<div class="modal" style="max-width:420px">
-        <div class="modal-h"><b>🔓 ${T('차단 해제','Release block')}</b><button class="modal-x" data-x>✕</button></div>
+        <div class="modal-h"><b>${b.reason==='FREEZE'?'🔓 '+T('차단 해제','Release block'):'🔒 '+T('방막기 · 적요','Block · Memo')}</b><button class="modal-x" data-x>✕</button></div>
         <div class="modal-body">
           <div style="font-size:13px;line-height:1.9">
             <div><b>${esc(b.room_no||b.room_key)}</b>${b.bed_no?` · ${T('침대','Bed')} ${b.bed_no}`:` · ${T('방 전체','Whole room')}`}</div>
@@ -10438,7 +10448,13 @@ function renderMain(){if(isAgencyAcct()&&curKey!=='agency')agencyHome();try{if(t
           ${b.reason!=='FREEZE'?`<div style="display:flex;gap:6px;align-items:flex-end;margin-top:10px">
             <div style="flex:1"><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('용도 인원','Use as')}</label>
               <select id="blkUseEd" class="rs-ctrl" style="width:100%">${blkUseOpts(b.use_per||'')}</select></div>
-            <button class="btn" data-use>💾 ${T('저장','Save')}</button></div>`:''}
+            <button class="btn" data-use>💾 ${T('저장','Save')}</button></div>
+          <div style="margin-top:10px"><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('사유','Reason')}</label>
+            <select id="blkReasonEd" class="rs-ctrl" style="width:100%">${['MAINT','CLEAN','HOLD','ETC'].map(k=>`<option value="${k}"${b.reason===k?' selected':''}>${esc(blkReasonLb(k))}</option>`).join('')}</select></div>
+          <div style="display:flex;gap:6px;align-items:flex-end;margin-top:8px">
+            <div style="flex:1"><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('적요(메모)','Memo')}</label>
+              <input id="blkMemoEd" class="rs-ctrl" style="width:100%" maxlength="200" value="${esc(b.memo||'')}" placeholder="${T('예: 402호 배관공사 / 가족 예약','e.g. plumbing / family hold')}"></div>
+            <button class="btn primary" data-memo>💾 ${T('적요 저장','Save memo')}</button></div>`:''}
           <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap">
             <button class="btn" data-x>${T('닫기','Close')}</button>
             ${grp.length>1?`<button class="btn" data-goall style="border-color:#0891b2;color:#0891b2">❄ ${T('같이 건 프리즈 전체 해제','Release whole freeze batch')} (${grp.length})</button>`:''}
@@ -10455,6 +10471,16 @@ function renderMain(){if(isAgencyAcct()&&curKey!=='agency')agencyHome();try{if(t
         const r=await blkSetUse([b.id],v);ub.disabled=false;
         if(!r||!r.ok){toast(T('저장 실패','Save failed'),(r&&r.busy)?T('이전 저장이 진행 중입니다','Previous save still running'):T('서버에 저장하지 못했습니다','Could not save to server'),false);return;}
         close();toast(T('용도 인원 저장','Use saved'),`${esc(b.room_no||b.room_key)} · ${v?'BLOCK '+esc(v)+'P':T('지정 안 함','none')}`,true);
+        renderMain();};
+      const mb=ov.querySelector('[data-memo]'),mi=ov.querySelector('#blkMemoEd');
+      if(mi){setTimeout(()=>{try{mi.focus();mi.select();}catch(_){}},0);
+        mi.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();mb&&mb.click();}});}
+      if(mb)mb.onclick=async()=>{
+        if(mb.disabled)return;mb.disabled=true;                 // 더블서밋 가드
+        const memo=(mi.value||'').trim(),reason=(ov.querySelector('#blkReasonEd')||{}).value||b.reason;
+        const r=await blkSetMemo([b.id],memo,reason);mb.disabled=false;
+        if(!r||!r.ok){toast(T('저장 실패','Save failed'),(r&&r.busy)?T('이전 저장이 진행 중입니다','Previous save still running'):T('서버에 저장하지 못했습니다','Could not save to server'),false);return;}
+        close();toast(T('적요 저장','Memo saved'),`${esc(b.room_no||b.room_key)} · ${esc(blkReasonLb(reason))}${memo?' · '+esc(memo):''}`,true);
         renderMain();};
       const ga=ov.querySelector('[data-goall]');
       if(ga)ga.onclick=async()=>{
