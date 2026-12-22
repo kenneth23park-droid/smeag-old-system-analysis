@@ -1341,3 +1341,4 @@
   API GET op=commrules(Lv7+), POST commrules_save(Lv10, version 필수). 프런트: 로그인 시 loadCommRules → 모든 직원 같은 규칙, 실패 시 브라우저 사본→기본값. 규칙 화면 '공유 규칙 v·저장자·시각', 충돌 시 [새로 불러오기].
   worktree 브랜치(feat/1223-commrules-r)에서 구현·검토 후 main 병합(fd00fc9), 충돌 7곳 양쪽 합침.
 - 남은 점: 유학원(Lv1~5)은 공유 규칙 조회 불가(계약대로 403) — 유학원 화면 커미션 표시가 필요하면 정책 결정 · 8인실 단가 미입력 · 연도별 학비표 화면 기본 연도는 최신 연도.
+- 배포(12-23): smeag-4jx6s2m2w → smeag-bay alias. 라이브 = main(7671c4e) 데스크톱 동일, rpApplyRun·loadCommRules 반영, 다른 세션 토큰 유지, 비로그인 commrules·courses_admin 401.
