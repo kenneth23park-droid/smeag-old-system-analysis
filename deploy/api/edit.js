@@ -284,6 +284,7 @@ async function invoiceHistory(c, sidx) {
         date: new Date(new Date(r.issued_at).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10),
         issued_at: r.issued_at, total, com, net: d.net != null ? Number(d.net) : (total != null && com != null ? total - com : null),
         unit: d.unit || null, et: d.et || null, rc: d.rc != null ? Number(d.rc) : null, rcTxt: d.rcTxt || "",
+        resort: d.resort != null ? Number(d.resort) : null,   // 4.K4 엔칸토 ESL 리조트비 스냅샷
         by: r.issued_by || "" });
     }
   } catch (_) { /* app.invoice_issue 미적용 환경 → 레거시 이력만 */ }
@@ -459,6 +460,20 @@ export async function feeBase(c, sidx) {
       dorm: prices.filter((r) => r.kind === "dorm").map((r) => ({ key: r.item_key, label: r.label, weekly: priceOf(r, st.s_nation) })),
     };
   };
+  // 4.K3 인보이스 계좌: 유학원 회원 설정 계좌(cms.g4_member mb_4=은행명·mb_5=계좌 + app.member_edits 오버레이)
+  let agency_bank = null;
+  if (st.uhak_id) {
+    try {
+      const ab = await c.query(
+        `select coalesce(nullif(med.patch->>'mb_4',''), m.mb_4, '') bank,
+                coalesce(nullif(med.patch->>'mb_5',''), m.mb_5, '') account
+           from cms.g4_member m left join app.member_edits med on lower(med.mb_id) = lower(m.mb_id)
+          where lower(m.mb_id) = lower($1) limit 1`, [st.uhak_id]);
+      const a = ab.rows[0];
+      if (a && String(a.bank).trim() && String(a.account).trim())
+        agency_bank = { bank: String(a.bank).trim(), account: String(a.account).trim() };
+    } catch (_) { agency_bank = null; }
+  }
   const price_list = await buildList(priceYear);
   const entryYear = (st.s_sdate || "").slice(0, 4) || priceYear;
   const entry_list = entryYear === priceYear ? price_list : await buildList(entryYear);
@@ -474,7 +489,7 @@ export async function feeBase(c, sidx) {
       s_nation: st.s_nation, pay_currency: payCurrency(st.s_nation), s_regdate: regDate,
     },
     price_year: priceYear, price_basis: { year: priceYear, reg_date: regDate, inv_date: fee.inv_date || "", warn: feeWarn },
-    main_unit: main, fee_src: feeSrc, lines,
+    main_unit: main, fee_src: feeSrc, lines, agency_bank,
     history: hist.rows.map((h) => ({ change_idx: h.change_idx, apply_date: h.apply_date, result: h.result,
       gap: h.gap, refund: h.refund, new_course: h.new_course, kind: h.kind })),
   };
@@ -556,6 +571,73 @@ export default async function handler(req, res) {
                                     order by s_idx desc limit 1`, [uhak]);
           if (r.rows[0]) out.bank = { name: r.rows[0].bank_name, account: r.rows[0].bank_account };
         }
+        return res.end(JSON.stringify(out));
+      }
+      // ── 4.3 현지납부비 납부 입력 보조(2026-12-23) — 직원(Lv8+) 전용 조회 ─────────
+      //   GET op=lfroster&q=TANG          → 명단(app.v_student_info) 검색(이름·ID, 최대 30)
+      //   GET op=lfroster&ids=1,2&names=A|B → CSV 대조: ID 행 + 이름 정규화 일치 후보(app.lf_norm_name)
+      //   GET op=lfpays[&sidx=N]          → 납부 기록(최근 300 / 학생별)
+      if (gop === "lfroster" || gop === "lfpays") {
+        if (level < WRITE_MIN_LEVEL) {
+          res.statusCode = 403;
+          return res.end(JSON.stringify({ ok: false, error: "forbidden",
+            message: `조회 권한이 없습니다(Lv${level} < Lv${WRITE_MIN_LEVEL}).` }));
+        }
+        const c = await getClient();
+        if (gop === "lfpays") {
+          const sidx = Number(url.searchParams.get("sidx") || 0);
+          const { rows } = await c.query(
+            `select id, s_idx sid, student_name name, amount::float8 amount, currency, to_char(paid_at,'YYYY-MM-DD') paid_at,
+                    items, coalesce(memo,'') memo, coalesce(created_by,'') created_by,
+                    to_char(created_at at time zone 'Asia/Manila','YYYY-MM-DD HH24:MI') created_at,
+                    voided, coalesce(voided_by,'') voided_by, coalesce(void_reason,'') void_reason, source
+               from app.local_fee_payments
+              where ($1::int = 0 or s_idx = $1::int)
+              order by id desc limit 300`, [Number.isInteger(sidx) && sidx > 0 ? sidx : 0]);
+          return res.end(JSON.stringify({ ok: true, rows }));
+        }
+        const SEL = `select s_idx sid, coalesce(e_name,'') e_name, coalesce(k_name,'') k_name, coalesce(uhak_id,'') agency,
+                            upper(coalesce(nullif(r_campus,''), nullif(s_campus,''), '')) campus,
+                            left(coalesce(s_sdate::text,''),10) sdate, left(coalesce(s_edate::text,''),10) edate,
+                            lower(coalesce(now_status,'')) status, upper(coalesce(s_nation,'')) nat
+                       from app.v_student_info`;
+        const qs = S(url.searchParams.get("q"), 60).trim();
+        if (qs) {
+          const isId = /^\d{1,9}$/.test(qs);
+          const { rows } = await c.query(
+            `${SEL} where s_idx < 900000000 and (s_idx = $1::int or
+                     coalesce(e_name,'') ilike '%' || $2 || '%' or coalesce(k_name,'') ilike '%' || $2 || '%')
+              order by s_idx desc limit 30`, [isId ? Number(qs) : 0, qs.replace(/[%_\\]/g, "")]);
+          return res.end(JSON.stringify({ ok: true, rows }));
+        }
+        const ids = String(url.searchParams.get("ids") || "").split(",").map((x) => Number(x.trim()))
+          .filter((x) => Number.isInteger(x) && x > 0).slice(0, 500);
+        const names = String(url.searchParams.get("names") || "").split("|").map((x) => x.trim()).filter(Boolean).slice(0, 500);
+        const out = { ok: true, byId: [], byName: [], keys: {} };
+        // 이름 정규화 키(서버 RPC 와 같은 함수) — 화면은 이 키로 ID 행 이름·후보를 비교한다
+        const allNames = names.slice();
+        if (ids.length) {
+          out.byId = (await c.query(`${SEL} where s_idx = any($1::int[])`, [ids])).rows;
+          for (const r of out.byId) allNames.push(r.e_name, r.k_name);
+        }
+        if (allNames.length) {
+          const k = await c.query(`select x, app.lf_norm_name(x) k from unnest($1::text[]) x`, [allNames.slice(0, 1600)]);
+          for (const r of k.rows) out.keys[r.x] = r.k;
+        }
+        // 전체 명단에 정규화 함수를 돌리면 느리다(8초+) → 이름의 가장 긴 토큰으로 ILIKE 선별 후 정규화 비교
+        const pats = [...new Set(names.map((x) => {
+          const t = String(x).replace(/\([^)]*\)/g, " ").split(/[^0-9A-Za-z\u3131-\u318E\uAC00-\uD7A3\u3040-\u30FF\u4E00-\u9FFF]+/)
+            .filter(Boolean).sort((a, b) => b.length - a.length)[0];
+          return t ? "%" + t + "%" : null;
+        }).filter(Boolean))];
+        if (names.length && pats.length) out.byName = (await c.query(
+          `with n as (select distinct app.lf_norm_name(x) k from unnest($1::text[]) x),
+                s as (select s_idx, app.lf_norm_name(e_name) ne, app.lf_norm_name(k_name) nk
+                        from app.v_student_info
+                       where s_idx < 900000000 and (coalesce(e_name,'') ilike any($2::text[]) or coalesce(k_name,'') ilike any($2::text[])))
+           select v.*, n.k from n join s on n.k <> '' and (s.ne = n.k or s.nk = n.k)
+             join (${SEL}) v on v.sid = s.s_idx
+            order by v.sid desc limit 2000`, [names, pats])).rows;
         return res.end(JSON.stringify(out));
       }
       // 연도별 학비표: GET /api/edit?op=prices&year=2026 (직원 전용)
@@ -791,6 +873,8 @@ export default async function handler(req, res) {
         unit: S(d.unit || "$", 8), name: S(d.name, 120), src: "student_modify",
         // 입학금 커미션(커미션 com 에 포함된 금액) — 있으면 유학원 합계 = 총액 − 커미션
         rc: fin(d.rc), rcTxt: S(d.rcTxt, 80) };
+      // 4.K4 엔칸토 ESL 리조트비(별도 행) — 지난 회차 재출력 시 발행 당시 금액 재현
+      if (fin(d.resort) > 0) detail.resort = fin(d.resort);
       // 외부호텔 HOTEL STAY(ETC FEE 2) 스냅샷 — 지난 회차 재출력 시 발행 당시 내역 재현
       if (d.et && typeof d.et === "object" && ["w", "wo"].includes(d.et.mode)) {
         const e = d.et;
@@ -1138,6 +1222,45 @@ export default async function handler(req, res) {
       const r = await rpc("select app.student_change_create($1,$2::bigint,$3::jsonb,$4,$5) as r",
         [idem, sidx, JSON.stringify(data), actor, body.force === true]);
       if (r && r.ok === false && r.error !== "need_confirm") res.statusCode = 400;
+      return res.end(JSON.stringify(r));
+    }
+
+    // ── 4.3 현지납부비 납부 기록(2026-12-23) — app.local_fee_payments ──────────────
+    //   {op:'localfee_pay', idem, sidx, name, amount, currency, paid_at, items[], memo, source}
+    //   서버(RPC)가 s_idx 명단 존재·이름 일치를 다시 검증한다(화면 우회 불가). 같은 idem = 최초 결과 재생.
+    //   {op:'localfee_pay_delete', idem, id, reason, confirm} → 취소(voided). 삭제성 → 비밀번호 재확인 필수.
+    if (body.op === "localfee_pay") {
+      const sidx = Number(body.sidx);
+      if (!Number.isInteger(sidx) || sidx <= 0) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "NOT_IN_ROSTER",
+          message: "명단에서 학생을 선택하세요(자유 입력 이름은 저장하지 않습니다)." }));
+      }
+      const amount = Number(String(body.amount == null ? "" : body.amount).replace(/,/g, ""));
+      if (!Number.isFinite(amount) || amount <= 0) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "BAD_AMOUNT", message: "금액은 0보다 커야 합니다." }));
+      }
+      if (!isYmd(body.paid_at)) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "BAD_DATE", message: "납부일 형식은 YYYY-MM-DD 입니다." }));
+      }
+      const items = Array.isArray(body.items) ? body.items.map((x) => S(x, 40).trim()).filter(Boolean).slice(0, 25) : [];
+      const r = await rpc(
+        "select app.local_fee_payment_add($1,$2::int,$3,$4::numeric,$5,$6::date,$7::jsonb,$8,$9,$10) as r",
+        [idem, sidx, S(body.name, 120), amount, S(body.currency || "PHP", 8).toUpperCase(), body.paid_at,
+          JSON.stringify(items), S(body.memo, 500), actor, body.source === "csv" ? "csv" : "manual"]);
+      if (r && r.ok === false) res.statusCode = 400;
+      return res.end(JSON.stringify(r));
+    }
+    if (body.op === "localfee_pay_delete") {
+      const id = Number(body.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "bad_id" }));
+      }
+      const r = await rpc("select app.local_fee_payment_void($1::bigint,$2,$3) as r", [id, S(body.reason, 300), actor]);
+      if (r && r.ok === false) res.statusCode = 400;
       return res.end(JSON.stringify(r));
     }
 

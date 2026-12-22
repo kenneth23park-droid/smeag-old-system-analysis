@@ -377,6 +377,66 @@ function mvLfBadge(sid){const lf=(typeof REAL!=='undefined'&&REAL&&REAL.localfee
   const x=lf&&sid?lf.find(y=>y.sid===sid):null;if(!x||!x.unpaid||x.started)return '';
   return '<div style="margin-top:10px;display:inline-block;padding:3px 10px;border-radius:12px;background:#dc2626;color:#fff;font-weight:800;font-size:12px">'
     +esc(mvT('현지납부비 미납 · 연장 시작 '+x.sdate,'LOCAL FEE UNPAID · extension starts '+x.sdate))+'</div>';}
+// 4.3 현지납부비 납부 입력(모바일) — 데스크톱 lfPayOpen 단건 입력과 같은 서버 경로(/api/edit op=lfroster · localfee_pay)
+//  학생은 명단 검색 결과에서만 고른다(자유 입력 이름 없음) · 저장 버튼 잠금 + 시트당 멱등키(성공 후에만 새 키)
+function mvLfPayOpen(){
+  const T=mvT, today=new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
+  const ITEMS=['SSP','SSP I-CARD','VISA EXT','VISA I-CARD','DEPOSIT','UTILITIES','E-BILL & WATER','PICK-UP','TEXTBOOK','ETC'];
+  const inp='width:100%;min-height:44px;box-sizing:border-box;font-size:16px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)';
+  const bd=openSheet(T('현지납부비 납부 입력','Record local fee payment'),
+    '<div style="font-size:12px;color:var(--dim);margin-bottom:8px">'+esc(T('학생은 명단에서 검색해 고르세요 — 이름을 직접 입력해 저장할 수 없습니다.','Search and pick the student from the roster — typed names cannot be saved.'))+'</div>'
+    +'<div style="display:flex;gap:6px"><input id="lpQ" type="search" placeholder="'+esc(T('이름 · ID#','Name · ID#'))+'" style="'+inp+'"><button id="lpFind" style="min-width:76px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text);font-weight:700">'+esc(T('검색','Search'))+'</button></div>'
+    +'<div id="lpRes" style="margin-top:6px;font-size:13px;max-height:220px;overflow:auto"></div>'
+    +'<div id="lpSel" style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:13px"></div>'
+    +'<label style="display:block;font-size:12px;color:var(--dim)">'+esc(T('금액','Amount'))+'</label><input id="lpAmt" inputmode="decimal" style="'+inp+'">'
+    +'<div style="display:flex;gap:6px;margin-top:8px"><select id="lpCur" style="'+inp+';flex:1">'+['PHP','USD','KRW','JPY','CNY'].map(c=>'<option>'+c+'</option>').join('')+'</select>'
+    +'<input id="lpDate" type="date" value="'+today+'" max="'+today+'" style="'+inp+';flex:1.4"></div>'
+    +'<div style="margin-top:8px;font-size:13px;line-height:2">'+ITEMS.map(it=>'<label style="margin-right:10px;white-space:nowrap"><input type="checkbox" class="lpIt" value="'+esc(it)+'"> '+esc(it)+'</label>').join('')+'</div>'
+    +'<input id="lpMemo" maxlength="500" placeholder="'+esc(T('메모','Memo'))+'" style="'+inp+';margin-top:6px">'
+    +'<div id="lpMsg" style="margin-top:8px;font-size:13px"></div>'
+    +'<button id="lpSave" style="width:100%;min-height:48px;margin-top:10px;border:none;border-radius:var(--r);background:var(--accent);color:var(--accent-ink);font-size:15px;font-weight:800;font-family:inherit">💾 '+esc(T('저장','Save'))+'</button>');
+  if(!bd)return;
+  const $=id=>bd.querySelector('#'+id);
+  const newIdem=()=>'lfp:m:'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  let sel=null,found=[],idem=newIdem(),busy=false;
+  const camp=c=>String(c||'').toUpperCase()==='SPARTA'?'ENCANTO':String(c||'').toUpperCase();
+  const line=s=>'<b>'+esc(s.e_name||s.k_name)+'</b> <span style="font-family:ui-monospace,monospace">#'+s.sid+'</span><br><span style="font-size:11.5px;color:var(--dim)">'
+    +esc(s.agency)+' · '+esc(camp(s.campus))+' · '+esc(s.sdate)+' ~ '+esc(s.edate)+' · '+esc(String(s.status||'').toUpperCase())+'</span>';
+  const msg=(h,bad)=>{$('lpMsg').innerHTML=h;$('lpMsg').style.color=bad?'var(--bad,#c0392b)':'var(--dim)';};
+  const drawSel=()=>{$('lpSel').innerHTML=sel?'✅ '+line(sel):'<span style="color:var(--bad,#c0392b);font-weight:700">'+esc(T('선택된 학생 없음','No student selected'))+'</span>';};
+  drawSel();
+  const find=async()=>{const q=$('lpQ').value.trim();if(!q)return;$('lpRes').textContent=T('검색 중…','Searching…');
+    try{const r=await fetch('/api/edit?op=lfroster&q='+encodeURIComponent(q),{credentials:'same-origin'});const j=await r.json().catch(()=>null);
+      if(!r.ok||!j||j.ok===false)throw new Error((j&&(j.message||j.error))||('HTTP '+r.status));
+      found=j.rows||[];
+      $('lpRes').innerHTML=found.length?found.map((s,i)=>'<div data-lps="'+i+'" style="padding:8px 4px;border-bottom:1px solid var(--border)">'+line(s)+'</div>').join('')
+        :'<span style="color:var(--bad,#c0392b);font-weight:700">'+esc(T('명단에 없음 — 저장할 수 없습니다.','Not on the roster — cannot be saved.'))+'</span>';
+    }catch(e){$('lpRes').innerHTML='<span style="color:var(--bad,#c0392b)">'+esc(String(e.message||e))+'</span>';}};
+  $('lpFind').onclick=find;$('lpQ').addEventListener('keydown',e=>{if(e.key==='Enter')find();});
+  $('lpRes').onclick=e=>{const d=e.target.closest('[data-lps]');if(!d)return;sel=found[+d.getAttribute('data-lps')];idem=newIdem();drawSel();};
+  $('lpSave').onclick=async()=>{
+    if(busy)return;
+    const amt=Number(String($('lpAmt').value).replace(/[^0-9.\-]/g,'')),dt=$('lpDate').value;
+    if(!sel){msg(T('명단에서 학생을 고르세요.','Pick a student from the roster.'),true);return;}
+    if(!(amt>0)){msg(T('금액을 입력하세요.','Enter an amount.'),true);return;}
+    if(!/^\d{4}-\d\d-\d\d$/.test(dt)){msg(T('납부일을 입력하세요.','Enter the paid date.'),true);return;}
+    busy=true;const b=$('lpSave');b.disabled=true;b.style.opacity='.6';
+    let r;
+    try{const res=await fetch('/api/edit',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({op:'localfee_pay',idem,sidx:+sel.sid,name:sel.e_name||sel.k_name,amount:amt,currency:$('lpCur').value,paid_at:dt,
+          items:[...bd.querySelectorAll('.lpIt:checked')].map(x=>x.value),memo:$('lpMemo').value.trim()})});
+      r=await res.json().catch(()=>({ok:false,message:T('응답 해석 실패','Bad response')}));
+      if(res.status===401&&typeof mvSessionExpired==='function')try{mvSessionExpired();}catch(e){}
+    }catch(e){r={ok:false,message:T('네트워크 오류 — 다시 누르세요(중복 저장되지 않습니다).','Network error — retry (no duplicate will be saved).')};}
+    busy=false;b.disabled=false;b.style.opacity='';
+    if(r&&r.ok){msg('✓ '+esc(r.replay?T('이미 저장된 요청 — 중복 없음','Already saved — no duplicate'):T('저장됨','Saved'))+' · #'+sel.sid);
+      toast(T('현지납부비 납부 저장','Local fee payment saved'),' '+(sel.e_name||sel.k_name),true);
+      idem=newIdem();$('lpAmt').value='';$('lpMemo').value='';bd.querySelectorAll('.lpIt').forEach(x=>{x.checked=false;});
+      if(typeof REAL!=='undefined'&&REAL)REAL.localfee=null;   // 다음 진입 때 미납 목록 새로 조회
+      return;}
+    msg(esc((r&&(r.message||r.error))||T('저장 실패','Save failed')),true);
+  };
+}
 function mvLiveMonth(){if(window.MV_RS_MONTH)return window.MV_RS_MONTH;const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
 function mvLiveTag(state){
   const b=document.getElementById('mvLiveBtn');if(!b)return;
@@ -2983,6 +3043,7 @@ window.M_table = (function(){
         '<div class="mv-tbl-sub"><b class="mv-tbl-count">'+S.rows.length.toLocaleString()+'</b> rows · '+
           S.cols.length+' cols · <span style="opacity:.75">'+esc(S.url)+'</span></div>'+
         (tbl.basis?'<div class="mv-tbl-sub" style="font-size:11px">'+esc(tbl.basis)+'</div>':'')+
+        (S.url==='local_fee_unpaid'?'<button type="button" data-lfpay style="margin-top:8px;min-height:40px;padding:0 14px;border:none;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-weight:800">➕ '+esc(mvT('납부 입력','Record payment'))+'</button>':'')+
       '</div>'+
       '<div class="mv-tbl-search"><input type="search" data-q inputmode="search" '+
         'placeholder="검색 (모든 컬럼 · search all columns)" autocomplete="off" autocapitalize="off" spellcheck="false">'+
@@ -3021,6 +3082,7 @@ window.M_table = (function(){
 
       var more = e.target.closest('[data-more]');
       if(more){ S.shown += PAGE; rerenderList(); return; }
+      if(e.target.closest('[data-lfpay]')){ if(typeof mvLfPayOpen==='function') mvLfPayOpen(); return; }   // 4.3 현지납부비 납부 입력
 
       var card = e.target.closest('[data-idx]');
       if(card){ openRow(parseInt(card.getAttribute('data-idx'),10)); return; }

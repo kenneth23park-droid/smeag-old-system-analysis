@@ -553,7 +553,8 @@ async function loadDeposits(q, scope) {
 
 // localfee: 4.2 현지납부비 미납 — 연장(extend) 등록분 중 연장 시작 전 학생 (2026-12-22)
 //  · 원천: 현지납부 기록은 legacy.student_payment.pay_* 칸(SSP·VISA·I-CARD·교재·전기 등, 페소)뿐이다.
-//    app.* 에는 현지납부 기록 테이블이 없다(center_pay_* 는 학비 센터수납이라 현지납부비가 아님).
+//    + 신전산 납부 입력 app.local_fee_payments(4.3, 2026-12-23, 취소 제외)도 '납부'로 인정한다.
+//    (center_pay_* 는 학비 센터수납이라 현지납부비가 아님)
 //  · 판정(보수적): 연장 등록 s_idx 의 student_payment 에 현지납부 항목 금액(>0)이 하나도 없으면 '미납'.
 //    금액이 한 칸이라도 있으면 '기록 있음'(항목별 금액·납부일을 그대로 보여 주고 확정 판단은 직원이 한다).
 //    ※ 실측: pay_* 칸은 2020년 이후 입력이 0건 → 현재 연장생은 거의 전부 '미납'으로 나온다(원장님 확인 필요).
@@ -576,12 +577,18 @@ async function loadLocalfee(q) {
             upper(coalesce(nullif(si.r_campus,''), nullif(si.s_campus,''), '')) campus,
             ${D("si.s_sdate")} sdate, ${D("si.s_edate")} edate, coalesce(si.s_period::text,'') weeks,
             coalesce(si.s_room,'') room, upper(coalesce(si.pay_status,'')) pay,
-            p.n sp_rows, p.dep, ${LF_ITEMS.map((_, i) => `p.a${i}, p.d${i}`).join(", ")}
+            p.n sp_rows, p.dep, ${LF_ITEMS.map((_, i) => `p.a${i}, p.d${i}`).join(", ")},
+            coalesce(lp.pays, '[]'::jsonb) pays
        from app.v_student_info si
        left join lateral (
          select count(*) n, max(upper(coalesce(sp.deposit_pay,''))) dep,
             ${sums}
            from legacy.student_payment sp where sp.student_idx = si.s_idx) p on true
+       left join lateral (   -- 4.3 신전산 납부 입력(app.local_fee_payments, 취소 제외)도 '납부'로 인정
+         select jsonb_agg(jsonb_build_object('id', lf.id, 'amount', lf.amount, 'currency', lf.currency,
+                  'date', to_char(lf.paid_at,'YYYY-MM-DD'), 'items', lf.items, 'by', coalesce(lf.created_by,''))
+                  order by lf.paid_at, lf.id) pays
+           from app.local_fee_payments lf where lf.s_idx = si.s_idx and not lf.voided) lp on true
       where lower(coalesce(si.now_status,'')) = 'extend'
         and ${D("si.s_sdate")} >= $1
       order by sdate, name
@@ -592,14 +599,21 @@ async function loadLocalfee(q) {
       const a = Number(r["a" + i] || 0);
       if (a > 0) items.push({ label, amount: a, date: S(r["d" + i]) });
     });
+    // 4.3 신전산 납부 기록 → 항목으로 함께 표시(통화 포함)
+    const pays = Array.isArray(r.pays) ? r.pays : [];
+    for (const pz of pays) {
+      const its = Array.isArray(pz.items) && pz.items.length ? " · " + pz.items.join(",") : "";
+      items.push({ label: "PAID" + its, amount: Number(pz.amount || 0), cur: S(pz.currency) || "PHP",
+        date: S(pz.date), src: "app", id: Number(pz.id) });
+    }
     const sdate = S(r.sdate);
     return { sid: Number(r.sid), name: S(r.name), kor: S(r.kor), agency: S(r.agency), nat: S(r.nat),
       campus: S(r.campus) === "SPARTA" ? "ENCANTO" : S(r.campus), sdate, edate: S(r.edate), weeks: S(r.weeks),
       room: S(r.room), pay: S(r.pay), deposit: S(r.dep), spRows: Number(r.sp_rows || 0),
-      items, unpaid: items.length === 0, started: !!sdate && sdate < today,
+      items, paidApp: pays.length, unpaid: items.length === 0, started: !!sdate && sdate < today,
       days: sdate ? Math.round((Date.parse(sdate + "T00:00:00Z") - Date.parse(today + "T00:00:00Z")) / 86400000) : null };
   });
-  return { today, from, rule: "no_local_fee_amount_on_extension_record", rows: out,
+  return { today, from, rule: "no_local_fee_amount_on_extension_record_or_app_payment", rows: out,
     truncated: rows.length >= MAX_TABLE_ROWS };
 }
 
@@ -1707,7 +1721,8 @@ const PART_STAMP = {
   // farmgym 은 student_payment 기반 → 기존 sp_max 로 이미 감지됨
   // localfee: student_payment 칸 수정(행 추가 없음)도 감지 + 날짜가 바뀌면(시작 전/후 경계) 새로 계산
   localfee: `coalesce((select max(timeupdate)::text from legacy.student_payment),'')
-             || '/' || to_char(now() at time zone 'Asia/Manila','YYYY-MM-DD')`,
+             || '/' || to_char(now() at time zone 'Asia/Manila','YYYY-MM-DD')
+             || '/' || coalesce((select count(*) filter (where voided)::text || ':' || max(id)::text from app.local_fee_payments),'')`,
 };
 async function loadStamp(q, parts) {
   const extra = (parts || []).filter((p) => PART_STAMP[p]);
