@@ -3817,18 +3817,74 @@ R.changelog__init = function (m) {
   };
 };
 
-R.admission=()=>{
-  const caps=['1인실','2인실','3인실','4인실'];
-  const cell=(soon)=>soon?`<td><span class="av soon">7/2${1+seed++%7} 대기</span></td>`:`<td><span class="av" style="color:var(--good)">즉시</span></td>`;
-  const rowFor=(camp)=>`<tr><td><b>${camp}</b></td>${caps.map((c,i)=>cell((seed+i)%3===0)).join('')}</tr>`;
-  return `
-  <div class="ph"><h1>Admission Date (입학가능일)</h1><span class="sub">smeag_admissiondate.php</span><span class="url">캠퍼스×성별×인실</span></div>
-  <div class="chips" style="margin-bottom:12px"><span class="chip on">성별: 남</span><span class="chip">여</span></div>
-  <div class="card pad adm"><table class="adm-t">
-    <thead><tr><th>캠퍼스</th>${caps.map(c=>`<th>${c}</th>`).join('')}</tr></thead>
-    <tbody>${centerList({activeOnly:true}).map(c=>String(c.name).toUpperCase()).concat(['CAPITAL(O)']).map(rowFor).join('')}</tbody>
-  </table></div>
-  <div class="note" style="margin-top:12px">공지: 취소자리 대기 접수 중 · 배정 문의는 담당 매니저</div>`;};
+// ─── Admission Date (smeag_admissiondate.php) — 입학 가능일 입력·저장 (2026-12-23, 5.K1) ────────
+//  조회 = GET /api/admission (app.v_admission_dates: 신전산 저장값 우선, 없으면 legacy.room_date 값을 초기 표시)
+//  저장 = POST /api/admission {op:'save'} — 관리자 Lv8+, 버튼 잠금 + 멱등키(ADM_ST.idem, 성공 시에만 새 키)
+//  홈페이지 공개 읽기 = GET /api/admission?op=public (로그인 불필요·개인정보 없음, published 칸만)
+const ADM_ST={data:null,loading:false,err:'',idem:null,busy:false};
+function admCampuses(){const L=[];try{centerList({activeOnly:true}).forEach(c=>{const n=String(c.name||'').toUpperCase();if(n&&L.indexOf(n)<0)L.push(n);});}catch(_){}
+  ((ADM_ST.data&&ADM_ST.data.rows)||[]).forEach(r=>{if(r.campus&&L.indexOf(r.campus)<0)L.push(r.campus);});
+  if(!L.length)L.push('CAPITAL','ENCANTO');return L;}
+async function admLoad(){ADM_ST.loading=true;ADM_ST.err='';
+  try{const r=await fetch('/api/admission',{credentials:'same-origin'});const j=await r.json().catch(()=>({ok:false}));
+    if(j&&j.ok)ADM_ST.data=j;else ADM_ST.err=(j&&(j.message||j.error))||('HTTP '+r.status);}
+  catch(e){ADM_ST.err=String((e&&e.message)||e);}
+  ADM_ST.loading=false;if(typeof curKey!=='undefined'&&curKey==='admission')renderMain();}
+R.admission=function(m){
+  const u=(m&&m.u)||'smeag_admissiondate.php';
+  const hdr=`<div class="ph"><h1>Admission Date ${T('(입학 가능일)','')}</h1><span class="sub">${T('캠퍼스 × 성별 × 인실 입학 가능일 · 홈페이지 공개','Campus × gender × room type · published to homepage')}</span><span class="url">${esc(u)}</span>
+    <span class="actions" style="margin-left:auto"><button class="btn" id="admReload">↻ ${T('새로고침','Reload')}</button></span></div>`;
+  if(!ADM_ST.data){if(!ADM_ST.loading&&!ADM_ST.err)admLoad();
+    return hdr+`<div class="card pad" style="color:${ADM_ST.err?'var(--return)':'var(--dim)'}">${ADM_ST.err?esc(T('불러오기 실패: ','Load failed: ')+ADM_ST.err):T('불러오는 중…','Loading…')}</div>`;}
+  const D=ADM_ST.data,can=!!D.can_edit,camps=admCampuses(),caps=[1,2,3,4];
+  const key=(c,g,n)=>c+'|'+g+'|'+n;const by={};(D.rows||[]).forEach(r=>{by[key(r.campus,r.gender,r.capacity)]=r;});
+  const dis=can?'':' disabled';
+  const cell=(c,g,n)=>{const r=by[key(c,g,n)]||{};
+    return `<td data-slot="${esc(key(c,g,n))}" style="text-align:left;white-space:nowrap">
+      <input type="date" class="adm-d" value="${esc(r.avail_date||'')}"${dis} style="width:140px">
+      <input class="adm-n" value="${esc(r.avail_note||'')}" placeholder="${T('메모(예: 대기)','note (e.g. waitlist)')}"${dis} style="width:110px">
+      <label style="font-size:11px;color:var(--dim)"><input type="checkbox" class="adm-p"${r.published!==false&&r.campus?' checked':''}${dis}> ${T('공개','Public')}</label>
+      ${r.source==='legacy'?'<span class="chip" style="font-size:10px;padding:0 5px" title="legacy.room_date">LEGACY</span>':''}</td>`;};
+  const gRows=(g,lbl)=>caps.map((n,i)=>`<tr>${i===0?`<td rowspan="${caps.length}"><b>${lbl}</b></td>`:''}<td><b>${T(n+'인실',n+'-bed')}</b></td>${camps.map(c=>cell(c,g,n)).join('')}</tr>`).join('');
+  const nt=D.notice||{};const lastUpd=(D.rows||[]).map(r=>r.updated_at).filter(Boolean).sort().pop();
+  const legChk=(D.rows||[]).map(r=>r.legacy_checked).filter(Boolean).sort().pop();
+  const pubUrl=location.origin+'/api/admission?op=public';
+  return hdr+`<div class="chips" style="margin-bottom:10px">
+      <span class="chip">${T('최종 저장','Last saved')} <b>${esc(lastUpd||'—')}</b></span>
+      ${legChk?`<span class="chip">${T('레거시 공실 확인 시점','Legacy check time')} <b>${esc(legChk)}</b></span>`:''}
+      <span class="chip">${T('권한','Access')} <b>${can?T('입력 가능 (Lv8+)','Editable (Lv8+)'):T('조회 전용','Read-only')}</b></span></div>
+    <div class="card pad adm" style="overflow:auto"><table class="adm-t">
+      <thead><tr><th>${T('성별','Gender')}</th><th>${T('인실','Room')}</th>${camps.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead>
+      <tbody>${gRows('M',T('남자','MALE'))}${gRows('F',T('여자','FEMALE'))}</tbody></table></div>
+    <div class="card pad" style="margin-top:12px;background:#fffbe6">
+      <label style="font-weight:700">${T('공지사항','Notice')} ${nt.source==='legacy'?'<span class="chip" style="font-size:10px;padding:0 5px">LEGACY</span>':''}</label>
+      <textarea id="admNotice" rows="4" style="width:100%;margin-top:6px"${dis}>${esc(nt.body||'')}</textarea></div>
+    <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+      ${can?`<button class="btn primary" id="admSave">${T('저장','Save')}</button>`:''}<span id="admMsg" style="font-size:12px"></span></div>
+    <div class="banner" style="margin-top:12px">${T('레거시 <span class="mono">smeag_admissiondate.php</span>(legacy.room_date) 값을 처음에 그대로 보여 주고, 저장하면 신전산 <span class="mono">app.admission_dates</span> 에 기록됩니다(레거시 원본 불변). 날짜를 비우면 홈페이지에는 메모 또는 빈칸으로 나갑니다. 공개 체크가 된 칸만 홈페이지로 나갑니다.',
+      'Initially shows legacy <span class="mono">smeag_admissiondate.php</span> (legacy.room_date) values; saving writes to <span class="mono">app.admission_dates</span> (legacy untouched). Empty date → homepage shows the note or blank. Only cells marked Public are published.')}
+      <br>${T('홈페이지용 공개 주소(읽기 전용·개인정보 없음)','Homepage public URL (read-only, no personal data)')}: <a class="mono" href="${esc(pubUrl)}" target="_blank" rel="noopener">${esc(pubUrl)}</a></div>`;
+};
+R.admission__init=function(root){
+  const $=id=>root.querySelector('#'+id);
+  if($('admReload'))$('admReload').onclick=()=>{ADM_ST.data=null;admLoad();renderMain();};
+  const btn=$('admSave');if(!btn)return;
+  btn.onclick=async()=>{if(ADM_ST.busy)return;
+    const slots=[...root.querySelectorAll('td[data-slot]')].map(td=>{const p=td.dataset.slot.split('|');
+      return {campus:p[0],gender:p[1],capacity:+p[2],avail_date:td.querySelector('.adm-d').value||'',
+        avail_note:td.querySelector('.adm-n').value.trim(),published:td.querySelector('.adm-p').checked};});
+    const msg=$('admMsg');ADM_ST.busy=true;btn.disabled=true;msg.style.color='var(--dim)';msg.textContent=T('저장 중…','Saving…');
+    if(!ADM_ST.idem)ADM_ST.idem=editIdem('admission');
+    let j;
+    try{const r=await fetch('/api/admission',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({op:'save',slots,notice:$('admNotice').value,idem:ADM_ST.idem})});
+      j=await r.json().catch(()=>({ok:false,message:'HTTP '+r.status}));}
+    catch(e){j={ok:false,message:String((e&&e.message)||e)};}
+    ADM_ST.busy=false;btn.disabled=false;
+    if(j&&j.ok){ADM_ST.idem=null;toast(T('저장 완료','Saved'),(j.replay?T('(이미 처리된 요청) ','(already processed) '):'')+T('입학 가능일 ','Admission dates ')+(j.saved||0)+T('칸','cells'),true);
+      ADM_ST.data=null;admLoad();return;}
+    msg.style.color='var(--return)';msg.textContent=(j&&(j.message||j.error))||T('저장 실패','Save failed');};
+};
 
 R.cashmng=()=>{
   const rt=REAL&&REAL.tables&&REAL.tables['student_cash_payment.php'];
@@ -6317,6 +6373,67 @@ async function openChgRefForm(sidx,kind){
   render();
 }
 
+// ─── EACH NATIONALITY (uhak_agency_stat34.php) — 신규(normal)/연장(extend)/합계 인원·주수 (2026-12-23, 6.1·6.2) ───
+//  대상: studentsFull 중 방막기 가짜 학생(isRoomBlocker) 제외 · 상태 normal(=신규 New) / extend(=연장 Extension) 만
+//  기간: 기준일(등록일 r[6] 또는 시작일 r[8])의 연·월이 FROM~TO 안 (기본 올해 1~12월) · 주수 = r[10]
+//  보기: 국가별 / 캠퍼스별 / 유학원별(국적 칸) · 캠퍼스 필터로 캠퍼스×국가 조회
+const NAT_ST={basis:'reg',from:null,to:null,view:'nation',campus:''};
+const NAT_LIST=['KOR','CHI','JAP','TWA','VTN','THA','RUS','MGL','OM','ETC'];
+function natStatRows(){
+  const y=String(new Date().getFullYear());if(!NAT_ST.from)NAT_ST.from=y+'-01';if(!NAT_ST.to)NAT_ST.to=y+'-12';
+  const CL=_campList(),selC=NAT_ST.campus?_campNorm(NAT_ST.campus,CL):'';
+  return ((REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[]).filter(r=>{
+    if(isRoomBlocker(r))return false;const st=String(r[11]||'').toLowerCase();if(st!=='normal'&&st!=='extend')return false;
+    const ym=String((NAT_ST.basis==='start'?r[8]:r[6])||'').slice(0,7);if(!/^\d{4}-\d\d$/.test(ym))return false;
+    if(NAT_ST.from&&ym<NAT_ST.from)return false;if(NAT_ST.to&&ym>NAT_ST.to)return false;
+    return !selC||_campNorm(r[14],CL)===selC;});}
+function natStatAgg(rows,keyFn){const M={};
+  rows.forEach(r=>{const k=keyFn(r);const o=M[k]||(M[k]={k:k,nN:0,nW:0,eN:0,eW:0,nat:{}});const w=parseInt(r[10],10)||0;
+    if(String(r[11]).toLowerCase()==='extend'){o.eN++;o.eW+=w;}else{o.nN++;o.nW+=w;}
+    let n=String(r[1]||'').toUpperCase();if(NAT_LIST.indexOf(n)<0)n='ETC';o.nat[n]=(o.nat[n]||0)+1;});
+  return M;}
+function natStatTable(){
+  const rows=natStatRows(),CL=_campList(),v=NAT_ST.view;
+  const natOf=r=>{const n=String(r[1]||'').toUpperCase();return NAT_LIST.indexOf(n)<0?'ETC':n;};
+  let M,keys,label;
+  if(v==='campus'){M=natStatAgg(rows,r=>_campNorm(r[14],CL));keys=CL.concat(['기타']).filter(k=>M[k]);label=T('캠퍼스','Campus');}
+  else if(v==='agency'){M=natStatAgg(rows,r=>r[0]||'(미지정)');keys=Object.keys(M).sort((a,b)=>(M[b].nN+M[b].eN)-(M[a].nN+M[a].eN));label=T('유학원','Agency');}
+  else{M=natStatAgg(rows,natOf);keys=NAT_LIST.filter(k=>M[k]);label=T('국적','Nationality');}
+  const tot={nN:0,nW:0,eN:0,eW:0,nat:{}};keys.forEach(k=>{const o=M[k];tot.nN+=o.nN;tot.nW+=o.nW;tot.eN+=o.eN;tot.eW+=o.eW;NAT_LIST.forEach(n=>{tot.nat[n]=(tot.nat[n]||0)+(o.nat[n]||0);});});
+  const natCols=v==='agency'?NAT_LIST:[];
+  const cols=['#',label].concat(natCols).concat([T('신규 인원','New #'),T('신규 주수','New wks'),T('연장 인원','Ext #'),T('연장 주수','Ext wks'),T('합계 인원','Total #'),T('합계 주수','Total wks')]);
+  const line=(o,i,name)=>[i,name].concat(natCols.map(n=>o.nat[n]||0)).concat([o.nN,o.nW,o.eN,o.eW,o.nN+o.eN,o.nW+o.eW]);
+  const data=keys.map((k,i)=>line(M[k],i+1,v==='agency'?_agName(k):(k==='기타'?T('기타','ETC'):k)));
+  const total=line(tot,'',T('합계','Total'));
+  return {cols,data,total,count:rows.length};}
+function natStatHtml(){
+  const t=natStatTable();const y=new Date().getFullYear();
+  const num=v=>typeof v==='number'?'<td class="mono">'+v.toLocaleString()+'</td>':'<td>'+esc(v)+'</td>';
+  const vb=(k,l)=>`<button class="btn xs${NAT_ST.view===k?' primary':''}" data-natview="${k}">${l}</button>`;
+  return `<div class="filters">
+    <div class="field"><label>${T('기준일','Date basis')}</label><select id="natBasis"><option value="reg"${NAT_ST.basis==='reg'?' selected':''}>${T('등록일','Apply date')}</option><option value="start"${NAT_ST.basis==='start'?' selected':''}>${T('시작일','Start date')}</option></select></div>
+    <div class="field"><label>FROM</label><input id="natFrom" type="month" value="${esc(NAT_ST.from||y+'-01')}"></div>
+    <div class="field"><label>TO</label><input id="natTo" type="month" value="${esc(NAT_ST.to||y+'-12')}"></div>
+    <div class="field"><label>Campus</label><select id="natCampus"><option value="">:: All Campus ::</option>${centerOpts({hiddenGroup:true,cur:NAT_ST.campus})}</select></div>
+    <div class="field"><label>${T('보기','View')}</label><span style="display:flex;gap:4px">${vb('nation',T('국가별','By nationality'))}${vb('campus',T('캠퍼스별','By campus'))}${vb('agency',T('유학원별','By agency'))}</span></div>
+    <div class="field"><label>&nbsp;</label><button class="btn" id="natXls">📊 EXCEL</button></div></div>
+  <div class="chips" style="margin-bottom:10px"><span class="chip">${T('대상 학생','Students')} <b>${t.count.toLocaleString()}</b></span>
+    <span class="chip">${T('신규','New')} <b>${t.total[t.total.length-6].toLocaleString()}</b></span><span class="chip">${T('연장','Extension')} <b>${t.total[t.total.length-4].toLocaleString()}</b></span>
+    <span class="chip">${T('합계 주수','Total weeks')} <b>${t.total[t.total.length-1].toLocaleString()}</b></span></div>
+  <div class="twrap"><table class="grid"><thead><tr>${t.cols.map(c=>'<th>'+esc(c)+'</th>').join('')}</tr></thead>
+    <tbody>${t.data.length?t.data.map(r=>'<tr>'+r.map(num).join('')+'</tr>').join(''):`<tr><td colspan="${t.cols.length}" style="color:var(--dim)">${T('자료가 없습니다.','No data.')}</td></tr>`}
+    <tr style="font-weight:800;background:var(--surface-2)">${t.total.map(num).join('')}</tr></tbody></table></div>
+  <div class="banner">${T('집계 기준: 상태 NORMAL = 신규, EXTEND = 연장 (취소·홀딩·대기 등 제외) · 방막기 가짜 학생 제외 · 기준일(등록일/시작일)의 연·월이 FROM~TO 안 · 주수 = 등록 기간(주) · 캠퍼스 = 학생의 현재 캠퍼스(SPARTA=ENCANTO). 학생 데이터는 2025-01-01 이후 슬라이스입니다.',
+    'Basis: status NORMAL = New, EXTEND = Extension (cancel/holding/waiting excluded) · room-block placeholders excluded · month of the basis date (apply/start) within FROM~TO · weeks = enrolled weeks · campus = current campus (SPARTA=ENCANTO). Student data is the slice since 2025-01-01.')}</div>`;}
+R.agencystat__init=function(root){
+  if(!root.querySelector('#natBasis'))return;const $=id=>root.querySelector('#'+id);
+  const read=()=>{NAT_ST.basis=$('natBasis').value;NAT_ST.from=$('natFrom').value||null;NAT_ST.to=$('natTo').value||null;NAT_ST.campus=$('natCampus').value;
+    if(NAT_ST.from&&NAT_ST.to&&NAT_ST.from>NAT_ST.to){const x=NAT_ST.from;NAT_ST.from=NAT_ST.to;NAT_ST.to=x;}renderMain();};
+  ['natBasis','natFrom','natTo','natCampus'].forEach(id=>$(id).addEventListener('change',read));
+  root.querySelectorAll('[data-natview]').forEach(b=>b.onclick=()=>{NAT_ST.view=b.dataset.natview;renderMain();});
+  $('natXls').onclick=()=>{const t=natStatTable();csvDownload([t.cols].concat(t.data).concat([t.total]),'SMEAG_Each_Nationality_'+NAT_ST.view+'.csv');
+    toast(T('엑셀 내보내기','Exported'),t.data.length+T('행','rows'),true);};
+};
 // ─── Agency 통계(파생): BRANCH/GROUP RECORD(캠퍼스별) · EACH NATIONALITY(국적별) ───
 function _agName(code){var f=(DICT.uhak||[]).find(function(o){return o.v===code;});return f?f.t:(code||'(미지정)');}
 R.agencystat=function(m){
@@ -6327,16 +6444,7 @@ R.agencystat=function(m){
   var SF=((REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[]).filter(function(r){return !isRoomBlocker(r);}); // 방막기 가짜 학생 제외(5.1)
   if(!SF.length)return hdr+'<div class="card pad" style="color:var(--dim)">'+T('데이터 없음','No data')+'</div>';
   var byA={};
-  if(mode==='nat'){
-    var NATS=['KOR','CHI','JAP','TWA','VTN','ETC'];
-    SF.forEach(function(r){var a=r[0]||'(미지정)';var n=(''+(r[1]||'')).toUpperCase();if(NATS.indexOf(n)<0)n='ETC';
-      byA[a]=byA[a]||{KOR:0,CHI:0,JAP:0,TWA:0,VTN:0,ETC:0,_t:0};byA[a][n]++;byA[a]._t++;});
-    var rows=Object.keys(byA).map(function(a){return {a:a,o:byA[a]};}).sort(function(x,y){return y.o._t-x.o._t;}).slice(0,80);
-    var body=rows.map(function(x,i){return '<tr><td class="mono">'+(i+1)+'</td><td>'+esc(_agName(x.a))+'</td>'
-      +NATS.map(function(n){return '<td class="mono">'+x.o[n]+'</td>';}).join('')+'<td class="mono"><b>'+x.o._t+'</b></td></tr>';}).join('');
-    return hdr+'<div class="chips" style="margin-bottom:10px"><span class="chip">'+T('유학원','Agencies')+' <b>'+rows.length+'</b></span></div>'
-      +'<div class="twrap"><table class="grid"><thead><tr><th>#</th><th>'+T('유학원','Agency')+'</th><th>KOR</th><th>CHI</th><th>JAP</th><th>TWA</th><th>VTN</th><th>ETC</th><th>'+T('합계','Total')+'</th></tr></thead><tbody>'+body+'</tbody></table></div>';
-  }
+  if(mode==='nat')return hdr+natStatHtml();
   var CL=_campList(),camps=CL.concat(['기타']);   // 새 센터(app.centers)도 열로 — _campList 참고
   SF.forEach(function(r){var a=r[0]||'(미지정)';var c=_campNorm(r[14],CL);
     if(!byA[a]){byA[a]={_t:0};camps.forEach(function(k){byA[a][k]=0;});}byA[a][c]++;byA[a]._t++;});
@@ -8391,6 +8499,7 @@ R.mcreport1=function(m){
     <div class="field"><label>&nbsp;</label><button class="btn primary" id="mc1Go">SEARCH</button></div>
   </div>
   <div class="chips" style="margin-bottom:10px" id="mc1Chips"></div>
+  <div id="mc1CourseSum" style="margin-bottom:12px"></div>
   <div id="mc1Body"></div>
   <div class="banner">${T('레거시 <span class="mono">student_list3_en1.php</span> 재현 — 기본값은 레거시처럼 오늘 하루. 2번째 이후 코스도 그 코스가 시작하는 날로 잡힙니다(멀티코스 포함). Info 의 이름을 누르면 학생 상세정보.',
     'Reproduces legacy <span class="mono">student_list3_en1.php</span>; defaults to today like legacy. Second and later courses count from their own start date. Click the name in Info for details.')}</div>`;
@@ -8406,6 +8515,15 @@ R.mcreport1__init=function(root){
     $('mc1Chips').innerHTML=`${typeof REALBADGE!=='undefined'?REALBADGE:''}<span class="chip">Student : <b>${rows.length.toLocaleString()}</b></span>`
       +Object.keys(byC).sort().map(c=>`<span class="chip">${esc(c)} <b>${byC[c]}</b></span>`).join('')
       +`<span class="chip">${T('멀티코스 구간','Multi-course segments')} <b>${rows.filter(s=>s.n>1).length}</b></span>`;
+    // 코스별 인원(6.5, 2026-12-23) — 캠퍼스마다 같은 형식(코스 행 × 캠퍼스 열). ENCANTO·CAPITAL 은 0명이어도 열을 보인다.
+    {const cs=['CAPITAL','ENCANTO'];rows.forEach(s=>{const c=s.campus||'—';if(cs.indexOf(c)<0)cs.push(c);});
+     const M={};rows.forEach(s=>{const k=s.code;M[k]=M[k]||{};M[k][s.campus||'—']=(M[k][s.campus||'—']||0)+1;});
+     const ks=Object.keys(M).sort((a,b)=>String(courseNameOf(a)).localeCompare(String(courseNameOf(b))));
+     const ct=c=>ks.reduce((x,k)=>x+(M[k][c]||0),0);
+     $('mc1CourseSum').innerHTML=`<div class="twrap"><table class="grid"><thead><tr><th style="text-align:left">${T('코스별 인원','Students by course')}</th>${cs.map(c=>`<th>${esc(c)}</th>`).join('')}<th>${T('합계','Total')}</th></tr></thead><tbody>`
+       +(ks.length?ks.map(k=>`<tr><td style="text-align:left">${esc(courseNameOf(k))}</td>${cs.map(c=>`<td class="mono">${M[k][c]||0}</td>`).join('')}<td class="mono"><b>${cs.reduce((x,c)=>x+(M[k][c]||0),0)}</b></td></tr>`).join('')
+         :`<tr><td colspan="${cs.length+2}" style="color:var(--dim)">${T('자료가 없습니다.','No data.')}</td></tr>`)
+       +`<tr style="font-weight:800;background:var(--surface-2)"><td style="text-align:left">${T('합계','Total')}</td>${cs.map(c=>`<td class="mono">${ct(c)}</td>`).join('')}<td class="mono">${rows.length}</td></tr></tbody></table></div>`;}
     const head='<tr><th>Num</th><th>Campus</th><th>Course</th><th>Start</th><th>End</th><th>Week</th><th>Info</th><th>ID</th></tr>';
     lgTable($('mc1Body'),MC1_ST,rows,head,(s,i)=>{const r=s.row;
       return `<tr><td>${i+1}</td><td>${esc(s.campus)}</td><td>${esc(courseNameOf(s.code))}${s.n>1?` <span class="chip" style="font-size:10.5px;padding:0 6px">${s.k}/${s.n}</span>`:''}</td>
