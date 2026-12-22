@@ -120,6 +120,15 @@ function pickupWeek(today) {
   return [ymd(from), ymd(to)];
 }
 
+// ── 방막기용 가짜 학생 판별(index.html isRoomBlocker 와 같은 규칙) ─────────────
+//  운영에서 방을 잡아두려고 만든 학생행: 유학원(uhak_id)='room'(대소문자 무시)
+//  또는 이름에 '_twin use'·'_triple use'·'_single use'·'_quad use'(오타 'sue' 포함)·'BLOCK/BLOCKING'·'방막기'.
+const RB_NAME_RE = /(^|[\s_(\-])(twin|triple|single|quad)\s*(use|sue)\b|\bblock(ing|ed)?\b|방\s*막기/i;
+function isRoomBlocker(agency, ...names) {
+  if (S(agency).trim().toLowerCase() === "room") return true;
+  return names.some((n) => RB_NAME_RE.test(S(n)));
+}
+
 // ── 조각별 조회 ──────────────────────────────────────────────────────────────
 // studentsFull: 화면이 쓰는 33칸 배열 순서
 //  0 AGENCY 1 NAT 2 NAME(EN) 3 KOR 4 AGE 5 SEX 6 APPLY 7 DEPA 8 BEGIN 9 END
@@ -243,7 +252,8 @@ async function loadRoomstat(q, month) {
         group by rr.r_idx, rr.ri_idx, rr.s_idx`, [from, to]);
   const sidxs = [...new Set(segs.rows.map((r) => r.s_idx).filter((v) => v != null))];
   const names = sidxs.length
-    ? await q(`select s_idx, coalesce(nullif(e_name,''), k_name, '') nm, lower(coalesce(now_status,'')) status
+    ? await q(`select s_idx, coalesce(nullif(e_name,''), k_name, '') nm, lower(coalesce(now_status,'')) status,
+                      upper(left(coalesce(s_gender,''),1)) sx, coalesce(uhak_id,'') ag, coalesce(k_name,'') kn
                  from app.v_student_info where s_idx = any($1)`, [sidxs])
     : { rows: [] };
   const nameById = new Map(names.rows.map((r) => [r.s_idx, r]));
@@ -255,6 +265,9 @@ async function loadRoomstat(q, month) {
     //     동명이인·연장(별도 s_idx) 예약을 섞지 않고 정확히 그 학생의 예약행만 뽑는 데 사용
     const seg = { s: s.s, e: s.e, nm: who.nm, si: s.s_idx, st: s.st === "I" ? "" : s.st, et: s.et === "I" ? "" : s.et };
     if (who.status === "holding" || who.status === "holdinguse") seg.h = 1;
+    // 이름 색(배치도): g=성별(M/F) · rb=1 방막기용 가짜 학생(유학원 'room' 또는 '_twin use' 등) → 검정
+    if (who.sx === "M" || who.sx === "F") seg.g = who.sx;
+    if (isRoomBlocker(who.ag, who.nm, who.kn)) seg.rb = 1;
     let arr = segByBed.get(s.r_idx);
     if (!arr) segByBed.set(s.r_idx, (arr = []));
     arr.push(seg);
