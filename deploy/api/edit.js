@@ -1020,6 +1020,10 @@ export default async function handler(req, res) {
         rc: fin(d.rc), rcTxt: S(d.rcTxt, 80) };
       // 4.K4 엔칸토 ESL 리조트비(별도 행) — 지난 회차 재출력 시 발행 당시 금액 재현
       if (fin(d.resort) > 0) detail.resort = fin(d.resort);
+      // 4.K1 커미션 방식(발행 시 선택) — pct(정율%) | amt4w(4주 기준 금액 × 주수/4)
+      if (d.cm && typeof d.cm === "object" && ["pct", "amt4w"].includes(d.cm.mode)) {
+        detail.cm = { mode: d.cm.mode, pct: fin(d.cm.pct), amt4w: d.cm.mode === "amt4w" ? fin(d.cm.amt4w) : null, wk: fin(d.cm.wk) };
+      }
       // 외부호텔 HOTEL STAY(ETC FEE 2) 스냅샷 — 지난 회차 재출력 시 발행 당시 내역 재현
       if (d.et && typeof d.et === "object" && ["w", "wo"].includes(d.et.mode)) {
         const e = d.et;
