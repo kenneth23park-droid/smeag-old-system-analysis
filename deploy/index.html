@@ -1392,6 +1392,7 @@ async function liveSync(o){
 // 먼저 그려서 즉시 보여주고 새 값이 도착하면 다시 그린다.
 async function goMenu(o){
   o=o||{};
+  if(typeof isAgencyAcct==='function'&&isAgencyAcct()&&curKey!=='agency'&&typeof agencyHome==='function')agencyHome();
   renderCats();
   const parts=livePartsFor(curKey);
   const cold=!LIVE.off&&parts.some(p=>!LIVE.at[p]&&!liveHave(p));
@@ -1854,7 +1855,7 @@ function _sfRows(){return (REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||nul
 //  또는 EN/KOR 이름(col2·col3)에 '_twin use'·'_triple use'·'_single use'·'_quad use'(오타 sue 포함)·BLOCK/BLOCKING·'방막기'.
 const RB_NAME_RE=/(^|[\s_(\-])(twin|triple|single|quad)\s*(use|sue)\b|\bblock(ing|ed)?\b|방\s*막기/i;
 function isRoomBlocker(row){if(!row)return false;
-  if((''+(row[0]==null?'':row[0])).trim().toLowerCase()==='room')return true;
+  if(/^rooms?\b/i.test((''+(row[0]==null?'':row[0])).trim()))return true;
   return RB_NAME_RE.test(''+(row[2]||''))||RB_NAME_RE.test(''+(row[3]||''));}
 function _campNorm(c){c=(''+(c||'')).toUpperCase();
   if(c.includes('ENCANTO')||c.includes('SPARTA'))return 'ENCANTO';
@@ -1877,7 +1878,7 @@ function _crossNationCampus(SF,statusSet){
 const STAT_ACTIVE=['normal','extend','holding','holdinguse'];
 function _statToday(){return new Date(Date.now()+8*3600e3).toISOString().slice(0,10);} // Asia/Manila(UTC+8)
 function enrolledToday(SF,campus){const t=_statToday(),ok=d=>/^\d{4}-\d\d-\d\d$/.test(d||'');
-  return (SF||[]).filter(r=>{if(STAT_ACTIVE.indexOf((r[11]||'').toLowerCase())<0)return false;
+  return (SF||[]).filter(r=>{if(isRoomBlocker(r))return false;if(STAT_ACTIVE.indexOf((r[11]||'').toLowerCase())<0)return false;
     const b=r[8],e=r[9];if(!ok(b)||!ok(e)||b>t||e<t)return false;
     return !campus||_campNorm(r[14])===campus;});}
 const STAT_URLS={'student_population.php':1,'student_population2.php':1,'student_present2.php':1,
@@ -4237,7 +4238,7 @@ function wireAgency(root){
   const apCampus=root.querySelector('#apCampus'),apCourse=root.querySelector('#apCourse');
   const apCourseFill=()=>fillCampusCourses(apCourse,apCampus&&apCampus.value);
   if(apCampus&&apCourse){
-    apCampus.addEventListener('change',()=>{if(apCourseFill())toast(T('코스 선택 해제','Course cleared'),T('고른 코스가 이 캠퍼스에 없어 선택을 해제했습니다. 다시 고르세요.','The selected course is not offered at this campus, so it was cleared. Please choose again.'),false);});
+    apCampus.addEventListener('change',()=>{if(apCourseFill()&&apCampus.value)toast(T('코스 선택 해제','Course cleared'),T('고른 코스가 이 캠퍼스에 없어 선택을 해제했습니다. 다시 고르세요.','The selected course is not offered at this campus, so it was cleared. Please choose again.'),false);});
     apCourseFill();ensureCourseMaster(()=>{if(document.body.contains(apCourse))apCourseFill();});
   }
   // 출발일 등록 마감 = 출발일 1주일 전 '금요일'. 마감 지난 출발일은 선택 불가(min) + 안내·제출차단.
@@ -9140,12 +9141,13 @@ function stuCourseOpts(){
 const STU_COURSE_CAMPUS_FALLBACK={"14":"C","16":"C","17":"C","18":"C","25":"C","26":"C","27":"C","31":"C","32":"C","42":"C","46":"C","47":"C","48":"C","49":"C","50":"C","51":"C","52":"C","56":"C","57":"C","58":"C","61":"C","67":"C","68":"C","71":"C","93":"C","94":"S","95":"S","96":"S","97":"S","98":"S","99":"S","100":"S","102":"S","167":"A","169":"A","170":"A","171":"A"};
 function courseCampusCode(campus){const c=String(campus||'').trim().toUpperCase();
   if(!c)return '';if(c==='CAPITAL')return 'C';if(c==='ENCANTO'||c==='SPARTA')return 'S';return 'X';}
+const COURSE_CAMPUS_FIX={"56":"A","93":"S","169":"C","170":"C","167":"S","171":"S"}; // 12-22 실제 등록 기준 보정(56 No Class=공통, 93·167·171=ENCANTO, 169·170=CAPITAL)
 function coursesForCampus(campus){
   const want=courseCampusCode(campus);if(!want||want==='X')return [];
   const ok=cc=>cc===want||cc==='A';
   if(typeof REAL!=='undefined'&&REAL&&REAL.courses&&REAL.courses.rows&&REAL.courses.rows.length)
-    return REAL.courses.rows.filter(r=>r.state!=='N'&&ok(String(r.campus||'').toUpperCase())).map(r=>[r.idx,r.en||r.ko||('#'+r.idx)]);
-  return STU_COURSES_FALLBACK.filter(r=>ok(STU_COURSE_CAMPUS_FALLBACK[String(r[0])]||''));
+    return REAL.courses.rows.filter(r=>r.state!=='N'&&ok(COURSE_CAMPUS_FIX[String(r.idx)]||String(r.campus||'').toUpperCase())).map(r=>[r.idx,r.en||r.ko||('#'+r.idx)]);
+  return STU_COURSES_FALLBACK.filter(r=>ok(COURSE_CAMPUS_FIX[String(r[0])]||STU_COURSE_CAMPUS_FALLBACK[String(r[0])]||''));
 }
 // 코스 셀렉트를 캠퍼스 코스로 다시 그린다. 캠퍼스 미선택이면 비활성 + '캠퍼스를 먼저 고르세요'.
 // 이미 고른 코스가 새 캠퍼스에 없으면 선택 해제. 반환: 선택이 해제됐으면 true.
@@ -9321,7 +9323,7 @@ function openStudentNew(){
   for(let i=0;i<7;i++){$('snC'+i).onchange=gacSync;}
   ov.querySelectorAll('input[name=snCateR]').forEach(r=>r.addEventListener('change',showRows));
   $('snCampus').addEventListener('change',()=>{const d=campusCourses();gacSync();
-    if(d)toast(T('코스 선택 해제','Course cleared'),T('고른 코스가 이 캠퍼스에 없어 선택을 해제했습니다. 다시 고르세요.','The selected course is not offered at this campus, so it was cleared. Please choose again.'),false);});
+    if(d&&$('snCampus').value)toast(T('코스 선택 해제','Course cleared'),T('고른 코스가 이 캠퍼스에 없어 선택을 해제했습니다. 다시 고르세요.','The selected course is not offered at this campus, so it was cleared. Please choose again.'),false);});
   ensureCourseMaster(()=>{if(document.body.contains(ov))campusCourses();});
   const wkEcho=()=>{if(cateN()===1&&$('snWeeks').value)$('snCw0').value=$('snWeeks').value;};
   // 계좌: 유학원의 최근 입금계좌 자동 + [계좌변경]으로 목록 선택 / 그룹 목록  (GET /api/edit?op=stuform)
@@ -10726,6 +10728,7 @@ function openStudentEdit(row,act){
         const j=await r.json().catch(()=>null);
         if(j&&j.student&&ov._mcLoad)try{ov._mcLoad(j.student);}catch(_){}   // 학생 실제 코스(복수) 반영
         if(ov._mcPrice)try{ov._mcPrice(j&&j.price_list);}catch(_){}         // 코스별 학비(등록 연도 학비표)
+        if(r.status===401||r.status===403||r.status===400||r.status===404){ov._feeState='skip';if(ov.isConnected)recalc();if(ov._invGate)ov._invGate();return;}  // 권한 없음(Lv7 등)·대상 없음 → 예전처럼 화면값으로 출력 허용
         got=!!(j&&j.ok!==false&&r.ok);
         ok=!!(got&&applyFeeBase(j));
       }catch(_){}
@@ -11098,7 +11101,7 @@ function openStudentEdit(row,act){
         `<div style="font-size:13.5px">${T('학생 등록 비용을 불러오지 못해 화면 금액이 <b>추정치</b>입니다. 추정치로는 인보이스를 발행·출력하지 않습니다.<br>지금 다시 불러오는 중입니다 — 계산이 끝나면 다시 눌러 주세요.',
           'Registered fees could not be loaded, so the amounts on screen are <b>estimates</b>. Invoices are not issued or printed from estimates.<br>Reloading now — press again once the calculation is done.')}</div>`,'bad');
       if(ov._feeReload)ov._feeReload();return false;}
-    if(st==='nofee'&&!confirm(T('이 학생은 등록 비용(수업료·기숙사비)이 없습니다.\n화면에 입력된 금액 그대로 진행할까요?','This student has no registered fees (tuition/dormitory).\nProceed with the amounts entered on screen?')))return false;
+    if(st==='nofee'&&!ov._nofeeOk&&!(ov._nofeeOk=confirm(T('이 학생은 등록 비용(수업료·기숙사비)이 없습니다.\n화면에 입력된 금액 그대로 진행할까요?','This student has no registered fees (tuition/dormitory).\nProceed with the amounts entered on screen?'))))return false;
     if(ov._recalc)ov._recalc();          // 발행 직전 최신 입력값으로 curGrand·curCom 확정
     return true;};
   // SUBMIT(NEW INVOICE PUBLISH 체크 시)·인보이스 PDF 버튼: 조회 중엔 비활성 + '계산 중…'

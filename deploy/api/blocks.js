@@ -205,6 +205,18 @@ export default async function handler(req, res) {
     const body = await readBody(req);
     if (!body) return res.status(400).json({ ok: false, error: "bad_json" });
 
+    // 용도 인원만 변경: {op:'use', ids:[...], use_per:2|3|0(해제)} — 같은 값 재요청은 결과 동일(멱등)
+    if (body.op === "use") {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter((n) => Number.isFinite(n) && n > 0).slice(0, MAX_ITEMS);
+      if (!ids.length) return res.status(400).json({ ok: false, error: "no_items" });
+      const up = usePerOf(body.use_per);
+      if (up === undefined) return res.status(400).json({ ok: false, error: "bad_use_per" });
+      const c = await getClient();
+      const r = await c.query(
+        "update app.room_blocks set use_per = $1 where id = any($2::bigint[]) and released_at is null", [up, ids]);
+      return res.status(200).json({ ok: true, updated: r.rowCount, use_per: up, actor: actor.name, verified: actor.verified });
+    }
+
     const items = normItems(body.items);
     if (!items.length) return res.status(400).json({ ok: false, error: "no_items" });
 
@@ -229,17 +241,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ...r, actor: actor.name, verified: actor.verified });
     }
 
-    // 용도 인원만 변경: {op:'use', ids:[...], use_per:2|3|0(해제)} — 같은 값 재요청은 결과 동일(멱등)
-    if (body.op === "use") {
-      const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter((n) => Number.isFinite(n) && n > 0).slice(0, MAX_ITEMS);
-      if (!ids.length) return res.status(400).json({ ok: false, error: "no_items" });
-      const up = usePerOf(body.use_per);
-      if (up === undefined) return res.status(400).json({ ok: false, error: "bad_use_per" });
-      const c = await getClient();
-      const r = await c.query(
-        "update app.room_blocks set use_per = $1 where id = any($2::bigint[]) and released_at is null", [up, ids]);
-      return res.status(200).json({ ok: true, updated: r.rowCount, use_per: up, actor: actor.name, verified: actor.verified });
-    }
 
     if (body.op === "block") {
       const reason = REASONS.has(String(body.reason || "").toUpperCase())

@@ -125,7 +125,7 @@ function pickupWeek(today) {
 //  또는 이름에 '_twin use'·'_triple use'·'_single use'·'_quad use'(오타 'sue' 포함)·'BLOCK/BLOCKING'·'방막기'.
 const RB_NAME_RE = /(^|[\s_(\-])(twin|triple|single|quad)\s*(use|sue)\b|\bblock(ing|ed)?\b|방\s*막기/i;
 function isRoomBlocker(agency, ...names) {
-  if (S(agency).trim().toLowerCase() === "room") return true;
+  if (/^rooms?\b/i.test(S(agency).trim())) return true;
   return names.some((n) => RB_NAME_RE.test(S(n)));
 }
 
@@ -1900,7 +1900,11 @@ export default async function handler(req, res) {
     if (allowed.includes("changelog")) out.changelog = await loadChangelog(q, scope, clF);
     if (allowed.includes("chgref")) out.chgref = await loadChgref(q, scope);
     if (allowed.includes("members")) out.members = await loadMembers(q, scope);
-    if (allowed.includes("agencies")) out.agencies = await loadAgencies(q, scope);
+    if (allowed.includes("agencies")) {
+      out.agencies = await loadAgencies(q, scope);
+      // Lv7 매니저도 목록은 보되(12-22), 계좌·커미션 조건은 Lv8+ 만(커미션은 Lv10 메뉴로 제한)
+      if (level < STAFF_LEVEL && Array.isArray(out.agencies)) out.agencies = out.agencies.map((a) => ({ ...a, bank: "", account: "", comm: "", commval: "" }));
+    }
     if (allowed.includes("commission")) out.commission = await loadCommission(q, scope);
     if (allowed.includes("courses")) out.courses = await loadCourses(q, scope);
     if (allowed.includes("tuition")) out.tuition = await loadTuition(q, scope);

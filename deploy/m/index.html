@@ -294,7 +294,7 @@ const MVPARTS_LG5={
 // 방막기용 가짜 학생 판별(데스크톱 isRoomBlocker 와 같은 규칙) — 통계 제외·이름 검정
 //  유학원(col0)='room' 또는 이름에 '_twin use'·'_triple use'·'_single use'·'_quad use'(sue 오타)·BLOCK/BLOCKING·'방막기'
 const MV_RB_RE=/(^|[\s_(\-])(twin|triple|single|quad)\s*(use|sue)\b|\bblock(ing|ed)?\b|방\s*막기/i;
-function mvIsRoomBlocker(r){if(!r)return false;if(String(r[0]==null?'':r[0]).trim().toLowerCase()==='room')return true;
+function mvIsRoomBlocker(r){if(!r)return false;if(/^rooms?\b/i.test(String(r[0]==null?'':r[0]).trim()))return true;
   return MV_RB_RE.test(String(r[2]||''))||MV_RB_RE.test(String(r[3]||''));}
 const MV_STAT_ACTIVE=['normal','extend','holding','holdinguse'];
 function mvStatToday(){return new Date(Date.now()+8*3600e3).toISOString().slice(0,10);} // Asia/Manila
@@ -667,12 +667,13 @@ function mvOpenInvoice(o){
 const MV_COURSE_CAMPUS={"14":"C","16":"C","17":"C","18":"C","25":"C","26":"C","27":"C","31":"C","32":"C","42":"C","46":"C","47":"C","48":"C","49":"C","50":"C","51":"C","52":"C","56":"C","57":"C","58":"C","61":"C","67":"C","68":"C","71":"C","93":"C","94":"S","95":"S","96":"S","97":"S","98":"S","99":"S","100":"S","102":"S","167":"A","169":"A","170":"A","171":"A"};
 function mvCampusCode(campus){const c=String(campus||'').trim().toUpperCase();
   if(!c)return '';if(c==='CAPITAL')return 'C';if(c==='ENCANTO'||c==='SPARTA')return 'S';return 'X';}
+const MV_COURSE_CAMPUS_FIX={"56":"A","93":"S","169":"C","170":"C","167":"S","171":"S"};
 function mvCoursesForCampus(campus){
   const want=mvCampusCode(campus);if(!want||want==='X')return [];
   const ok=cc=>cc===want||cc==='A';
   if(window.REAL&&REAL.courses&&REAL.courses.rows&&REAL.courses.rows.length)
-    return REAL.courses.rows.filter(r=>r.state!=='N'&&ok(String(r.campus||'').toUpperCase())).map(r=>[r.idx,r.en||r.ko||('#'+r.idx)]);
-  return MV_STU_COURSES.filter(r=>ok(MV_COURSE_CAMPUS[String(r[0])]||''));
+    return REAL.courses.rows.filter(r=>r.state!=='N'&&ok(MV_COURSE_CAMPUS_FIX[String(r.idx)]||String(r.campus||'').toUpperCase())).map(r=>[r.idx,r.en||r.ko||('#'+r.idx)]);
+  return MV_STU_COURSES.filter(r=>ok(MV_COURSE_CAMPUS_FIX[String(r[0])]||MV_COURSE_CAMPUS[String(r[0])]||''));
 }
 function mvFillCampusCourses(sel,campus){
   if(!sel)return false;const T=mvT;const keep=sel.value;
@@ -815,7 +816,7 @@ function mvOpenStudentNew(){
   for(let i=0;i<7;i++){$('snC'+i).onchange=gacSync;}
   bd.querySelectorAll('input[name=snCateR]').forEach(r=>r.addEventListener('change',showRows));
   $('snCampus').addEventListener('change',()=>{const d=campusCourses();gacSync();
-    if(d)toast(T('코스 선택 해제','Course cleared'),T('고른 코스가 이 캠퍼스에 없어 선택을 해제했습니다. 다시 고르세요.','The selected course is not offered at this campus, so it was cleared. Please choose again.'),false);});
+    if(d&&$('snCampus').value)toast(T('코스 선택 해제','Course cleared'),T('고른 코스가 이 캠퍼스에 없어 선택을 해제했습니다. 다시 고르세요.','The selected course is not offered at this campus, so it was cleared. Please choose again.'),false);});
   if(!(window.REAL&&REAL.courses&&REAL.courses.rows&&REAL.courses.rows.length))
     mvLiveSync({u:'course_list.php'}).then(st=>{if(st==='updated'&&document.body.contains($('snCampus')))campusCourses();}).catch(()=>{});
   const wkEcho=()=>{if(cateN()===1&&$('snWeeks').value)$('snCw0').value=$('snWeeks').value;};
@@ -1096,7 +1097,7 @@ function render(it){
   main.scrollTop=0;
   // init 훅
   const fn=window[fnName];const root=document.getElementById('mvSecRoot');
-  if(fn&&typeof fn.init==='function'){try{fn.init(root,CUR);}catch(e){console.error('init',e);}}
+  if(itemAllowed(it)&&fn&&typeof fn.init==='function'){try{fn.init(root,CUR);}catch(e){console.error('init',e);}}
   try{window.adminAuthLog&&window.adminAuthLog('menu_view',{menu:it.k,url:it.u},'read');}catch(e){}
 }
 function win(n){const f=window[n];if(typeof f==='function')return f;
