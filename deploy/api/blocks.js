@@ -10,6 +10,8 @@
 //   GET  /api/blocks?from=YYYY-MM-DD&to=YYYY-MM-DD   → 활성 블록 목록(기간 생략 시 전체)
 //   POST /api/blocks  {op:'block',   items:[...], from,to, reason, memo, idem}
 //   POST /api/blocks  {op:'release', items:[...], from,to}
+//   POST /api/blocks  {op:'use', ids:[...], use_per}   ← 용도 인원(2인실용/3인실용) 변경
+//     block 요청에도 use_per(2|3) 를 실으면 함께 저장된다(app.room_blocks.use_per)
 //     items: [{room_key:'BX|CAPITAL1|415', bed_no:1, campus, group_name, room_no}]
 //     bed_no 0 = 방 전체 / from,to 생략 = 무기한(기존 방막기와 동일 의미)
 //
@@ -113,6 +115,13 @@ const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const dateOrNull = (s) => (isYmd(s) ? s : null);
 const REASONS = new Set(["MAINT", "CLEAN", "HOLD", "ETC", "FREEZE"]);   // FREEZE = 도미토리 프리즈(날짜·호실 범위 판매중지)
 
+// 용도 인원: 2(2인실용)·3(3인실용)… 1~9 허용, 0/''=해제(null), 그 밖은 undefined(무효)
+function usePerOf(v) {
+  if (v == null || v === "" || Number(v) === 0) return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 9 ? n : undefined;
+}
+
 function normItems(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [], seen = new Set();
@@ -177,6 +186,14 @@ export default async function handler(req, res) {
       const from = dateOrNull(url.searchParams.get("from"));
       const to = dateOrNull(url.searchParams.get("to"));
       const blocks = await rpc("select app.room_block_list($1::date,$2::date) as r", [from, to]);
+      // 용도 인원(2인실용/3인실용) — app.room_blocks.use_per (room_blocks_use_per_20261222.sql)
+      try {
+        const c = await getClient();
+        const { rows } = await c.query(
+          "select id, use_per from app.room_blocks where released_at is null and use_per is not null");
+        const up = new Map(rows.map((x) => [Number(x.id), Number(x.use_per)]));
+        if (up.size && Array.isArray(blocks)) for (const b of blocks) { const v = up.get(Number(b.id)); if (v) b.use_per = v; }
+      } catch { /* 컬럼 미적용 환경: 용도 인원 없이 목록만 */ }
       return res.status(200).json({ ok: true, actor: actor.name, verified: actor.verified, blocks });
     }
 
@@ -187,6 +204,18 @@ export default async function handler(req, res) {
 
     const body = await readBody(req);
     if (!body) return res.status(400).json({ ok: false, error: "bad_json" });
+
+    // 용도 인원만 변경: {op:'use', ids:[...], use_per:2|3|0(해제)} — 같은 값 재요청은 결과 동일(멱등)
+    if (body.op === "use") {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter((n) => Number.isFinite(n) && n > 0).slice(0, MAX_ITEMS);
+      if (!ids.length) return res.status(400).json({ ok: false, error: "no_items" });
+      const up = usePerOf(body.use_per);
+      if (up === undefined) return res.status(400).json({ ok: false, error: "bad_use_per" });
+      const c = await getClient();
+      const r = await c.query(
+        "update app.room_blocks set use_per = $1 where id = any($2::bigint[]) and released_at is null", [up, ids]);
+      return res.status(200).json({ ok: true, updated: r.rowCount, use_per: up, actor: actor.name, verified: actor.verified });
+    }
 
     const items = normItems(body.items);
     if (!items.length) return res.status(400).json({ ok: false, error: "no_items" });
@@ -212,6 +241,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ...r, actor: actor.name, verified: actor.verified });
     }
 
+
     if (body.op === "block") {
       const reason = REASONS.has(String(body.reason || "").toUpperCase())
         ? String(body.reason).toUpperCase() : "ETC";
@@ -220,6 +250,21 @@ export default async function handler(req, res) {
       const r = await rpc(
         "select app.room_block_set($1::jsonb,$2::date,$3::date,$4,$5,$6,$7,$8) as r",
         [JSON.stringify(items), from, to, reason, memo, actor.name, actor.verified, idem]);
+      // 용도 인원(2인실용/3인실용) — 새로 만든 블록과 이미 있던 같은 활성 블록 모두에 적용
+      const up = usePerOf(body.use_per);
+      if (r && r.ok !== false && up !== undefined && body.use_per != null) {
+        const keyed = items.filter((it) => it.room_key);
+        if (keyed.length) {
+          const c = await getClient();
+          await c.query(
+            `update app.room_blocks b set use_per = $1
+               from jsonb_to_recordset($2::jsonb) as it(room_key text, bed_no int)
+              where b.released_at is null and b.room_key = it.room_key and b.bed_no = coalesce(it.bed_no, 0)
+                and b.from_date is not distinct from $3::date and b.to_date is not distinct from $4::date`,
+            [up, JSON.stringify(keyed.map((it) => ({ room_key: it.room_key, bed_no: it.bed_no }))), from, to]);
+          r.use_per = up;
+        }
+      }
       return res.status(r && r.ok === false ? 400 : 200).json({ ...r, actor: actor.name, verified: actor.verified });
     }
 

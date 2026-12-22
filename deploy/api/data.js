@@ -120,6 +120,15 @@ function pickupWeek(today) {
   return [ymd(from), ymd(to)];
 }
 
+// ── 방막기용 가짜 학생 판별(index.html isRoomBlocker 와 같은 규칙) ─────────────
+//  운영에서 방을 잡아두려고 만든 학생행: 유학원(uhak_id)='room'(대소문자 무시)
+//  또는 이름에 '_twin use'·'_triple use'·'_single use'·'_quad use'(오타 'sue' 포함)·'BLOCK/BLOCKING'·'방막기'.
+const RB_NAME_RE = /(^|[\s_(\-])(twin|triple|single|quad)\s*(use|sue)\b|\bblock(ing|ed)?\b|방\s*막기/i;
+function isRoomBlocker(agency, ...names) {
+  if (/^rooms?\b/i.test(S(agency).trim())) return true;
+  return names.some((n) => RB_NAME_RE.test(S(n)));
+}
+
 // ── 조각별 조회 ──────────────────────────────────────────────────────────────
 // studentsFull: 화면이 쓰는 33칸 배열 순서
 //  0 AGENCY 1 NAT 2 NAME(EN) 3 KOR 4 AGE 5 SEX 6 APPLY 7 DEPA 8 BEGIN 9 END
@@ -243,7 +252,8 @@ async function loadRoomstat(q, month) {
         group by rr.r_idx, rr.ri_idx, rr.s_idx`, [from, to]);
   const sidxs = [...new Set(segs.rows.map((r) => r.s_idx).filter((v) => v != null))];
   const names = sidxs.length
-    ? await q(`select s_idx, coalesce(nullif(e_name,''), k_name, '') nm, lower(coalesce(now_status,'')) status
+    ? await q(`select s_idx, coalesce(nullif(e_name,''), k_name, '') nm, lower(coalesce(now_status,'')) status,
+                      upper(left(coalesce(s_gender,''),1)) sx, coalesce(uhak_id,'') ag, coalesce(k_name,'') kn
                  from app.v_student_info where s_idx = any($1)`, [sidxs])
     : { rows: [] };
   const nameById = new Map(names.rows.map((r) => [r.s_idx, r]));
@@ -255,6 +265,9 @@ async function loadRoomstat(q, month) {
     //     동명이인·연장(별도 s_idx) 예약을 섞지 않고 정확히 그 학생의 예약행만 뽑는 데 사용
     const seg = { s: s.s, e: s.e, nm: who.nm, si: s.s_idx, st: s.st === "I" ? "" : s.st, et: s.et === "I" ? "" : s.et };
     if (who.status === "holding" || who.status === "holdinguse") seg.h = 1;
+    // 이름 색(배치도): g=성별(M/F) · rb=1 방막기용 가짜 학생(유학원 'room' 또는 '_twin use' 등) → 검정
+    if (who.sx === "M" || who.sx === "F") seg.g = who.sx;
+    if (isRoomBlocker(who.ag, who.nm, who.kn)) seg.rb = 1;
     let arr = segByBed.get(s.r_idx);
     if (!arr) segByBed.set(s.r_idx, (arr = []));
     arr.push(seg);
@@ -536,6 +549,58 @@ async function loadDeposits(q, scope) {
       order by 9 desc, sp.student_payment_ctr desc
       limit $2`, params);
   return rows;
+}
+
+// localfee: 4.2 현지납부비 미납 — 연장(extend) 등록분 중 연장 시작 전 학생 (2026-12-22)
+//  · 원천: 현지납부 기록은 legacy.student_payment.pay_* 칸(SSP·VISA·I-CARD·교재·전기 등, 페소)뿐이다.
+//    app.* 에는 현지납부 기록 테이블이 없다(center_pay_* 는 학비 센터수납이라 현지납부비가 아님).
+//  · 판정(보수적): 연장 등록 s_idx 의 student_payment 에 현지납부 항목 금액(>0)이 하나도 없으면 '미납'.
+//    금액이 한 칸이라도 있으면 '기록 있음'(항목별 금액·납부일을 그대로 보여 주고 확정 판단은 직원이 한다).
+//    ※ 실측: pay_* 칸은 2020년 이후 입력이 0건 → 현재 연장생은 거의 전부 '미납'으로 나온다(원장님 확인 필요).
+//  · 범위: now_status=extend 이고 연장 시작일 ≥ 오늘-60일(마닐라). 화면 기본값은 시작 전(≥ 오늘)만.
+//  · 권한: internal(Lv8+). 유학원 계정에는 내보내지 않는다.
+const LF_ITEMS = [["ssp", "SSP"], ["visa", "VISA"], ["icard", "I-CARD"], ["annual", "Annual report"],
+  ["officialexam", "Official exam"], ["ebill", "Electricity bill"], ["taxi", "Taxi"], ["gym", "Gym"], ["farm", "Farm"],
+  ["terminal", "Terminal fee"], ["textbook", "Textbook"], ["activity1", "Activity 1"], ["activity2", "Activity 2"],
+  ["activity3", "Activity 3"], ["activity4", "Activity 4"], ["activity5", "Activity 5"], ["sendingfee", "Sending fee"],
+  ["etc", "ETC"], ["etc2", "ETC 2"]];
+const LF_NUM = (col) => `case when replace(btrim(coalesce(${col},'')),',','') ~ '^[0-9]+(\\.[0-9]+)?$'
+  then replace(btrim(${col}),',','')::numeric else 0 end`;
+async function loadLocalfee(q) {
+  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);   // 마닐라 오늘
+  const from = new Date(Date.parse(today + "T00:00:00Z") - 60 * 86400000).toISOString().slice(0, 10);
+  const sums = LF_ITEMS.map(([c], i) => `sum(${LF_NUM("sp.pay_" + c)}) a${i}, max(${D("sp.pay_" + c + "_date")}) d${i}`).join(",\n            ");
+  const { rows } = await q(
+    `select si.s_idx sid, coalesce(si.e_name,'') name, coalesce(si.k_name,'') kor, coalesce(si.uhak_id,'') agency,
+            upper(coalesce(si.s_nation,'')) nat,
+            upper(coalesce(nullif(si.r_campus,''), nullif(si.s_campus,''), '')) campus,
+            ${D("si.s_sdate")} sdate, ${D("si.s_edate")} edate, coalesce(si.s_period::text,'') weeks,
+            coalesce(si.s_room,'') room, upper(coalesce(si.pay_status,'')) pay,
+            p.n sp_rows, p.dep, ${LF_ITEMS.map((_, i) => `p.a${i}, p.d${i}`).join(", ")}
+       from app.v_student_info si
+       left join lateral (
+         select count(*) n, max(upper(coalesce(sp.deposit_pay,''))) dep,
+            ${sums}
+           from legacy.student_payment sp where sp.student_idx = si.s_idx) p on true
+      where lower(coalesce(si.now_status,'')) = 'extend'
+        and ${D("si.s_sdate")} >= $1
+      order by sdate, name
+      limit ${MAX_TABLE_ROWS}`, [from]);
+  const out = rows.map((r) => {
+    const items = [];
+    LF_ITEMS.forEach(([, label], i) => {
+      const a = Number(r["a" + i] || 0);
+      if (a > 0) items.push({ label, amount: a, date: S(r["d" + i]) });
+    });
+    const sdate = S(r.sdate);
+    return { sid: Number(r.sid), name: S(r.name), kor: S(r.kor), agency: S(r.agency), nat: S(r.nat),
+      campus: S(r.campus) === "SPARTA" ? "ENCANTO" : S(r.campus), sdate, edate: S(r.edate), weeks: S(r.weeks),
+      room: S(r.room), pay: S(r.pay), deposit: S(r.dep), spRows: Number(r.sp_rows || 0),
+      items, unpaid: items.length === 0, started: !!sdate && sdate < today,
+      days: sdate ? Math.round((Date.parse(sdate + "T00:00:00Z") - Date.parse(today + "T00:00:00Z")) / 86400000) : null };
+  });
+  return { today, from, rule: "no_local_fee_amount_on_extension_record", rows: out,
+    truncated: rows.length >= MAX_TABLE_ROWS };
 }
 
 // ── T12 BACK-UP LOG(통합 감사로그) ────────────────────────────────────────────
@@ -1640,6 +1705,9 @@ const PART_STAMP = {
   // schedule(Weekly·Setup·Pick-up) 원천 = legacy.room_move(동기화로 증가)
   schedule: `coalesce((select max(m_idx) from legacy.room_move)::text,'')`,
   // farmgym 은 student_payment 기반 → 기존 sp_max 로 이미 감지됨
+  // localfee: student_payment 칸 수정(행 추가 없음)도 감지 + 날짜가 바뀌면(시작 전/후 경계) 새로 계산
+  localfee: `coalesce((select max(timeupdate)::text from legacy.student_payment),'')
+             || '/' || to_char(now() at time zone 'Asia/Manila','YYYY-MM-DD')`,
 };
 async function loadStamp(q, parts) {
   const extra = (parts || []).filter((p) => PART_STAMP[p]);
@@ -1669,13 +1737,19 @@ async function loadStamp(q, parts) {
 //   internal : 내부 운영자료(회원명부·포인트·접속통계·게시판·직원휴무·전기수도·커미션·변경이력) → Lv8+
 //   business : 학생/기숙사 업무 → Lv8+ 또는 '유학원 스코프가 확정된' 계정(자기 유학원만 조회)
 //   master   : 코스·학비 마스터 → 로그인만 (없으면 다른 화면의 코스명 매핑이 깨진다. PII 아님)
+//   manager  : Lv7 매니저도 보는 자료(AGENCY LIST 유학원 계정 목록) → Lv7+ (Lv6 이하 범위는 그대로)
+// 커미션(COMMISSION)·국적통계(EACH NATIONALITY)·DORM LIST 는 클라이언트 메뉴를 Lv10 전용(m.lv=10)으로 숨긴다.
+// 다만 그 데이터 조각(commission·students·roomstat)은 AGENCY LIST 통계·기숙사현황 등 다른 화면과 공유하므로
+// 서버에서 Lv10 미만을 403 으로 막지 않는다(막으면 Lv8~9 의 공유 화면이 깨진다).
 const STAFF_LEVEL = 8;
+const MANAGER_LEVEL = 7;
 const PART_ACCESS = {
-  members: "internal", agencies: "internal", points: "internal", visits: "internal", boards: "internal",
+  members: "internal", agencies: "manager", points: "internal", visits: "internal", boards: "internal",
   dayoff: "internal", elec: "internal", commission: "internal", changelog: "internal",
   students: "business", roomstat: "business", groups: "business", pickup: "business", schedule: "internal",
   deposits: "business", chgref: "business", farmgym: "business", agencyvisit: "business",
   courses: "master", tuition: "master", rooms: "internal",
+  localfee: "internal",   // 4.2 현지납부비 미납(연장 시작 전) — 직원(Lv8+) 전용
 };
 // 유효권한: 세션(JWT)의 mb_level 과 신전산 오버라이드(app.member_level_override) 중 큰 값.
 // 오버라이드 테이블이 아직 없는 환경(구 배포·로컬)에서도 죽지 않도록 실패 시 세션 값을 쓴다.
@@ -1690,6 +1764,7 @@ function partAllowed(part, level, scope) {
   const kind = PART_ACCESS[part] || "internal";
   if (kind === "master") return true;
   if (level >= STAFF_LEVEL) return true;
+  if (kind === "manager") return level >= MANAGER_LEVEL;   // Lv7 매니저: 에이전시 리스트 유지(2026-12-22 2.2)
   return kind === "business" && !!scope.agency;    // 유학원 확정 계정만, 그것도 자기 유학원만
 }
 const stampVersion = (stamp) =>
@@ -1699,7 +1774,7 @@ const stampVersion = (stamp) =>
 const ALL_PARTS = ["students", "roomstat", "groups", "pickup", "schedule", "deposits", "changelog", "chgref",
   // 명세화면 라이브(out.tables["<레거시 URL>"] 로 응답)
   "members", "agencies", "points", "visits", "commission", "courses", "tuition",
-  "farmgym", "boards", "elec", "agencyvisit", "dayoff", "rooms"];
+  "farmgym", "boards", "elec", "agencyvisit", "dayoff", "rooms", "localfee"];
 export const maxDuration = 30;   // 배치도(13개월 창) 조회 여유 — Vercel 함수 제한
 
 export default async function handler(req, res) {
@@ -1843,11 +1918,16 @@ export default async function handler(req, res) {
     if (allowed.includes("changelog")) out.changelog = await loadChangelog(q, scope, clF);
     if (allowed.includes("chgref")) out.chgref = await loadChgref(q, scope);
     if (allowed.includes("members")) out.members = await loadMembers(q, scope);
-    if (allowed.includes("agencies")) out.agencies = await loadAgencies(q, scope);
+    if (allowed.includes("agencies")) {
+      out.agencies = await loadAgencies(q, scope);
+      // Lv7 매니저도 목록은 보되(12-22), 계좌·커미션 조건은 Lv8+ 만(커미션은 Lv10 메뉴로 제한)
+      if (level < STAFF_LEVEL && Array.isArray(out.agencies)) out.agencies = out.agencies.map((a) => ({ ...a, bank: "", account: "", comm: "", commval: "" }));
+    }
     if (allowed.includes("commission")) out.commission = await loadCommission(q, scope);
     if (allowed.includes("courses")) out.courses = await loadCourses(q, scope);
     if (allowed.includes("tuition")) out.tuition = await loadTuition(q, scope);
     if (allowed.includes("rooms")) out.rooms = await loadRooms(q);
+    if (allowed.includes("localfee")) out.localfee = await loadLocalfee(q);
     if (allowed.includes("elec")) {                    // 기간 미지정이면 데이터 최신월로 자동
       const last = await elecLatestDate(q);            // 요청당 1회만 호출(0.2s seq scan)
       let ef = elecFrom, et = elecTo;

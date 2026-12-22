@@ -1278,3 +1278,13 @@
 - 결과: 완료 9 · 부분 완료 23 · 미착수 24 · 원장님 확인 필요 10 · 신전산 밖 9.
 - 완료: 1.5 상단 메뉴 유지, 3.6 Parent Agreement 없음, 3.7 등록번호 연도 자동, 4.4 보기·다운로드 동일, 4.K2 커미션은 에이전시용에만, 6.6 Period 검색 기준, 7.1 변경환불 영문 검색, 7.2 서류 자동 계산, 9.1 환경설정 메뉴 정리.
 - 우선 6건: 권한(2.x) 미착수·부분 완료, 통계(6.3·6.4) 부분 완료·미착수, 인보이스 4.1 부분 완료(feebase 로딩 전 발행 가드 필요), 방막기 5.1 부분 완료·성별 색 5.2 미착수, 캠퍼스별 코스 3.1 미착수, 현지납부 미납 4.2 미착수.
+
+### 2026-12-22 우선 6건 병렬 구현·배포 (브랜치 integ/1222-top6 → smeag-bay)
+- 워크플로: 6건을 git 워크트리로 병렬 구현하고 건별 리뷰. 통합 후 리뷰에서 나온 문제를 고침. 메인 폴더에 다른 세션의 센터 관리 작업(커밋 전)이 있어 별도 워크트리에서 통합·배포.
+- 권한: COMMISSION·COMMISSION RULES·EACH NATIONALITY·DORM LIST는 Lv10만. 기숙사현황은 Lv7 이상. 유학원 계정(Lv1~5)은 로그인하면 MY PAGE로만 감(모바일은 /?pc=1). 유학원 목록(agencies)은 Lv7에게 열되 계좌·커미션 칸은 Lv8 미만에게 빈값.
+- 통계: 공통 enrolledToday(오늘 재학 + NORMAL·EXTEND·HOLDING·HOLDINGUSE, 방막기 행 제외)로 POPULATION·POPULATION2·STDNT STATUS 숫자가 같아짐. STDNT Fullsize·Encanto·Capital을 실제 데이터로 만듦. Classic 메뉴는 숨김. 라이브 12-22 기준 재학 185명(ENCANTO 131, CAPITAL 54).
+- 인보이스: feebase 조회가 끝나기 전·실패 시 발행과 PDF 출력을 잠그고, 발행 직전에 recalc. 권한이 없는(Lv7) 경우는 예전처럼 화면값으로 출력. 등록 비용이 없으면 확인을 한 번만 받음.
+- 방막기: app.room_blocks.use_per(2인실용·3인실용) 추가(migration/schema/room_blocks_use_per_20261222.sql, 적용 완료). 가짜 학생 판별: uhak_id ^rooms?, 또는 이름 패턴(_twin/_triple/_single/_quad use, BLOCK, 방막기). 이 행은 통계에서 빼고 이름을 검정으로 표시. 이름 색은 남 파랑·여 빨강.
+- 코스: 캠퍼스를 고르면 그 캠퍼스 코스만 보임(유학원 신청 폼, 관리자·모바일 신규 등록 폼). 실제 등록 기준으로 캠퍼스 태그를 보정(56=공통, 93·167·171=ENCANTO, 169·170=CAPITAL). 여러 캠퍼스 등록 시 코멘트에 적어 달라는 안내 문구 추가.
+- 현지납부비: LOCAL FEE UNPAID 목록(연장 시작 전·납부 기록 없음, Lv8 이상)과 학생 상세 배지. pay_* 입력이 2020년 이후 0건이라 판정 기준은 원장님 확인이 필요함.
+- 라이브 검증(Playwright): master·admin1·subadmin·manager 네 계정 모두 메뉴가 레벨대로 보였고, Lv7의 commission·localfee 요청은 403, 페이지 오류 0건. 배포 smeag-a1nmadnwk → 별칭 smeag-bay.
