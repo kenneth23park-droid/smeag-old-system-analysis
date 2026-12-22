@@ -1823,7 +1823,7 @@ function paintStd(){const box=document.getElementById('stdBody');if(!box)return;
   const docCells=i=>`<td><button class="btn xs" data-doc="log" data-i="${i}">${T('상담이력','Log')}</button></td><td><button class="btn xs" data-doc="medical" data-i="${i}">${T('진단서','Medical')}</button></td><td><button class="btn xs" data-doc="consent" data-i="${i}">${T('동의서','Consent')}</button></td><td><button class="btn xs" data-doc="report" data-i="${i}">${T('성적표','Report')}</button></td>`;
   const rsReady=!!(REAL&&REAL.roomstat&&REAL.roomstat.groups)||_stdRsGaveUp;   // 배치도 도착 전엔 '방배정' 대신 로딩 표시(오판 방지)
   const roomCell=(r,i)=>{const rm=dormLegacy(stuRoom(r));return rm?`<td class="mono rmc">${esc(rm)}</td>`:!rsReady?`<td class="mono" style="color:var(--dim)" title="${esc(T('기숙사 배치 불러오는 중','Loading dorm data'))}">…</td>`:`<td><button class="btn xs std-assign" data-sact="move" data-i="${i}" style="color:var(--male);border-color:var(--male)">${T('방배정','Assign')}</button></td>`;};
-  const tb=pg.map((r,i)=>`<tr data-i="${i}"${stuIsPinned(r)?' class="std-new" style="background:color-mix(in srgb,var(--accent) 12%,var(--surface))" title="'+esc(T('방금 신규 등록','Just registered'))+'"':''}>${bulk?`<td><input type="checkbox" class="std-sel" data-sid="${escA(r[18]||'')}"${r[18]&&stdState.sel.has(+r[18])?' checked':''}${r[18]?'':' disabled'}></td>`:''}<td>${esc(r[0])||'—'}</td><td class="mono">${(r[1]||'').toUpperCase()}</td><td class="std-name" data-i="${i}" title="클릭 → 상세정보 · ${esc(r[2])}">${esc(r[2])}</td><td class="std-kor" title="${esc(r[3]||'')}">${r[3]?esc(r[3]):'—'}</td><td class="mono" title="${esc(r[17]||'')}">${dL(r[17])}</td><td class="num mono">${manAgeCell(r,true)}</td><td><span class="pill ${(r[5]||'').toUpperCase()==='F'?'female':'male'}">${(r[5]||'').toUpperCase()==='F'?'F':'M'}</span></td><td class="mono">${dL(r[6])}</td><td class="mono">${dL(r[7])}</td><td class="mono">${dL(r[8])}</td><td class="mono" style="color:var(--female);font-weight:700">${stdState.pickup?dL(r[7]):'—'}</td><td class="mono">${dL(r[9])}</td><td class="mono">${periW(r[10])}</td><td><span class="pill ${condPill(r[11])}">${condLegacy(r[11])}</span></td><td title="${esc(r[12]||'')}">${r[12]?esc(courseNameOf(r[12])):'—'}</td>${roomCell(r,i)}${stdState.actions?actCell(i)+docCells(i):''}</tr>`).join('');
+  const tb=pg.map((r,i)=>`<tr data-i="${i}"${stuIsPinned(r)?' class="std-new" style="background:color-mix(in srgb,var(--accent) 12%,var(--surface))" title="'+esc(T('방금 신규 등록','Just registered'))+'"':''}>${bulk?`<td><input type="checkbox" class="std-sel" data-sid="${escA(r[18]||'')}"${r[18]&&stdState.sel.has(+r[18])?' checked':''}${r[18]?'':' disabled'}></td>`:''}<td>${esc(r[0])||'—'}</td><td class="mono">${(r[1]||'').toUpperCase()}</td><td class="std-name" data-i="${i}" title="클릭 → 상세정보 · ${esc(r[2])}">${esc(r[2])}${isTestRow(r)?' <span class="pill" style="font-size:10px;padding:0 5px;border:1px solid var(--dim);color:var(--dim)" title="'+esc(T('테스트 데이터 — 통계 제외','Test data — excluded from stats'))+'">TEST</span>':''}</td><td class="std-kor" title="${esc(r[3]||'')}">${r[3]?esc(r[3]):'—'}</td><td class="mono" title="${esc(r[17]||'')}">${dL(r[17])}</td><td class="num mono">${manAgeCell(r,true)}</td><td><span class="pill ${(r[5]||'').toUpperCase()==='F'?'female':'male'}">${(r[5]||'').toUpperCase()==='F'?'F':'M'}</span></td><td class="mono">${dL(r[6])}</td><td class="mono">${dL(r[7])}</td><td class="mono">${dL(r[8])}</td><td class="mono" style="color:var(--female);font-weight:700">${stdState.pickup?dL(r[7]):'—'}</td><td class="mono">${dL(r[9])}</td><td class="mono">${periW(r[10])}</td><td><span class="pill ${condPill(r[11])}">${condLegacy(r[11])}</span></td><td title="${esc(r[12]||'')}">${r[12]?esc(courseNameOf(r[12])):'—'}</td>${roomCell(r,i)}${stdState.actions?actCell(i)+docCells(i):''}</tr>`).join('');
   box.innerHTML=`${bulk?stdBulkBar():''}<div class="twrap"><table class="grid">${cols}<tbody>${tb}</tbody></table></div>
   <div class="pager"><button class="btn" id="pgFirst" ${s.page<=0?'disabled':''}>«</button><button class="btn" id="pgPrev" ${s.page<=0?'disabled':''}>◀</button>
   <span class="pginfo">페이지 <b>${s.page+1}</b> / ${pages.toLocaleString()} · 결과 <b>${f.length.toLocaleString()}</b>건</span>
@@ -1930,6 +1930,14 @@ function _sfRows(){return (REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||nul
 //  규칙(api/data.js isRoomBlocker 와 동일): 유학원(col0)='room'(대소문자 무시)
 //  또는 EN/KOR 이름(col2·col3)에 '_twin use'·'_triple use'·'_single use'·'_quad use'(오타 sue 포함)·BLOCK/BLOCKING·'방막기'.
 const RB_NAME_RE=/(^|[\s_(\-])(twin|triple|single|quad)\s*(use|sue)\b|\bblock(ing|ed)?\b|방\s*막기/i;
+// 테스트 데이터 판별(12-23, 원장님 교육 11.2·11.3) — 데이터는 그대로 두고 학생 수·통계·미배정 팝업에서만 제외, 목록엔 TEST 표시
+//  ① 테스트 유학원 계정 ② 신전산 시험 등록(#900000001·002·004) ③ 이름에 홍길동/gil dong
+const TEST_AGENCIES=['test','test2','test7','test77','test111','test777','test1345','test8888','testagency','testuhak','testuhak_ch','testuhak_jp','reytest2','cebusme5'];
+const TEST_SIDX=[900000001,900000002,900000004];
+const TEST_NAME_RE=/홍길동|gil\s*-?dong/i;
+function isTestRow(r){if(!r)return false;const a=String(r[0]==null?'':r[0]).trim().toLowerCase();if(TEST_AGENCIES.indexOf(a)>=0)return true;
+  if(TEST_SIDX.indexOf(+r[18])>=0)return true;return TEST_NAME_RE.test(String(r[2]||''))||TEST_NAME_RE.test(String(r[3]||''));}
+function isStatExcluded(r){return isRoomBlocker(r)||isTestRow(r);}
 function isRoomBlocker(row){if(!row)return false;
   if(/^rooms?\b/i.test((''+(row[0]==null?'':row[0])).trim()))return true;
   return RB_NAME_RE.test(''+(row[2]||''))||RB_NAME_RE.test(''+(row[3]||''));}
@@ -1949,7 +1957,7 @@ function _crossNationCampus(SF,statusSet){
   const NATS=['KOR','CHI','JAP','TWA','VTN','THA','RUS','MGL','OM','ETC'];
   const CL=_campList(),camps=CL.concat(['기타']);
   const M={};NATS.forEach(n=>{M[n]={};camps.forEach(c=>M[n][c]=0);});
-  SF.forEach(r=>{if(isRoomBlocker(r))return;if(statusSet&&!statusSet.includes((r[11]||'').toLowerCase()))return;
+  SF.forEach(r=>{if(isStatExcluded(r))return;if(statusSet&&!statusSet.includes((r[11]||'').toLowerCase()))return;
     let n=(r[1]||'').toUpperCase();if(NATS.indexOf(n)<0)n='ETC';
     M[n][_campNorm(r[14],CL)]++;});
   const cols=['국적'].concat(camps).concat(['합계']);
@@ -1962,7 +1970,7 @@ function _crossNationCampus(SF,statusSet){
 const STAT_ACTIVE=['normal','extend','holding','holdinguse'];
 function _statToday(){return new Date(Date.now()+8*3600e3).toISOString().slice(0,10);} // Asia/Manila(UTC+8)
 function enrolledToday(SF,campus){const t=_statToday(),ok=d=>/^\d{4}-\d\d-\d\d$/.test(d||'');
-  return (SF||[]).filter(r=>{if(isRoomBlocker(r))return false;if(STAT_ACTIVE.indexOf((r[11]||'').toLowerCase())<0)return false;
+  return (SF||[]).filter(r=>{if(isStatExcluded(r))return false;if(STAT_ACTIVE.indexOf((r[11]||'').toLowerCase())<0)return false;
     const b=r[8],e=r[9];if(!ok(b)||!ok(e)||b>t||e<t)return false;
     return !campus||_campNorm(r[14])===campus;});}
 const STAT_URLS={'student_population.php':1,'student_population2.php':1,'student_present2.php':1,
@@ -1979,7 +1987,7 @@ function _courseWeekMatrix(SF){
   const B=[['1-2주',1,2],['3-4주',3,4],['5-8주',5,8],['9-12주',9,12],['13주+',13,999]];
   const CL=_campList(),camps=CL.concat(['기타']);
   const M={};camps.forEach(c=>M[c]=B.map(()=>0));
-  SF.forEach(r=>{if(isRoomBlocker(r))return;const c=_campNorm(r[14],CL);const w=parseInt(r[10])||0;const bi=B.findIndex(b=>w>=b[1]&&w<=b[2]);if(bi<0)return;M[c][bi]++;});
+  SF.forEach(r=>{if(isStatExcluded(r))return;const c=_campNorm(r[14],CL);const w=parseInt(r[10])||0;const bi=B.findIndex(b=>w>=b[1]&&w<=b[2]);if(bi<0)return;M[c][bi]++;});
   const cols=['CAMPUS'].concat(B.map(b=>b[0])).concat(['합계']);
   const rows=camps.map(c=>{const a=M[c];return [c].concat(a).concat([a.reduce((x,y)=>x+y,0)]);});
   const tot=['합계'].concat(B.map(()=>0)).concat([0]);rows.forEach(r=>{for(let i=1;i<cols.length;i++)tot[i]+=r[i];});rows.push(tot);
@@ -2017,7 +2025,7 @@ function specDerived(url){
     case 'student_present2-capital.php': // STDNT Capital
       return SF?_campusEnrolledList(SF,STAT_URLS[url]):null;
     case 'student_register.php':{ // REGISTER STATS — 등록월별 신규/누적
-      if(!SF)return null;const cnt={};SF.forEach(r=>{if(isRoomBlocker(r))return;const d=((r[6]||r[8])||'').slice(0,7);if(/^\d{4}-\d\d$/.test(d))cnt[d]=(cnt[d]||0)+1;});
+      if(!SF)return null;const cnt={};SF.forEach(r=>{if(isStatExcluded(r))return;const d=((r[6]||r[8])||'').slice(0,7);if(/^\d{4}-\d\d$/.test(d))cnt[d]=(cnt[d]||0)+1;});
       const keys=Object.keys(cnt).sort();let cum=0;const rows=keys.map(k=>{cum+=cnt[k];return [k,cnt[k],cum];});
       return {cols:['등록월','신규등록','누적'],rows:rows.reverse()};}
     case 'student_list3_en2.php': // MC Report 2 — 캠퍼스×주차 매트릭스
@@ -3087,7 +3095,7 @@ window.unasLoginPopup=async function(lvl){
     if(Number(window.SMEAG_LV||0)<7)return;                       // 기다리는 사이 로그아웃
     const all=unasRows();if(!Array.isArray(all))return;
     const ok=d=>/^\d{4}-\d\d-\d\d$/.test(d||'');
-    const list=all.filter(o=>(''+(o.r[11]||'')).toLowerCase()==='normal'&&!unasIsVirtual(o.r)&&!isRoomBlocker(o.r))
+    const list=all.filter(o=>(''+(o.r[11]||'')).toLowerCase()==='normal'&&!unasIsVirtual(o.r)&&!isStatExcluded(o.r))
       .sort((a,b)=>{const x=ok(a.r[8])?a.r[8]:'9999',y=ok(b.r[8])?b.r[8]:'9999';return x<y?-1:x>y?1:0;});
     if(!list.length||document.getElementById('unasPop'))return;
     try{sessionStorage.setItem(UNAS_POP_SHOWN,key);}catch(_){}
@@ -6386,7 +6394,7 @@ function natStatRows(){
   const y=String(new Date().getFullYear());if(!NAT_ST.from)NAT_ST.from=y+'-01';if(!NAT_ST.to)NAT_ST.to=y+'-12';
   const CL=_campList(),selC=NAT_ST.campus?_campNorm(NAT_ST.campus,CL):'';
   return ((REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[]).filter(r=>{
-    if(isRoomBlocker(r))return false;const st=String(r[11]||'').toLowerCase();if(st!=='normal'&&st!=='extend')return false;
+    if(isStatExcluded(r))return false;const st=String(r[11]||'').toLowerCase();if(st!=='normal'&&st!=='extend')return false;
     const ym=String((NAT_ST.basis==='start'?r[8]:r[6])||'').slice(0,7);if(!/^\d{4}-\d\d$/.test(ym))return false;
     if(NAT_ST.from&&ym<NAT_ST.from)return false;if(NAT_ST.to&&ym>NAT_ST.to)return false;
     return !selC||_campNorm(r[14],CL)===selC;});}
@@ -6444,7 +6452,7 @@ R.agencystat=function(m){
   var title=mode==='nat'?T('유학원별 국적 통계','Agency × Nationality'):(/stat33/.test(u)?T('대표 유학원 통계','Group Record'):T('지사 유학원 통계','Branch Record'));
   var hdr='<div class="ph"><h1>'+title+'</h1><span class="sub">'+T('유학원별 집계(studentsFull 파생)','Per-agency stats (derived)')+'</span><span class="url">'+esc(u)+'</span>'
     +'<span class="actions" style="margin-left:auto">'+(REAL&&REAL.studentsFull?REALBADGE:'')+'</span></div>';
-  var SF=((REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[]).filter(function(r){return !isRoomBlocker(r);}); // 방막기 가짜 학생 제외(5.1)
+  var SF=((REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[]).filter(function(r){return !isStatExcluded(r);}); // 방막기 가짜 학생 제외(5.1)
   if(!SF.length)return hdr+'<div class="card pad" style="color:var(--dim)">'+T('데이터 없음','No data')+'</div>';
   var byA={};
   if(mode==='nat')return hdr+natStatHtml();
@@ -8793,7 +8801,7 @@ const MC1_ST={page:0,per:50,q:null};
 function mc1Segments(){
   const sf=_sfRows()||[];const out=[];
   sf.forEach((r,ri)=>{
-    const b=r[8];if(!lgYmd(b)||isRoomBlocker(r))return;
+    const b=r[8];if(!lgYmd(b)||isStatExcluded(r))return;
     const st=String(r[11]||'');if(st==='cancel'||st==='paycancel')return;
     let cs=String(r[33]||'').split(',').map(s=>s.trim()).filter(Boolean);
     let ws=String(r[34]||'').split(',').map(s=>s.trim());
