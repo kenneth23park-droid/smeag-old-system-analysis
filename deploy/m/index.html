@@ -290,6 +290,7 @@ const MVPARTS_LG5={
   'student_population.php':['students'], 'student_population2.php':['students'], 'student_present2.php':['students'],
   'student_present2-rey.php':['students'], 'student_present2-sparta.php':['students'], 'student_present2-capital.php':['students'],
   'local_fee_unpaid':['localfee'],   // 4.2 현지납부비 미납(연장 전) — 직원 Lv8+ 전용 조각
+  'uhak_agency_stat34.php':['students','agencies'],   // EACH NATIONALITY 신규/연장/합계(2026-12-23, 데스크톱 natStatTable 과 같은 기준)
 };
 // 방막기용 가짜 학생 판별(데스크톱 isRoomBlocker 와 같은 규칙) — 통계 제외·이름 검정
 //  유학원(col0)='room' 또는 이름에 '_twin use'·'_triple use'·'_single use'·'_quad use'(sue 오타)·BLOCK/BLOCKING·'방막기'
@@ -349,7 +350,25 @@ function mvLg5Table(url){
         if(cur>=from)out.push([cur,cN(c)+(cs.length>1?' ('+(k+1)+'/'+cs.length+')':''),camp==='SPARTA'?'ENCANTO':camp,end,w?String(w):'',r[2]||r[3],String(r[1]||'').toUpperCase(),agN(r[0]),r[18]]);
         if(next)cur=next;});});
     out.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
-    return {cols:['START','COURSE','CAMPUS','END','WEEK','NAME','NAT','AGENCY','ID'],rows:out};}
+    // 코스별 인원(6.5) — 캠퍼스마다 같은 형식(CAPITAL·ENCANTO 는 0명이어도 표시)
+    const cc={CAPITAL:{},ENCANTO:{}};out.forEach(x=>{const c=x[2]||'—',k=String(x[1]).replace(/ \(\d+\/\d+\)$/,'');(cc[c]=cc[c]||{})[k]=(cc[c][k]||0)+1;});
+    const sum=Object.keys(cc).map(c=>{const ks=Object.keys(cc[c]).sort();return c+': '+(ks.length?ks.map(k=>k+' '+cc[c][k]).join(' · '):'0');}).join(' | ');
+    return {cols:['START','COURSE','CAMPUS','END','WEEK','NAME','NAT','AGENCY','ID'],rows:out,
+      basis:mvT('최근 30일 이후 시작 코스 구간 · 코스별 인원 — ','Course segments starting within the last 30 days · students by course — ')+sum};}
+  if(url==='uhak_agency_stat34.php'){if(!sf)return null;
+    // 올해(등록일 기준) 상태 NORMAL=신규 · EXTEND=연장 · 방막기 제외 — 국가별 행 + 캠퍼스별 행(검색창에 NATION/CAMPUS 로 좁힘)
+    const y=String(new Date().getFullYear()),NL=['KOR','CHI','JAP','TWA','VTN','THA','RUS','MGL','OM','ETC'];
+    const campOf=c=>{c=String(c||'').toUpperCase();return c.includes('SPARTA')||c.includes('ENCANTO')?'ENCANTO':(c||'ETC');};
+    const A={NATION:{},CAMPUS:{}};
+    sf.forEach(r=>{if(mvIsRoomBlocker(r))return;const st=String(r[11]||'').toLowerCase();if(st!=='normal'&&st!=='extend')return;
+      if(String(r[6]||'').slice(0,4)!==y)return;const w=parseInt(r[10],10)||0;let n=String(r[1]||'').toUpperCase();if(NL.indexOf(n)<0)n='ETC';
+      [['NATION',n],['CAMPUS',campOf(r[14])]].forEach(([v,k])=>{const o=A[v][k]||(A[v][k]=[0,0,0,0]);if(st==='extend'){o[2]++;o[3]+=w;}else{o[0]++;o[1]+=w;}});});
+    const rows=[];['NATION','CAMPUS'].forEach(v=>{const ks=Object.keys(A[v]).sort((a,b)=>v==='NATION'?NL.indexOf(a)-NL.indexOf(b):a.localeCompare(b));const t=[0,0,0,0];
+      ks.forEach(k=>{const o=A[v][k];o.forEach((x,i)=>t[i]+=x);rows.push([v,k,o[0],o[1],o[2],o[3],o[0]+o[2],o[1]+o[3]].map(String));});
+      rows.push([v,'TOTAL',t[0],t[1],t[2],t[3],t[0]+t[2],t[1]+t[3]].map(String));});
+    return {cols:['VIEW','KEY','NEW #','NEW WKS','EXT #','EXT WKS','TOTAL #','TOTAL WKS'],rows,
+      basis:mvT(y+'년 등록일 기준 · NORMAL=신규 · EXTEND=연장 · 방막기 제외 (기간·시작일 기준 변경은 데스크톱)',
+        y+' by apply date · NORMAL=New · EXTEND=Extension · room blocks excluded (period/start-date basis on desktop)')};}
   if(url==='uhak_agency_list2.php'){if(!ags)return null;
     return {cols:['AGENCY NAME','WEIGHT','ID','CATE','ADDRESS','CONSULTANT','CELL','OFFICE'],
       rows:ags.filter(a=>a.open_flag!==2).sort((a,b)=>b.students-a.students).map(a=>[a.name,String(a.students),a.id,a.cate,a.addr,a.consultant,a.cell,a.office])};}
@@ -3213,35 +3232,75 @@ window.M_table = (function(){
   };
 
   // ================= M_admission =================
+  // 입학 가능일(2026-12-23, 5.K1) — 데스크톱 R.admission 과 같은 API(/api/admission)
+  //  조회 = 신전산 저장값 우선, 없으면 legacy.room_date 값 · 저장 = Lv8+ · 버튼 잠금 + 멱등키(성공 시에만 새 키)
+  var MADM = {data:null, err:'', loading:false, idem:null, busy:false};
+  function madmLoad(root){
+    MADM.loading = true; MADM.err = '';
+    fetch('/api/admission',{credentials:'same-origin'}).then(function(r){return r.json().catch(function(){return {ok:false,error:'HTTP '+r.status};});})
+      .then(function(j){ if(j&&j.ok) MADM.data=j; else MADM.err=(j&&(j.message||j.error))||'error'; })
+      .catch(function(e){ MADM.err=String((e&&e.message)||e); })
+      .then(function(){ MADM.loading=false; if(root&&root.isConnected){ root.innerHTML=window.M_admission({}); window.M_admission.init(root); } });
+  }
   window.M_admission = function(ctx){
-    var refCount = null, refLabel = '';
-    try{
-      if(REAL && REAL.studentsFull && REAL.studentsFull.rows){ refCount = REAL.studentsFull.rows.length; refLabel = '등록일 보유 학생 레코드'; }
-      else if(REAL && REAL.meta && REAL.meta.student_info_total){ refCount = REAL.meta.student_info_total; refLabel = '전체 재학생'; }
-    }catch(_){}
-
-    var countHtml = (refCount!=null)
-      ? '<div class="mv-adm-stat"><div class="mv-adm-num" style="font-variant-numeric:tabular-nums">'+Number(refCount).toLocaleString()+'</div><div class="mv-adm-numlbl">'+esc2(refLabel)+'</div></div>'
-      : '<div class="mv-adm-ph">연결된 입학일 데이터셋이 없습니다.<br><span>No admission dataset bound.</span></div>';
-
-    return ''
-      + '<div class="mv-sec mv-adm">'
-      +   '<div class="mv-adm-card">'
-      +     '<div class="mv-adm-title">입학일 관리 <span>Admission Date</span></div>'
-      +     '<div class="mv-adm-badge">읽기 전용 · Read-only reference</div>'
-      +     countHtml
-      +     '<div class="mv-adm-body">'
-      +       '<p>레거시 관리자의 <b>입학일(등록일)</b> 기준으로 학생의 연수 시작·종료 일정과 픽업·객실 배정을 산출합니다.</p>'
-      +       '<p>The admission (registration) date anchors each student’s course window, pickup schedule, and room assignment.</p>'
-      +       '<ul class="mv-adm-list">'
-      +         '<li>기준 필드 Source · <code>등록일</code> (studentsFull col 6)</li>'
-      +         '<li>파생 Derived · 시작일·종료일·기간(주)</li>'
-      +         '<li>변경 Edit · 신전산 등록/수정 화면에서만 처리 (여기선 조회 전용)</li>'
-      +       '</ul>'
-      +       '<div class="mv-adm-note">본 화면은 참고용 설명 카드입니다. 실제 입학일 수정은 원본 시스템을 침해하지 않습니다.<br><span>Reference only — source records are never modified here.</span></div>'
-      +     '</div>'
-      +   '</div>'
+    var head = '<div class="mv-adm-title">'+esc(mvT('입학 가능일','Admission Date'))+' <span>smeag_admissiondate.php</span></div>';
+    if(!MADM.data){
+      return '<div class="mv-sec mv-adm"><div class="mv-adm-card">'+head+'<div class="mv-adm-ph" data-madm-wait>'
+        +esc(MADM.err?mvT('불러오기 실패: ','Load failed: ')+MADM.err:mvT('불러오는 중…','Loading…'))+'</div></div></div>';
+    }
+    var D = MADM.data, can = !!D.can_edit, camps = [];
+    try{ (typeof centerList==='function'?centerList({activeOnly:true}):[]).forEach(function(c){var n=String(c.name||'').toUpperCase(); if(n&&camps.indexOf(n)<0)camps.push(n);}); }catch(_){}
+    (D.rows||[]).forEach(function(r){ if(camps.indexOf(r.campus)<0) camps.push(r.campus); });
+    if(!camps.length) camps=['CAPITAL','ENCANTO'];
+    var by = {}; (D.rows||[]).forEach(function(r){ by[r.campus+'|'+r.gender+'|'+r.capacity]=r; });
+    var dis = can?'':' disabled';
+    var html = '';
+    camps.forEach(function(c){
+      html += '<div class="mv-adm-card" style="margin-top:10px"><div class="mv-adm-title">'+esc(c)+'</div>';
+      [['M',mvT('남자','MALE')],['F',mvT('여자','FEMALE')]].forEach(function(g){
+        html += '<div style="font-weight:700;margin:8px 0 4px">'+esc(g[1])+'</div>';
+        [1,2,3,4].forEach(function(n){ var r = by[c+'|'+g[0]+'|'+n]||{};
+          html += '<div data-slot="'+esc(c+'|'+g[0]+'|'+n)+'" style="display:flex;gap:6px;align-items:center;margin:4px 0;flex-wrap:wrap">'
+            + '<b style="width:56px">'+esc(mvT(n+'인실',n+'-bed'))+'</b>'
+            + '<input type="date" class="adm-d" value="'+esc(r.avail_date||'')+'"'+dis+'>'
+            + '<input class="adm-n" value="'+esc(r.avail_note||'')+'" placeholder="'+esc(mvT('메모','note'))+'" style="width:90px"'+dis+'>'
+            + '<label style="font-size:11px"><input type="checkbox" class="adm-p"'+(r.published!==false&&r.campus?' checked':'')+dis+'> '+esc(mvT('공개','Public'))+'</label>'
+            + (r.source==='legacy'?'<span style="font-size:10px;opacity:.6">LEGACY</span>':'')
+            + '</div>'; });
+      });
+      html += '</div>';
+    });
+    var nt = D.notice||{};
+    return '<div class="mv-sec mv-adm"><div class="mv-adm-card">'+head
+      + '<div class="mv-adm-badge">'+esc(can?mvT('입력 가능 (Lv8+)','Editable (Lv8+)'):mvT('조회 전용','Read-only'))+'</div></div>'
+      + html
+      + '<div class="mv-adm-card" style="margin-top:10px;background:#fffbe6"><b>'+esc(mvT('공지사항','Notice'))+'</b>'
+      + '<textarea id="madmNotice" rows="4" style="width:100%;margin-top:6px"'+dis+'>'+esc(nt.body||'')+'</textarea></div>'
+      + (can?'<div style="margin:12px 0"><button class="mv-btn primary" id="madmSave" type="button">'+esc(mvT('저장','Save'))+'</button> <span id="madmMsg" style="font-size:12px"></span></div>':'')
+      + '<div class="mv-adm-note">'+esc(mvT('홈페이지 공개 주소(읽기 전용)','Homepage public URL (read-only)'))+': <code>'+esc(location.origin+'/api/admission?op=public')+'</code></div>'
       + '</div>';
+  };
+  window.M_admission.init = function(root){
+    if(!root) return;
+    if(!MADM.data){ if(!MADM.loading) madmLoad(root); return; }
+    var btn = root.querySelector('#madmSave'); if(!btn) return;
+    btn.onclick = function(){
+      if(MADM.busy) return;
+      var slots = Array.prototype.map.call(root.querySelectorAll('[data-slot]'), function(d){ var p=d.getAttribute('data-slot').split('|');
+        return {campus:p[0],gender:p[1],capacity:+p[2],avail_date:d.querySelector('.adm-d').value||'',avail_note:d.querySelector('.adm-n').value.trim(),published:d.querySelector('.adm-p').checked}; });
+      var msg = root.querySelector('#madmMsg');
+      MADM.busy = true; btn.disabled = true; msg.textContent = mvT('저장 중…','Saving…');
+      if(!MADM.idem) MADM.idem = 'admission:m:'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+      fetch('/api/admission',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({op:'save',slots:slots,notice:root.querySelector('#madmNotice').value,idem:MADM.idem})})
+        .then(function(r){return r.json().catch(function(){return {ok:false,message:'HTTP '+r.status};});})
+        .catch(function(e){return {ok:false,message:String((e&&e.message)||e)};})
+        .then(function(j){
+          MADM.busy = false; btn.disabled = false;
+          if(j&&j.ok){ MADM.idem=null; msg.textContent=mvT('저장 완료','Saved')+(j.replay?mvT(' (이미 처리됨)',' (already processed)'):''); MADM.data=null; madmLoad(root); }
+          else msg.textContent=(j&&(j.message||j.error))||mvT('저장 실패','Save failed');
+        });
+    };
   };
 })();
 
