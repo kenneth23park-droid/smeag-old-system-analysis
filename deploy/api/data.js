@@ -166,14 +166,14 @@ async function loadStudents(q, scope) {
           --   레거시 s_room 칸은 거의 비어 있어 "방배정" 버튼만 보이던 문제(2026-12-18) — 원본은 바꾸지 않고 응답에서만 채운다.
           _asg as (select distinct on (a.s_idx) a.s_idx asg_sid, coalesce(rc.g_name,'') || ' / ' || coalesce(rl.r_name,'') asg_lbl
                      from app.room_assignments a
-                     join legacy.room_list rl on rl.r_idx = a.r_idx
-                     left join legacy.room_category rc on rc.g_idx = rl.g_idx
+                     join app.v_room_list rl on rl.r_idx = a.r_idx
+                     left join app.v_room_category rc on rc.g_idx = rl.g_idx
                     where a.status in ('PENDING','CONFIRMED','ACTIVE') and a.s_idx is not null
                     order by a.s_idx, (a.status = 'ACTIVE') desc, a.start_date desc),
           _lr as (select distinct on (ri.s_idx) ri.s_idx lr_sid, coalesce(rc.g_name,'') || ' / ' || coalesce(rl.r_name,'') lr_lbl
                     from legacy.reserve_info ri
-                    join legacy.room_list rl on rl.r_idx = ri.r_idx
-                    left join legacy.room_category rc on rc.g_idx = rl.g_idx
+                    join app.v_room_list rl on rl.r_idx = ri.r_idx
+                    left join app.v_room_category rc on rc.g_idx = rl.g_idx
                    where ri.s_idx is not null
                    order by ri.s_idx, ri.s_date desc)
      select coalesce(uhak_id,'') a0, lower(coalesce(s_nation,'')) a1, coalesce(e_name,'') a2, coalesce(k_name,'') a3,
@@ -225,12 +225,12 @@ async function loadRoomstat(q, month) {
   const to = monthEnd(monthShift(month, +6));
   // 같은 커넥션이라 순차 실행(pg 클라이언트는 동시 쿼리 미지원)
   const cats = await q(`select g_idx, coalesce(g_name,'') g_name, coalesce(g_type,'C') g_type, coalesce(bldg_type,'') bldg_type
-         from legacy.room_category where g_display='Y' order by coalesce(g_order,9999), g_idx`);
+         from app.v_room_category where g_display='Y' order by coalesce(g_order,9999), g_idx`);
   const beds = await q(`select ri.g_idx, ri.i_idx, coalesce(ri.i_name,'') i_name, coalesce(ri.i_limit,0) i_limit,
               rl.r_idx, coalesce(rl.r_num,0) r_num
-         from legacy.room_info ri
-         join legacy.room_list rl on rl.i_idx = ri.i_idx and rl.r_state = 'Y'
-         join legacy.room_category rc on rc.g_idx = ri.g_idx and rc.g_display = 'Y'
+         from app.v_room_info ri
+         join app.v_room_list rl on rl.i_idx = ri.i_idx and rl.r_state = 'Y'
+         join app.v_room_category rc on rc.g_idx = ri.g_idx and rc.g_display = 'Y'
         where ri.i_state = 'Y'
         order by coalesce(rc.g_order,9999), ri.i_idx, rl.r_num, rl.r_idx`);
   // 예약: 일자행(room_reserve)을 예약단위(ri_idx)로 압축 → 구간 세그먼트. 이름은 별도 조회로 매핑.
@@ -283,13 +283,15 @@ async function loadRoomstat(q, month) {
   }
   const gender = { M: "m", F: "f" };
   const suffix = { M: "MALE", F: "FEMALE" };
+  const cnames = await centerNames(q);
   const groups = [];
   const byCat = new Map();
   for (const c of cats.rows) {
     const g = {
       name: c.g_name + " / " + (suffix[c.g_type] || "FAMILY"),
       gender: gender[c.g_type] || "fam",
-      bldg: c.bldg_type,          // E=CAPITAL권역 · S=ENCANTO권역
+      bldg: c.bldg_type,          // E=CAPITAL권역 · S=ENCANTO권역 · 신규 센터 code(BAY_DREAM 등)
+      center: cnames.get(String(c.bldg_type || "").toUpperCase()) || c.bldg_type || "",   // 센터 이름(app.centers)
       rooms: [],
     };
     byCat.set(c.g_idx, g);
@@ -402,8 +404,8 @@ async function loadStuCourse(q, name, sidx) {
               case when coalesce(m.pre_room,0)=0 then 'IN' when coalesce(m.next_room,0)=0 then 'OUT' else 'MOVE' end kind,
               coalesce(pc.g_name,'') pre_grp, coalesce(pl.r_name,'') pre_rm, coalesce(nc.g_name,'') next_grp, coalesce(nl.r_name,'') next_rm
          from legacy.room_move m
-         left join legacy.room_list pl on pl.r_idx = nullif(m.pre_room,0)  left join legacy.room_category pc on pc.g_idx = pl.g_idx
-         left join legacy.room_list nl on nl.r_idx = nullif(m.next_room,0) left join legacy.room_category nc on nc.g_idx = nl.g_idx
+         left join app.v_room_list pl on pl.r_idx = nullif(m.pre_room,0)  left join app.v_room_category pc on pc.g_idx = pl.g_idx
+         left join app.v_room_list nl on nl.r_idx = nullif(m.next_room,0) left join app.v_room_category nc on nc.g_idx = nl.g_idx
         where m.s_idx = any($1::int[])
         order by m.check_date, m.m_idx
         limit 60`, [ids]);
@@ -448,8 +450,8 @@ async function loadSchedule(q, from, to) {
             coalesce(pc.g_name,'') pre_grp, coalesce(pl.r_name,'') pre_rm, coalesce(nc.g_name,'') next_grp, coalesce(nl.r_name,'') next_rm
        from legacy.room_move m
        join app.v_student_info si on si.s_idx = m.s_idx
-       left join legacy.room_list pl on pl.r_idx = nullif(m.pre_room,0)  left join legacy.room_category pc on pc.g_idx = pl.g_idx
-       left join legacy.room_list nl on nl.r_idx = nullif(m.next_room,0) left join legacy.room_category nc on nc.g_idx = nl.g_idx
+       left join app.v_room_list pl on pl.r_idx = nullif(m.pre_room,0)  left join app.v_room_category pc on pc.g_idx = pl.g_idx
+       left join app.v_room_list nl on nl.r_idx = nullif(m.next_room,0) left join app.v_room_category nc on nc.g_idx = nl.g_idx
       where m.check_date between $1 and $2
         and (coalesce(pc.g_name,'') ~* $3 or coalesce(nc.g_name,'') ~* $3)
         and lower(coalesce(si.now_status,'')) not in ('cancel','paycancel')
@@ -1426,7 +1428,18 @@ const ELEC_SPIKE = 2000;          // 하루 검침 증가분 상한(정상 최�
 // 단 room_category.bldg_type 실측값은 5종(C/E/F/P/S)이다 — 레거시 셀렉트에 없는 F(SPARTA)·P(PREMIUM)도
 // ALL DORM 에는 포함되므로 표시명만 채워준다(i_state='Y' 836방 중 F 205 / P 는 비활성).
 const ELEC_CAMPUS = { E: "CAPITAL", S: "ENCANTO", C: "CLASSIC", F: "SPARTA", P: "PREMIUM" };
-const elecCampus = (b) => ELEC_CAMPUS[String(b || "").toUpperCase()] || "ETC";
+const elecCampus = (b, names) => (names && names.get(String(b || "").toUpperCase()))
+  || ELEC_CAMPUS[String(b || "").toUpperCase()] || "ETC";
+// 센터 이름(2026-12-22): app.centers(code = bldg_type) 가 기준 — 신전산에서 만든 센터(BAY_DREAM 등)도 이름이 나온다.
+//   비활성 센터(CLASSIC 등)도 과거 데이터 표시용으로 포함. 테이블 조회 실패 시 위 고정표(ELEC_CAMPUS)로 대체.
+async function centerNames(q) {
+  const m = new Map(Object.entries(ELEC_CAMPUS));
+  try {
+    const { rows } = await q(`select code, name from app.centers`);
+    for (const r of rows) m.set(String(r.code).toUpperCase(), r.name);
+  } catch (_) { /* 고정표 사용 */ }
+  return m;
+}
 
 // 기간 정규화: YYYY-MM-DD 두 개 → [from,to] (형식검증 + 뒤바뀜 교정 + 상한 클램프)
 // isYmd/ymd 는 data.js 기존 유틸(중복 정의 금지).
@@ -1493,17 +1506,18 @@ async function loadElecMeter(q, from, to, roomIdx) {
             coalesce(dd.used,0) used, coalesce(dd.spikes,0) spikes,
             a.avg_p, coalesce(a.max_p,0) max_p, coalesce(a.charge,0) charge,
             coalesce(a.last_by,'') last_by, coalesce(a.last_at,'') last_at
-       from legacy.room_info ri
-       left join legacy.room_category rc on rc.g_idx = ri.g_idx
+       from app.v_room_info ri
+       left join app.v_room_category rc on rc.g_idx = ri.g_idx
        left join a  on a.i_idx  = ri.i_idx
        left join dd on dd.i_idx = ri.i_idx
       where a.i_idx is not null or ri.i_state = 'Y'
       order by coalesce(dd.used,0) desc, ri.i_name`,
     [f, t, ELEC_SPIKE]);
 
+  const cnames = await centerNames(q);
   const rows = main.rows.map((r) => ({
     idx: r.idx, room: r.room, grp: r.grp, bldg: r.bldg,
-    campus: elecCampus(r.bldg), gtype: r.gtype, lim: Number(r.lim),
+    campus: elecCampus(r.bldg, cnames), gtype: r.gtype, lim: Number(r.lim),
     state: r.state, disp: r.disp,
     days: Number(r.days), daysG: Number(r.days_g), d0: r.d0, d1: r.d1,
     g0: Number(r.g0), g1: Number(r.g1), used: Number(r.used), spikes: Number(r.spikes),
@@ -1549,10 +1563,10 @@ async function loadElecMeter(q, from, to, roomIdx) {
 
 
 // ═══ Update Rooms(new) — 레거시 room_list-rey.php "View All Room Details" ═══════════
-//  · 소스: legacy.room_info(방 1,127실) + room_category(그룹명·성별·건물). 읽기 전용.
+//  · 소스: app.v_room_info(방 1,127실) + room_category(그룹명·성별·건물). 읽기 전용.
 //  · 방값 칸(i_pay*)은 레거시가 방마다 들고 있던 값 그대로 보여준다(비교용). 신전산의 기준 단가는
 //    app.tuition_price(kind='dorm', 연도별) 이고 화면 상단에서 그 표를 고친다 — 레거시 원본은 수정하지 않는다.
-//  · CENTER: bldg_type E=CAPITAL · S=ENCANTO · C=CLASSIC · F=SPARTA · P=PREMIUM (ELEC_CAMPUS 와 같은 규칙)
+//  · CENTER: bldg_type → app.centers.name (E=CAPITAL · S=ENCANTO · C=CLASSIC · F=SPARTA · P=PREMIUM · 신규 센터)
 async function loadRooms(q) {
   const { rows } = await q(
     `select i.i_idx, coalesce(g.g_name,'') g_name, coalesce(i.i_name,'') r_no, coalesce(i.i_limit,0) cap,
@@ -1561,15 +1575,16 @@ async function loadRooms(q) {
             coalesce(i.i_pay,0) kor, coalesce(i.i_pay_cn,0) chi, coalesce(i.i_pay_jp,0) jap,
             coalesce(i.i_pay_tw,0) twa, coalesce(i.i_pay_vt,0) vtn, coalesce(i.i_pay_etc,0) etc,
             upper(coalesce(i.i_state,'')) chk
-       from legacy.room_info i
-       left join legacy.room_category g on g.g_idx = i.g_idx
+       from app.v_room_info i
+       left join app.v_room_category g on g.g_idx = i.g_idx
       order by i.i_idx`);
   const SEX = { M: "MALE", F: "FEMALE", C: "FAMILY" };
+  const cnames = await centerNames(q);
   return {
     cols: ["ID", "CATEGORY", "R-NO", "CAPACITY", "SEX", "KOR", "CHI", "JAP", "TWA", "VTN", "ETC", "CENTER", "CHECK"],
     rows: rows.map((r) => [Number(r.i_idx), r.g_name, r.r_no, Number(r.cap), SEX[r.sex] || r.sex,
       Number(r.kor), Number(r.chi), Number(r.jap), Number(r.twa), Number(r.vtn), Number(r.etc),
-      ELEC_CAMPUS[r.bldg] || r.bldg || "", r.chk === "Y" ? "YES" : "no"]),
+      cnames.get(String(r.bldg || "").toUpperCase()) || r.bldg || "", r.chk === "Y" ? "YES" : "no"]),
   };
 }
 
@@ -1594,7 +1609,8 @@ const PART_STAMP = {
              || '/' || coalesce((select max(updated_at)::text from app.room_moves),'')
              || '/' || coalesce((select max(id) from app.room_assignments)::text,'')
              || '/' || coalesce((select max(updated_at)::text from app.room_assignments),'')
-             || '/' || coalesce((select max(id) from app.assignment_terminations)::text,'')`,
+             || '/' || coalesce((select max(id) from app.assignment_terminations)::text,'')
+             || '/' || coalesce((select max(id) from app.room_admin_log)::text,'')`,   // 센터·구역·방 변경(활성 NO 등)
   members: `coalesce((select max(mb_no) from cms.g4_member)::text,'')`,
   agencies: `coalesce((select max(mb_no) from cms.g4_member)::text,'')`,
   points: `coalesce((select max(po_id) from cms.g4_point)::text,'')`,
@@ -1605,8 +1621,10 @@ const PART_STAMP = {
   boards: `coalesce((select max(wr_id) from cms."g4_write_office_GAC")::text,'')
            || '/' || coalesce((select max(wr_id) from cms.g4_write_office_holding)::text,'')
            || '/' || coalesce((select max(wr_id) from cms.g4_write_office_share)::text,'')`,
-  elec: `coalesce((select max(re_idx) from legacy.room_elec)::text,'')`,
-  rooms: `coalesce((select count(*)::text || '/' || max(i_idx)::text from legacy.room_info),'')`,
+  elec: `coalesce((select max(re_idx) from legacy.room_elec)::text,'')
+          || '/' || coalesce((select max(id) from app.room_admin_log)::text,'')`,   // 센터 이름·방 활성 변경 반영
+  rooms: `coalesce((select count(*)::text || '/' || max(i_idx)::text from app.v_room_info),'')
+          || '/' || coalesce((select max(id) from app.room_admin_log)::text,'')`,
   // 미처리 경고칸(HAS_INVOICE)의 원천. 인보이스 발행은 student_info 를 건드리지 않아 si_ts/si_max 로는
   // 감지되지 않는다 — 넣지 않으면 발행 직후에도 캐시가 "미발행"을 계속 돌려준다.
   // (HAS_ROOM 의 원천 room_reserve 는 이미 rr_max 로 감지된다. 신전산 배정 app.room_assignments 는
@@ -1786,7 +1804,7 @@ export default async function handler(req, res) {
     const stamp = await loadStamp(q, allowed);
     // ":s2" = 응답 스키마 리비전. 필드가 바뀌면 올린다 — 스탬프는 데이터 변경만 반영하므로,
     //         배포 시점에 이미 열려 있던 탭이 메모리 ETag 로 304 를 받아 옛 스키마를 계속 쓰는 것을 막는다.
-    const version = stampVersion(stamp) + ":s7" + ":" + allowed.join(".") + (allowed.includes("roomstat") ? ":" + month : "")
+    const version = stampVersion(stamp) + ":s8" + ":" + allowed.join(".") + (allowed.includes("roomstat") ? ":" + month : "")
       + (allowed.includes("pickup") || allowed.includes("schedule") ? ":" + from + "_" + to : "")
       + (allowed.includes("elec") ? ":" + elecFrom + "_" + elecTo + "_" + elecRoom : "")
       + (allowed.includes("changelog") ? ":cl" + clSig(clF) : "")

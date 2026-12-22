@@ -1064,7 +1064,8 @@ const MENU={
     {k:'changelog',t:'BACK-UP LOG',u:'room_change_log.php',tag:'552K'},
     {k:'spec',t:'SME_BOARD',u:'bbs/board.php?bo_table=office_share',cols:['NO','TITLE','WRITER','DATE','VIEW']},
     {k:'admission',t:'Admission Date',u:'smeag_admissiondate.php'},
-    {k:'roomprice',t:'Update Rooms(new)',u:'room_list-rey.php',tag:'1,127실',note:'ROOM Price Update — 정원별 방값(학비표) + 전체 방 목록'},
+    {k:'roomprice',t:'Update Rooms(new)',u:'room_list-rey.php',tag:'1,127실',note:'ROOM Price Update — 정원별 방값(학비표) + 전체 방 목록 · 방 활성 YES/NO'},
+    {k:'centersadmin',t:'센터·구역·방 관리',u:'centers_rooms',ext:1,note:'신전산 전용 — 센터 생성·숨김(재활성화), 구역(센터·이름·성별·순서·표시), 방 생성(인실·호수·4주 금액) · 조회 직원, 저장 Lv9+'},
     {k:'spec',t:'DAYOFF / Scheduler',u:'scheduler_index(-all).php',ext:1,note:'매니저 휴무 월/주/일 캘린더'},
     {k:'pickup',t:'주간 픽업 리스트',u:'room_search2.php/pickup',tag:'주간',ext:1},
   ],
@@ -1240,7 +1241,7 @@ const LIVE_PARTS={
   tuition:['tuition'], elec:['elec'],
   // 레거시 빈 화면 5종(2026-12-17)
   paylist:['students','courses','agencies'], mcreport1:['students','courses','agencies'],
-  agencyaddr:['agencies'], agencyout:['agencies'], roomprice:['rooms'],
+  agencyaddr:['agencies'], agencyout:['agencies'], roomprice:['rooms'], centersadmin:['rooms'],
 };
 // 명세화면(k:'spec')은 레거시 URL 로 실제 화면이 갈리므로 URL 우선 매핑
 const LIVE_PARTS_URL={
@@ -1723,7 +1724,7 @@ function pendFiltersHtml() {
     <div class="field"><label>${T('누락유형', 'Missing type')}</label><select id="fPendType">`
     + opt('', T('전체', 'All')) + PEND_RULES.map(x => opt(x.id, T(x.ko, x.en))).join('') + `</select></div>
     <div class="field"><label>${T('국적', 'NAT')}</label><select id="fPendNat">${ddOpts(DICT.nation, 'ALL')}</select></div>
-    <div class="field"><label>${T('캠퍼스', 'CAMPUS')}</label><select id="fPendCampus"><option value="">${T('전체', 'All')}</option><option>ENCANTO</option><option>CLASSIC</option><option>CAPITAL</option></select></div>
+    <div class="field"><label>${T('캠퍼스', 'CAMPUS')}</label><select id="fPendCampus"><option value="">${T('전체', 'All')}</option>${centerOpts({})}</select></div>
     <div class="field"><label>${T('등록일 FROM', 'APPLY from')}</label><input id="fPendFrom" type="date" value="${escA(s.from)}"></div>
     <div class="field"><label>${T('등록일 TO', 'APPLY to')}</label><input id="fPendTo" type="date" value="${escA(s.to)}"></div>
     <div class="field" style="max-width:120px"><label>${T('경과 N일', 'Stale N days')}</label><input id="fPendN" type="number" min="1" max="365" value="${escA(String(s.n))}"></div>
@@ -1842,26 +1843,34 @@ const STUPROJ={
 };
 // ─── 파생 데이터 계층 — 임베드 데이터(studentsFull·deposits·기존테이블)로 미크롤 메뉴를 실제 작동시킴 ───
 function _sfRows(){return (REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||null;}
-function _campNorm(c){c=(''+(c||'')).toUpperCase();
+// 캠퍼스 열: 기존 3개(과거 데이터·숨긴 CLASSIC 도 계속 집계) + app.centers 의 새 센터(예 BAY DREAM) + 기타
+//   SPARTA·PREMIUM 은 레거시 저장값 규칙상 ENCANTO 로 묶인다(_campNorm).
+function _campList(){const L=['ENCANTO','CLASSIC','CAPITAL'];
+  try{centerList().forEach(c=>{const n=String(c.name||'').trim().toUpperCase();
+    if(n&&n!=='SPARTA'&&n!=='PREMIUM'&&L.indexOf(n)<0)L.push(n);});}catch(_){}
+  return L;}
+function _campNorm(c,L){c=(''+(c||'')).toUpperCase();
   if(c.includes('ENCANTO')||c.includes('SPARTA'))return 'ENCANTO';
   if(c.includes('CLASSIC'))return 'CLASSIC';
-  if(c.includes('CAPITAL'))return 'CAPITAL';return '기타';}
+  if(c.includes('CAPITAL'))return 'CAPITAL';
+  const x=(L||_campList()).slice(3).find(n=>c.includes(n));return x||'기타';}
 function _mode(arr){const c={};let best='',bn=0;arr.forEach(x=>{if(!x)return;c[x]=(c[x]||0)+1;if(c[x]>bn){bn=c[x];best=x;}});return best||'—';}
 function _crossNationCampus(SF,statusSet){
   const NATS=['KOR','CHI','JAP','TWA','VTN','THA','RUS','MGL','OM','ETC'];
-  const M={};NATS.forEach(n=>M[n]={ENCANTO:0,CLASSIC:0,CAPITAL:0,'기타':0});
+  const CL=_campList(),camps=CL.concat(['기타']);
+  const M={};NATS.forEach(n=>{M[n]={};camps.forEach(c=>M[n][c]=0);});
   SF.forEach(r=>{if(statusSet&&!statusSet.includes((r[11]||'').toLowerCase()))return;
     let n=(r[1]||'').toUpperCase();if(NATS.indexOf(n)<0)n='ETC';
-    M[n][_campNorm(r[14])]++;});
-  const cols=['국적','ENCANTO','CLASSIC','CAPITAL','기타','합계'];
-  const rows=NATS.map(n=>{const o=M[n];const s=o.ENCANTO+o.CLASSIC+o.CAPITAL+o['기타'];return [n,o.ENCANTO,o.CLASSIC,o.CAPITAL,o['기타'],s];});
-  const tot=['합계',0,0,0,0,0];rows.forEach(r=>{for(let i=1;i<=5;i++)tot[i]+=r[i];});rows.push(tot);
+    M[n][_campNorm(r[14],CL)]++;});
+  const cols=['국적'].concat(camps).concat(['합계']);
+  const rows=NATS.map(n=>{const a=camps.map(c=>M[n][c]);return [n].concat(a).concat([a.reduce((x,y)=>x+y,0)]);});
+  const tot=['합계'].concat(camps.map(()=>0)).concat([0]);rows.forEach(r=>{for(let i=1;i<cols.length;i++)tot[i]+=r[i];});rows.push(tot);
   return {cols,rows};}
 function _courseWeekMatrix(SF){
   const B=[['1-2주',1,2],['3-4주',3,4],['5-8주',5,8],['9-12주',9,12],['13주+',13,999]];
-  const camps=['ENCANTO','CLASSIC','CAPITAL','기타'];
+  const CL=_campList(),camps=CL.concat(['기타']);
   const M={};camps.forEach(c=>M[c]=B.map(()=>0));
-  SF.forEach(r=>{const c=_campNorm(r[14]);const w=parseInt(r[10])||0;const bi=B.findIndex(b=>w>=b[1]&&w<=b[2]);if(bi<0)return;M[c][bi]++;});
+  SF.forEach(r=>{const c=_campNorm(r[14],CL);const w=parseInt(r[10])||0;const bi=B.findIndex(b=>w>=b[1]&&w<=b[2]);if(bi<0)return;M[c][bi]++;});
   const cols=['CAMPUS'].concat(B.map(b=>b[0])).concat(['합계']);
   const rows=camps.map(c=>{const a=M[c];return [c].concat(a).concat([a.reduce((x,y)=>x+y,0)]);});
   const tot=['합계'].concat(B.map(()=>0)).concat([0]);rows.forEach(r=>{for(let i=1;i<cols.length;i++)tot[i]+=r[i];});rows.push(tot);
@@ -1964,7 +1973,7 @@ function stdView(cfg){
     <div class="field"><label>GENDER</label><select id="fSex"><option value="">ALL</option><option value="M">남 (M)</option><option value="F">여 (F)</option></select></div>
     <div class="field" style="max-width:110px"><label>AGE FROM</label><input id="fAgeF" type="number" min="0" max="99" placeholder="예 18"></div>
     <div class="field" style="max-width:110px"><label>AGE TO</label><input id="fAgeT" type="number" min="0" max="99" placeholder="예 40"></div>
-    <div class="field"><label>CAMPUS</label><select id="fCampus"><option value="">전체</option><option>ENCANTO</option><option>CLASSIC</option><option>CAPITAL</option></select></div>
+    <div class="field"><label>CAMPUS</label><select id="fCampus"><option value="">${T('전체','All')}</option>${centerOpts({cur:stdState.campus})}</select></div>
     <div class="field"><label>COURSE(연수코스)</label>
       <div class="msel" id="msCourse">
         <button type="button" class="msel-btn" id="fCourseBtn">${T('전체 코스','All courses')}</button>
@@ -2734,7 +2743,7 @@ function unasRows(){
 }
 function unasBase(){const all=unasRows();if(!all||all==='noflags')return all;const s=unasState;let f=all;
   if(!s.virt)f=f.filter(o=>!unasIsVirtual(o.r));
-  if(s.campus)f=f.filter(o=>(o.r[14]||'').toUpperCase().indexOf(s.campus)>=0);
+  if(s.campus)f=f.filter(o=>(o.r[14]||'').toUpperCase().indexOf(s.campus.toUpperCase())>=0);
   if(s.nat)f=f.filter(o=>(o.r[1]||'').toLowerCase()===s.nat.toLowerCase());
   if(s.sex)f=f.filter(o=>(o.r[5]||'').toUpperCase()===s.sex);
   if(s.q){const q=s.q.toLowerCase();f=f.filter(o=>[o.r[2],o.r[3],o.r[0],o.r[18]].some(v=>(''+(v||'')).toLowerCase().indexOf(q)>=0));}
@@ -2749,7 +2758,7 @@ R.unassigned=(m)=>`
     <span class="actions" style="margin-left:auto"><button class="btn" id="unasReload">${T('↻ 새로고침','↻ Refresh')}</button> <button class="btn primary" id="unasExcel">📊 EXCEL</button></span></div>
   <div class="kpis" id="unasKpis"></div>
   <div class="filters">
-    <div class="field"><label>${T('캠퍼스','CAMPUS')}</label><select id="unCampus"><option value="">${T('전체','All')}</option><option>ENCANTO</option><option>CLASSIC</option><option>CAPITAL</option></select></div>
+    <div class="field"><label>${T('캠퍼스','CAMPUS')}</label><select id="unCampus"><option value="">${T('전체','All')}</option>${centerOpts({})}</select></div>
     <div class="field"><label>${T('국적','NAT')}</label><select id="unNat">${ddOpts(DICT.nation,'ALL')}</select></div>
     <div class="field"><label>${T('성별','SEX')}</label><select id="unSex"><option value="">${T('전체','All')}</option><option value="M">M</option><option value="F">F</option></select></div>
     <div class="field"><label>${T('검색 (이름·유학원·SID)','Search (name · agency · SID)')}</label><input id="unQ" type="search" placeholder="${escA(T('이름 / 유학원','Name / agency'))}"></div>
@@ -3057,7 +3066,7 @@ R.roomstat=()=>{
   const occStore=[];  // 침대별 occ 리스트 저장(스크롤 시 이름 재계산에 사용) — 인덱스로 셀에 매핑
   let groups;
   if(REAL&&REAL.roomstat&&REAL.roomstat.groups){
-    groups=REAL.roomstat.groups.map(g=>({name:g.name,rooms:g.rooms.map(r=>({no:r.no,per:r.per,gender:r.gender,
+    groups=REAL.roomstat.groups.map(g=>({name:g.name,bldg:g.bldg,center:g.center,rooms:g.rooms.map(r=>({no:r.no,per:r.per,gender:r.gender,
       beds:(r.beds&&r.beds.length?r.beds:[{name:'',segs:[]}]).map(b=>{const oi=occStore.push(bedOcc(b.segs))-1;return {rid:(b.rid!=null?b.rid:''),name:(b.segs&&b.segs.length?bedName(b.segs):(b.name||'')),occ:oi,pat:realPat(b.segs),
         fut:(MOVE_IN[b.rid]||[]),out:(MOVE_OUT[b.rid]||[])};})}))}));
   }else{
@@ -3095,6 +3104,8 @@ R.roomstat=()=>{
     // CAPITAL 권역(bldg_type='E'): CAPITAL*·TEMPORARY·S hotel·Amethyst·Canberry·Citadines·Commercial·RECORD ROOM
     if(u.startsWith('CAPITAL')||/TEMPORARY|S ?HOTEL|AMETHYST|CANBERRY|CITADINES|COMMERCIAL|RECORD ROOM/.test(u))return 'CAPITAL';
     return 'ETC';};
+  // 구역의 bldg_type(app.centers.code)이 있으면 그것으로 센터를 판정(새 센터·재활성화 대응), 없으면 그룹명 규칙
+  const campusOfG=g=>(g&&(centerNameOfBldg(g.bldg)||String(g.center||'').toUpperCase()))||campusOf(g&&g.name);
   // '건물 / 성별' 의 공백 유무를 모두 허용(FEMALE 이 MALE 을 포함하므로 FEMALE·FAMILY 를 먼저 판정)
   const genderOf=n=>{const u=(n||'').toUpperCase();return /\/\s*FEMALE/.test(u)?'FEMALE':/\/\s*FAMILY/.test(u)?'FAMILY':/\/\s*MALE/.test(u)?'MALE':'';};
   const bldgOf=n=>(n||'').split('/')[0].trim(); // 그룹명 '건물(구분)/성별' 중 구분 부분(예 CAPITAL2, S hotel(H)_M)
@@ -3104,7 +3115,7 @@ R.roomstat=()=>{
     return gl?`${(bd||'').trim()} - ${gl}`:(bd||'').trim();};   // 구분 표기 구분자는 '-' (레거시 '/' 대신)
   // 구분(그룹) 필터 옵션: 현재 센터(+성별) 범위에 존재하는 distinct 그룹 전체명(선택 순서 유지)
   let grpOpts=[]; {let base=groups;
-    if(roomFilter.center&&roomFilter.center!=='ALL')base=base.filter(g=>campusOf(g.name)===roomFilter.center);
+    if(roomFilter.center&&roomFilter.center!=='ALL')base=base.filter(g=>campusOfG(g)===String(roomFilter.center).toUpperCase());
     if(roomFilter.gender&&roomFilter.gender!=='ALL')base=base.filter(g=>genderOf(g.name)===roomFilter.gender);
     const seen=new Set();base.forEach(g=>{const n=(g.name||'').trim();if(n&&!seen.has(n)){seen.add(n);grpOpts.push(n);}});}
   const rsReady=roomFilter.center&&roomFilter.gender&&roomFilter.group; // 센터+성별+그룹 선택 시 조회(방구분은 선택적 추가필터)
@@ -3113,7 +3124,7 @@ R.roomstat=()=>{
       // 임시방(TEMPORARY): 센터·성별 무관 · TEMPORARY 카테고리 전체
       groups=groups.filter(g=>/TEMPORARY/i.test(g.name));
     }else{
-    if(roomFilter.center!=='ALL')groups=groups.filter(g=>campusOf(g.name)===roomFilter.center);
+    if(roomFilter.center!=='ALL')groups=groups.filter(g=>campusOfG(g)===String(roomFilter.center).toUpperCase());
     if(roomFilter.gender!=='ALL')groups=groups.filter(g=>genderOf(g.name)===roomFilter.gender);
     if(roomFilter.group&&roomFilter.group!=='ALL')groups=groups.filter(g=>(g.name||'').trim()===roomFilter.group); // 구분(그룹) 선택 시 해당 그룹만(ALL=전체)
     if(roomFilter.per&&roomFilter.per!=='ALL')groups=groups.map(g=>({name:g.name,rooms:g.rooms.filter(r=>(''+(r.per||'')).replace(/[^0-9]/g,'')===roomFilter.per)})).filter(g=>g.rooms.length); // 방구분(인실)은 선택적
@@ -3234,7 +3245,7 @@ R.roomstat=()=>{
       <span><i style="background:#ca8a04"></i> ${T('공용 (FAMILY)','FAMILY')}</span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <select id="rsCenter" class="rs-ctrl" title="${T('센터','Center')}">${[['',T('::센터를 선택하세요::','::Select center::')],['ALL',T('전체 센터','All centers')],['ENCANTO','ENCANTO CENTER'],['CAPITAL','CAPITAL CENTER']].map(([v,l])=>`<option value="${v}" ${roomFilter.center===v?'selected':''}>${l}</option>`).join('')}</select>
+      <select id="rsCenter" class="rs-ctrl" title="${T('센터','Center')}">${[['',T('::센터를 선택하세요::','::Select center::')],['ALL',T('전체 센터','All centers')]].map(([v,l])=>`<option value="${v}" ${roomFilter.center===v?'selected':''}>${l}</option>`).join('')}${centerOpts({hiddenGroup:true,cur:roomFilter.center,val:c=>String(c.name).toUpperCase(),lab:c=>esc(String(c.name).toUpperCase())+' CENTER'+(c.active===false?' ('+T('숨김','hidden')+')':'')})}</select>
       <select id="rsGender" class="rs-ctrl" title="${T('성별','Gender')}">${[['',T('::성별을 선택하세요::','::Select gender::')],['ALL',T('전체 성별','All gender')],['MALE',T('남 (MALE)','MALE')],['FEMALE',T('여 (FEMALE)','FEMALE')],['FAMILY',T('공용 (FAMILY)','FAMILY')]].map(([v,l])=>`<option value="${v}" ${roomFilter.gender===v?'selected':''}>${l}</option>`).join('')}</select>
       <select id="rsGroup" class="rs-ctrl" title="${T('방구분(카테고리) — 레거시 room_gubun','Room category (legacy room_gubun)')}"${grpOpts.length?'':' disabled'}><option value="">${T('::방구분을 선택하세요::','::Select room category::')}</option><option value="ALL" ${roomFilter.group==='ALL'?'selected':''}>${T('방구분 전체 (SELECT ALL)','All categories (SELECT ALL)')}</option>${grpOpts.map(b=>`<option value="${esc(b)}" ${roomFilter.group===b?'selected':''}>${esc(grpLabel(b))}</option>`).join('')}</select>
       <select id="rsPer" class="rs-ctrl" title="${T('인실(정원)','Beds per room')}">${[['',T('::인실을 선택하세요::','::Select beds/room::')],['ALL',T('인실 전체','All bed counts')],['1',T('1인실','1-person')],['2',T('2인실','2-person')],['3',T('3인실','3-person')],['4',T('4인실','4-person')],['5',T('5인실','5-person')],['TEMP',T('임시방(TEMPORARY)','Temporary')]].map(([v,l])=>`<option value="${v}" ${roomFilter.per===v?'selected':''}>${l}</option>`).join('')}</select>
@@ -3256,7 +3267,7 @@ R.roomstat=()=>{
     <span><i style="background:var(--return);color:#fff">↗</i> →OUT ${T('이 방에서 나갈 예정','leaving')}</span>
   </div>
   <div class="twrap dorm-scroll" data-mstart="${centerStart}" data-mwidth="${centerWidth}" data-infow="${INFOW}" data-cellw="${CELLW}"><table class="gantt${dlab.on?' rs-dlab':''}" style="width:${INFOW+TOTAL*CELLW}px;--dlabop:${dlab.op/100};${CW.map((w,i)=>`--w${i}:${w}px`).join(';')}" data-gridw="${TOTAL*CELLW}">${colg}${head}${body}</table><div class="rs-botpad" aria-hidden="true"></div></div>`
-  :`<div class="rs-placeholder"><div class="rs-ph-ico">🏠</div><b>${T('센터 · 성별 · 그룹을 선택하세요','Select Center · Gender · Group')}</b><div class="rs-ph-sub">${T('상단에서 <b>센터</b>(ENCANTO·CAPITAL) · <b>성별</b> · <b>그룹</b> <b>3가지를 모두 선택</b>하면 배치도가 표시됩니다.<br>그룹은 <b>Select group</b>에서 특정 그룹 또는 <b>전체 그룹(SELECT ALL)</b> 선택 · 방구분(인실)은 선택적 추가필터 · 초기엔 전체를 불러오지 않아 빠릅니다 · 연월/검색 병행.','Select all <b>3</b> — <b>Center</b>(ENCANTO·CAPITAL) · <b>Gender</b> · <b>Group</b> — to show the batch calendar.<br>Group: pick a specific one or <b>All groups (SELECT ALL)</b> · Room type is an optional filter · nothing loaded initially for speed · year-month & search supported.')}</div></div>`}
+  :`<div class="rs-placeholder"><div class="rs-ph-ico">🏠</div><b>${T('센터 · 성별 · 그룹을 선택하세요','Select Center · Gender · Group')}</b><div class="rs-ph-sub">${T('상단에서 <b>센터</b>('+esc(centerList({activeOnly:true}).map(c=>c.name).join('·'))+') · <b>성별</b> · <b>그룹</b> <b>3가지를 모두 선택</b>하면 배치도가 표시됩니다.<br>그룹은 <b>Select group</b>에서 특정 그룹 또는 <b>전체 그룹(SELECT ALL)</b> 선택 · 방구분(인실)은 선택적 추가필터 · 초기엔 전체를 불러오지 않아 빠릅니다 · 연월/검색 병행.','Select all <b>3</b> — <b>Center</b>('+esc(centerList({activeOnly:true}).map(c=>c.name).join('·'))+') · <b>Gender</b> · <b>Group</b> — to show the batch calendar.<br>Group: pick a specific one or <b>All groups (SELECT ALL)</b> · Room type is an optional filter · nothing loaded initially for speed · year-month & search supported.')}</div></div>`}
   <div class="note" style="margin-top:12px">${REAL&&REAL.roomstat?REALBADGE+' ':''}${T('레거시 <span class="mono">room_stat3.php</span> 방×일자 배치 캘린더 — <b>선택월 ±6개월(13개월)</b> 표시, 월 클릭 시 <b>그 달 1일이 좌측 고정열 바로 옆으로</b> 정렬 · 좌우 스크롤 · <b>틀 고정</b> · <b>셀 클릭→입/퇴실·방배정·방변경</b>.','Legacy <span class="mono">room_stat3.php</span> room×date calendar — shows <b>±6 months</b> around selected month, click a month to align its <b>1st day next to the frozen columns</b> · horizontal scroll · <b>frozen header</b> · <b>cell click → check-in/out·assign·move</b>.')} ${REAL&&REAL.roomstat?T(`<b>실 MySQL 예약데이터</b>${rsRange}`,`<b>Real MySQL reservations</b>${rsRange}`):T('가상 샘플','sample data')}.</div>`;};
 
 /* ===== R.changelog — T12 BACK-UP LOG(통합 감사로그) ============================
@@ -3771,10 +3782,11 @@ R.dormlist=(m)=>{
 //  레거시 검색폼 그대로: s_date·e_date(사용기간) · s_period(주) · r_limit(인실 1~5)
 //  · s_gender(M/F) · search_condition(CENTER). 결과표도 레거시 컬럼 그대로
 //  GROUP · ROOM NUMBER · BED NUMBER · PER/ROOM(인실) · SEX · CENTER.
-//  ※ CENTER 선택지에서 CLASSIC(레거시 search_condition=4)은 요청에 따라 제외 — ENCANTO/CAPITAL 만.
+//  ※ CENTER 선택지 = 활성 센터(app.centers.active) + '숨긴 센터' 묶음(선택했을 때만 그 센터 결과).
+//    예전엔 CLASSIC 을 코드로 뺐지만(12-22 이전) 이제 센터 관리에서 재활성화하면 자동으로 다시 나온다.
 //  판정 근거는 배치도와 동일한 실데이터(roomstat 예약 세그먼트) + 방막기 원장(app.room_blocks).
 let dsState={from:'',to:'',weeks:'4',per:'',sex:'M',center:'',ran:false,rows:[]};
-const DS_CENTERS=['ENCANTO','CAPITAL'];                 // CLASSIC 제외(레거시 4번 센터)
+// 검색 범위: 센터를 고르지 않으면 활성 센터만(숨긴 센터는 직접 골랐을 때만) — dsSearch 참고
 // 그룹명 → 센터/성별 (배치도 R.roomstat 의 campusOf·genderOf 와 같은 규칙)
 function dsCampusOf(n){const u=(n||'').toUpperCase();
   if(u.startsWith('ENCANTO'))return 'ENCANTO';
@@ -3796,9 +3808,9 @@ function dsSearch(){
   ((REAL&&REAL.roomstat&&REAL.roomstat.groups)||[]).forEach(g=>{
     const gname=(g.name||'');
     const cat=gname.split('/')[0].trim();
-    const sex=dsGenderOf(gname), center=dsCampusOf(cat);
-    if(center==='CLASSIC')return;                                     // 필터에서 뺀 센터는 결과에서도 제외
-    if(dsState.center&&center!==dsState.center)return;
+    const sex=dsGenderOf(gname), center=centerNameOfBldg(g.bldg)||String(g.center||'').toUpperCase()||dsCampusOf(cat);   // bldg_type → app.centers 우선
+    if(dsState.center){if(center!==String(dsState.center).toUpperCase())return;}
+    else if(center!=='ETC'&&!centerIsActive(center))return;           // 숨긴 센터는 직접 선택했을 때만
     const wantSex=dsState.sex==='F'?'FEMALE':dsState.sex==='M'?'MALE':'';
     if(wantSex&&sex!==wantSex&&sex!=='FAMILY')return;                 // FAMILY(공용)는 성별 무관 노출
     (g.rooms||[]).forEach(r=>{
@@ -3836,12 +3848,12 @@ R.dsearch=(m)=>{
     <div class="field" style="max-width:110px"><label>${T('기간(주) (s_period)','PERIOD (weeks)')}</label><input type="number" min="1" max="52" id="dsWeeks" value="${esc(dsState.weeks)}"></div>
     <div class="field"><label>${T('인실 (r_limit)','PER/ROOM (r_limit)')}</label><select id="dsPer">${opt('',T('::인실 선택::','::per/room::'),dsState.per)}${[1,2,3,4,5].map(n=>opt(String(n),n+T('인실','per/room'),dsState.per)).join('')}</select></div>
     <div class="field"><label>${T('성별 (s_gender)','SEX (s_gender)')}</label><select id="dsSex">${opt('M','MALE',dsState.sex)}${opt('F','FEMALE',dsState.sex)}</select></div>
-    <div class="field"><label>${T('센터 (search_condition)','CENTER (search_condition)')}</label><select id="dsCenter">${opt('',T('::센터 선택::','::CENTER CHOICE::'),dsState.center)}${DS_CENTERS.map(c=>opt(c,c,dsState.center)).join('')}</select></div>
+    <div class="field"><label>${T('센터 (search_condition)','CENTER (search_condition)')}</label><select id="dsCenter">${opt('',T('::센터 선택::','::CENTER CHOICE::'),dsState.center)}${centerOpts({hiddenGroup:true,cur:dsState.center,val:c=>String(c.name).toUpperCase()})}</select></div>
     <div class="field"><label>&nbsp;</label><button class="btn primary" id="dsGo">🔎 ${T('검색','SEARCH')}</button></div>
     <div class="field"><label>&nbsp;</label><span class="chip" id="dsCount"></span></div>
   </div>
   <div id="dsBody"></div>
-  <div class="banner">${REALBADGE} ${T('레거시 <b>room_search2.php</b> 검색폼·결과표 그대로 · CLASSIC 센터는 필터에서 제외','Legacy <b>room_search2.php</b> form &amp; result columns · CLASSIC excluded from the center filter')}${win?` · ${T('조회창','window')} <span class="mono">${esc(win)}</span>`:''}</div>`;
+  <div class="banner">${REALBADGE} ${T('레거시 <b>room_search2.php</b> 검색폼·결과표 그대로 · 숨긴 센터는 직접 선택했을 때만 검색','Legacy <b>room_search2.php</b> form &amp; result columns · hidden centers are searched only when selected')}${win?` · ${T('조회창','window')} <span class="mono">${esc(win)}</span>`:''}</div>`;
 };
 R.dsearch__init=function(m){
   const box=m.querySelector('#dsBody');if(!box)return;
@@ -4084,7 +4096,7 @@ R.agency=(m)=>{
         ${F('여권 생년월일 <span style="color:var(--female)">★</span>',inp('apDob','','date'))}
         ${F('나이(생년월일 없을 때)',inp('apAge','','number'))}
         ${F('국적',`<select id="apNat" class="rs-ctrl" style="width:100%">${natOpts}</select>`)}
-        ${F('캠퍼스(CENTER)',`<select id="apCampus" class="rs-ctrl" style="width:100%"><option>ENCANTO</option><option>CLASSIC</option><option>CAPITAL</option></select>`)}
+        ${F('캠퍼스(CENTER)',`<select id="apCampus" class="rs-ctrl" style="width:100%">${centerOpts({activeOnly:true,lab:c=>esc(c.name)})}</select>`)}
         ${F('연수코스(COURSE)',`<select id="apCourse" class="rs-ctrl" style="width:100%">${courseOpts}</select>`)}
         ${F('기간(주)',inp('apWeek','예: 4','number'))}
         ${F('시작일',inp('apStart','','date'))}
@@ -5073,6 +5085,69 @@ R.financial__init=function(root){
    · need_confirm(종결→종결 전이)이면 확인 후 force:true 로 재요청
 ============================================================================== */
 function editIdem(tag){return tag+':'+_ymd(new Date())+':'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
+
+/* ===== 센터 목록 (app.centers) — 12-22 준원장님 요구 1·4 ==========================
+   · loadCenters(): 로그인 후 GET /api/edit?op=centers 한 번 → window.CENTERS_DB
+   · centerList({activeOnly}): 입력용(등록·방 생성·에이전시 신청)=활성만, 조회 필터=전체
+   · 실패하면 고정 목록(레거시 bldg_type 5종)으로 폴백 — 화면이 죽지 않게
+   · 학생 데이터의 캠퍼스 값은 센터 '이름'(ENCANTO/CAPITAL/CLASSIC) → option value = name
+============================================================================== */
+function centersFallback(){return [
+  {code:'E',name:'CAPITAL',sort_order:1,active:true},{code:'S',name:'ENCANTO',sort_order:2,active:true},
+  {code:'C',name:'CLASSIC',sort_order:3,active:false},{code:'F',name:'SPARTA',sort_order:4,active:false},
+  {code:'P',name:'PREMIUM',sort_order:5,active:false}];}
+function centerList(o){o=o||{};
+  const db=(Array.isArray(window.CENTERS_DB)&&window.CENTERS_DB.length)?window.CENTERS_DB:centersFallback();
+  const L=db.slice().sort((a,b)=>(+a.sort_order||0)-(+b.sort_order||0)||String(a.name).localeCompare(String(b.name)));
+  return o.activeOnly?L.filter(c=>c.active!==false):L;}
+function centerByCode(code){code=String(code||'').toUpperCase();return centerList().find(c=>String(c.code).toUpperCase()===code)||null;}
+function centerByName(n){n=String(n||'').trim().toUpperCase();return centerList().find(c=>String(c.name).toUpperCase()===n)||null;}
+// 구역(room_category)의 bldg_type → 센터 이름(대문자). 모르면 ''
+function centerNameOfBldg(b){const c=b?centerByCode(b):null;return c?String(c.name).toUpperCase():'';}
+function centerIsActive(name){const c=centerByName(name);return !c||c.active!==false;}
+function centerLabel(c){return esc(c.name)+(c.active===false?' ('+T('숨김','hidden')+')':'');}
+// 센터 <option> 목록. o={activeOnly, cur, val(c), lab(c), hiddenGroup, keepCur}
+//   hiddenGroup: 활성 센터 뒤에 '숨긴 센터' optgroup 으로 비활성 센터를 붙인다(재활성화 전에도 과거 조회 가능)
+//   keepCur: 현재 값이 목록에 없으면(예: 숨긴 센터로 등록된 학생 수정) 그 값을 그대로 한 줄 남긴다
+function centerOpts(o){o=o||{};
+  const vOf=o.val||(c=>c.name), lOf=o.lab||centerLabel, cur=String(o.cur==null?'':o.cur);
+  const one=c=>{const v=String(vOf(c));return `<option value="${escA(v)}"${cur!==''&&cur.toUpperCase()===v.toUpperCase()?' selected':''}>${lOf(c)}</option>`;};
+  const all=centerList(), act=all.filter(c=>c.active!==false), hid=all.filter(c=>c.active===false);
+  let html;
+  if(o.activeOnly)html=act.map(one).join('');
+  else if(o.hiddenGroup)html=act.map(one).join('')+(hid.length?`<optgroup label="${escA(T('숨긴 센터 (과거 데이터 조회)','Hidden centers (past data)'))}">${hid.map(one).join('')}</optgroup>`:'');
+  else html=all.map(one).join('');
+  const shown=(o.activeOnly?act:all).map(c=>String(vOf(c)).toUpperCase());
+  if(o.keepCur&&cur&&shown.indexOf(cur.toUpperCase())<0)html+=`<option value="${escA(cur)}" selected>${esc(cur)} (${T('숨김','hidden')})</option>`;
+  return html;}
+// 신규 등록(CAMPUS CHOICE) 선택지 — 활성 센터만. 레거시 저장값 규칙 유지: ENCANTO=SPARTA, PREMIUM=SPARTA PREMIUM
+function snCampusOpts(){
+  return centerList({activeOnly:true}).map(c=>{const n=String(c.name).toUpperCase();
+    const v=n==='ENCANTO'?'SPARTA':n==='PREMIUM'?'SPARTA PREMIUM':c.name;
+    const l=n==='PREMIUM'?'SPARTA PREMIUM':c.name;
+    return '<option value="'+escA(v)+'">'+esc(l)+'</option>';}).join('');}
+async function loadCenters(force){
+  if(window._centersP&&!force)return window._centersP;
+  const p=(async()=>{
+    try{const r=await fetch('/api/edit?op=centers',{credentials:'same-origin'});
+      const j=await r.json().catch(()=>null);
+      if(r.ok&&j&&j.ok&&Array.isArray(j.centers)){
+        const before=JSON.stringify(centerList().map(c=>[c.code,c.name,c.active!==false,+c.sort_order||0]));
+        window.CENTERS_DB=j.centers;window.CENTERS_CAN_EDIT=!!j.can_edit;
+        const after=JSON.stringify(centerList().map(c=>[c.code,c.name,c.active!==false,+c.sort_order||0]));
+        // 센터 구성이 바뀌었으면 지금 화면의 선택지를 다시 그린다(관리 화면은 자체 갱신)
+        //   goMenu 가 DB 조회 중(LIVE.busy)이면 끝날 때까지 미뤘다가(최대 ~15초) 한 번 그린다 — 로딩 화면 덮어쓰기 방지
+        if(before!==after){const k0=(typeof curKey!=='undefined')?curKey:'';let n=0;
+          const rer=()=>{if(typeof curKey==='undefined'||curKey!==k0||curKey==='centersadmin'||typeof renderMain!=='function'||!document.getElementById('main'))return;
+            if(typeof LIVE==='object'&&LIVE&&LIVE.busy>0&&n++<25)return void setTimeout(rer,600);
+            try{renderMain();i18nApply(document.body);}catch(_){}};
+          rer();}
+        return j.centers;}
+    }catch(e){}
+    window._centersP=null;return null;   // 실패(미로그인 등) → 다음 호출 때 다시 시도, 그동안은 고정 목록
+  })();
+  window._centersP=p;return p;}
+window.loadCenters=loadCenters;
 async function editPost(payload){
   try{
     const r=await fetch('/api/edit',{method:'POST',credentials:'same-origin',
@@ -5221,7 +5296,7 @@ R.chgref=function(m){
   var pend=all.filter(function(r){return !cgDone(r);}).length;
   var od=all.filter(function(r){return cgOverdue(r);}).length;
   var rf=all.filter(function(r){return r[CG.REFUND];}).length;
-  var CENTERS=['CAPITAL','ENCANTO','CLASSIC'];
+  var CENTERS=centerList();   // 조회 필터 = 전체 센터(숨긴 센터는 '(hidden)' 표시, 과거 접수 조회 유지)
   var opt=function(list,cur){return list.map(function(p){return '<option value="'+esc(p[0])+'"'+(String(p[0])===String(cur)?' selected':'')+'>'+esc(p[1])+'</option>';}).join('');};
   var resOpts=[['__all','::ALL RESULTS::'],['__overdue','⚠ '+T('기한초과만','Overdue only')]]
     .concat(Object.keys(CG_RESULT).map(function(k){return [k,T(CG_RESULT[k][0],CG_RESULT[k][1])];}));
@@ -5243,7 +5318,7 @@ R.chgref=function(m){
     +'<button class="btn xs" id="cgP30">'+T('최근 30일','Last 30d')+'</button>'
     +'<button class="btn xs" id="cgPAll">'+T('전체 기간','All time')+'</button>'
     +'<label>CENTER</label><select class="rs-ctrl" id="cgCenter"><option value="">::ALL::</option>'
-      +CENTERS.map(function(c){return '<option'+(s.center===c?' selected':'')+'>'+c+'</option>';}).join('')+'</select>'
+      +CENTERS.map(function(c){var v=String(c.name).toUpperCase();return '<option value="'+escA(v)+'"'+(s.center===v?' selected':'')+'>'+centerLabel(c)+'</option>';}).join('')+'</select>'
     +'<label>'+T('유형','Type')+'</label><select class="rs-ctrl" id="cgType">'+opt(CG_TYPES,s.type)+'</select>'
     +'<label>RESULT</label><select class="rs-ctrl" id="cgResult">'+opt(resOpts,(s.result===''?'__all':s.result))+'</select>'
     +'<input class="rs-ctrl" type="search" id="cgQ" placeholder="'+esc(T('유학원·이름·담당자 검색','Agency / name / manager'))+'" value="'+esc(s.q)+'" style="width:190px">'
@@ -5806,15 +5881,14 @@ R.agencystat=function(m){
     return hdr+'<div class="chips" style="margin-bottom:10px"><span class="chip">'+T('유학원','Agencies')+' <b>'+rows.length+'</b></span></div>'
       +'<div class="twrap"><table class="grid"><thead><tr><th>#</th><th>'+T('유학원','Agency')+'</th><th>KOR</th><th>CHI</th><th>JAP</th><th>TWA</th><th>VTN</th><th>ETC</th><th>'+T('합계','Total')+'</th></tr></thead><tbody>'+body+'</tbody></table></div>';
   }
-  var camps=['ENCANTO','CLASSIC','CAPITAL','기타'];
-  SF.forEach(function(r){var a=r[0]||'(미지정)';var c=(''+(r[14]||'')).toUpperCase();
-    c=(c.indexOf('ENCANTO')>=0||c.indexOf('SPARTA')>=0)?'ENCANTO':(c.indexOf('CLASSIC')>=0?'CLASSIC':(c.indexOf('CAPITAL')>=0?'CAPITAL':'기타'));
-    byA[a]=byA[a]||{ENCANTO:0,CLASSIC:0,CAPITAL:0,'기타':0,_t:0};byA[a][c]++;byA[a]._t++;});
+  var CL=_campList(),camps=CL.concat(['기타']);   // 새 센터(app.centers)도 열로 — _campList 참고
+  SF.forEach(function(r){var a=r[0]||'(미지정)';var c=_campNorm(r[14],CL);
+    if(!byA[a]){byA[a]={_t:0};camps.forEach(function(k){byA[a][k]=0;});}byA[a][c]++;byA[a]._t++;});
   var rows2=Object.keys(byA).map(function(a){return {a:a,o:byA[a]};}).sort(function(x,y){return y.o._t-x.o._t;}).slice(0,80);
   var body2=rows2.map(function(x,i){return '<tr><td class="mono">'+(i+1)+'</td><td>'+esc(_agName(x.a))+'</td>'
     +camps.map(function(c){return '<td class="mono">'+x.o[c]+'</td>';}).join('')+'<td class="mono"><b>'+x.o._t+'</b></td></tr>';}).join('');
   return hdr+'<div class="chips" style="margin-bottom:10px"><span class="chip">'+T('유학원','Agencies')+' <b>'+rows2.length+'</b></span></div>'
-    +'<div class="twrap"><table class="grid"><thead><tr><th>#</th><th>'+T('유학원','Agency')+'</th><th>ENCANTO</th><th>CLASSIC</th><th>CAPITAL</th><th>'+T('기타','ETC')+'</th><th>'+T('합계','Total')+'</th></tr></thead><tbody>'+body2+'</tbody></table></div>';
+    +'<div class="twrap"><table class="grid"><thead><tr><th>#</th><th>'+T('유학원','Agency')+'</th>'+CL.map(function(c){return '<th>'+esc(c)+'</th>';}).join('')+'<th>'+T('기타','ETC')+'</th><th>'+T('합계','Total')+'</th></tr></thead><tbody>'+body2+'</tbody></table></div>';
 };
 // ═══ 전용화면 5종 — 회원관리 · COMMISSION · COURSE LIST · TUITION FEE · ELEC & WATER ═══
 // SMEAG-5SCREENS-2026-07-30 · 설계/근거: docs/design-admin/screens-2026-07-30/
@@ -7558,7 +7632,7 @@ R.mcreport1=function(m){
   <div class="filters">
     <div class="field"><label>${T('코스 시작일','Course start')}</label><input id="mc1From" type="date" value="${esc(q.from)}"></div>
     <div class="field"><label>~</label><input id="mc1To" type="date" value="${esc(q.to)}"></div>
-    <div class="field"><label>Campus</label><select id="mc1Campus"><option value="">:: All Campus ::</option>${['ENCANTO','CLASSIC','CAPITAL'].map(c=>`<option${q.campus===c?' selected':''}>${c}</option>`).join('')}</select></div>
+    <div class="field"><label>Campus</label><select id="mc1Campus"><option value="">:: All Campus ::</option>${centerOpts({cur:q.campus})}</select></div>
     <div class="field"><label>COURSE</label><select id="mc1Course"><option value="">::All COURSE::</option>${codes.map(c=>`<option value="${esc(c)}"${q.course===c?' selected':''}>${esc(courseNameOf(c))}</option>`).join('')}</select></div>
     <div class="field"><label>&nbsp;</label><label class="dl-chk"><input type="checkbox" id="mc1Multi"${q.multi?' checked':''}> ${T('멀티코스 학생만','Multi-course only')}</label></div>
     <div class="field"><label>&nbsp;</label><button class="btn primary" id="mc1Go">SEARCH</button></div>
@@ -7571,7 +7645,7 @@ R.mcreport1=function(m){
 R.mcreport1__init=function(root){
   if(!_sfRows())return;const q=MC1_ST.q;const $=id=>root.querySelector('#'+id);
   const all=mc1Segments();
-  function filtered(){return all.filter(s=>(!q.from||s.start>=q.from)&&(!q.to||s.start<=q.to)&&(!q.campus||s.campus===q.campus)
+  function filtered(){return all.filter(s=>(!q.from||s.start>=q.from)&&(!q.to||s.start<=q.to)&&(!q.campus||String(s.campus||'').toUpperCase()===String(q.campus).toUpperCase())
     &&(!q.course||s.code===q.course)&&(!q.multi||s.n>1)).sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:a.campus.localeCompare(b.campus));}
   function draw(){
     const rows=filtered();window._mc1Rows=rows;
@@ -7683,17 +7757,53 @@ R.agencyout__init=function(root){
 //      레거시는 캠퍼스별로 room_info 를 직접 고쳤지만, 신전산 계산(변경·환불·신규등록 예상비용)은 이 학비표를 쓴다.
 //  아래: View All Room Details = 레거시 room_info 1,127실(방마다 저장된 옛 값). 올해 학비표와 다른 칸은 노란색.
 const RP_ST={page:0,per:50,year:null,data:null,dirty:{},center:'',cap:'',q:'',diff:false};
+// 방 활성 YES/NO 칸 — 수정 권한(Lv9+) 있으면 토글 버튼, 아니면 글자
+function roomStateCell(iidx,chk,canEdit){const yes=/^Y/i.test(String(chk||''));
+  if(!canEdit||iidx==null||iidx==='')return yes?'YES':'<span style="color:var(--dim)">NO</span>';
+  return `<span class="rst-tg" data-iidx="${escA(iidx)}" style="display:inline-flex;gap:2px;white-space:nowrap">`
+    +`<button class="btn xs${yes?' on':''}" data-rst="Y" style="${yes?'background:var(--good);color:#fff;border-color:var(--good)':''}">YES</button>`
+    +`<button class="btn xs${yes?'':' on'}" data-rst="N" style="${yes?'':'background:var(--return);color:#fff;border-color:var(--return)'}">NO</button></span>`;}
+// 방·배치도 데이터 강제 새로고침(방 생성·YES/NO 직후)
+async function roomDataRefresh(){try{await liveSync({parts:['roomstat','rooms'],force:true,quiet:true});}catch(_){}}
+// 방 활성 저장 — op room_state. ROOM_OCCUPIED 면 confirm() 대신 화면 안 경고 + [그래도 NO 로] 버튼(force)
+//   o={msgBox, label, buttons, force, onDone(res), onRefreshed()}
+async function roomStateApply(iidx,state,o){o=o||{};
+  if(roomStateApply.busy)return null;roomStateApply.busy=true;          // 더블서밋 가드
+  const btns=o.buttons||[];btns.forEach(b=>b.disabled=true);
+  let res=null;
+  try{res=await editPost({op:'room_state',i_idx:+iidx,state:state,force:!!o.force,idem:editIdem('room_state')});}
+  finally{roomStateApply.busy=false;btns.forEach(b=>{if(b.isConnected)b.disabled=false;});}
+  const box=o.msgBox,lb=o.label?String(o.label):('#'+iidx),lbE=esc(lb);
+  if(res&&res.ok){if(box)box.innerHTML='';
+    toast(T('저장됨','Saved'),state==='Y'?T('방 '+lbE+' → YES (목록에 표시)','Room '+lbE+' → YES (shown)'):T('방 '+lbE+' → NO (목록에서 숨김)','Room '+lbE+' → NO (hidden from lists)'),true);
+    if(window.adminAuthLog)try{window.adminAuthLog('room_state',{i_idx:+iidx,state:state,force:!!o.force},'update');}catch(_){}
+    if(o.onDone)try{o.onDone(res);}catch(_){}
+    roomDataRefresh().then(()=>{if(o.onRefreshed)try{o.onRefreshed();}catch(_){}});
+    return res;}
+  if(res&&res.error==='ROOM_OCCUPIED'&&box){
+    box.innerHTML=`<div class="note" style="border-color:var(--return);color:var(--return);display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0">`
+      +`<span>⚠ <b>${esc(lb)}</b> — ${esc(res.message||T('오늘 이후 배정이 있습니다','Room has current/future assignments'))}</span><span style="flex:1"></span>`
+      +`<button class="btn xs" data-rforce style="background:var(--return);color:#fff;border-color:var(--return)">${T('그래도 NO 로','Set NO anyway')}</button>`
+      +`<button class="btn xs" data-rcancel>${T('취소','Cancel')}</button></div>`;
+    const fb=box.querySelector('[data-rforce]');
+    fb.onclick=()=>roomStateApply(iidx,state,Object.assign({},o,{force:true,buttons:[fb]}));
+    box.querySelector('[data-rcancel]').onclick=()=>{box.innerHTML='';};
+    try{box.scrollIntoView({block:'nearest'});}catch(_){}
+    return res;}
+  toast(T('저장 실패','Save failed'),esc((res&&(res.message||res.error))||''),false);
+  return res;}
 const RP_COLS=[['p_kor','KR'],['p_jap','JAP'],['p_chi','CHI'],['p_twa','TWA'],['p_vtn','VTN'],['p_etc','ETC']];
 R.roomprice=function(m){
   return `<div class="ph"><h1>ROOM Price Update</h1><span class="sub">${T('정원별 기숙사 단가 + 전체 방 목록','Dorm price by occupancy + all rooms')}</span><span class="url">${m.u}</span></div>
   <div id="rpPrice"><span class="spin"></span> ${T('방값 불러오는 중…','Loading prices…')}</div>
   <h2 style="margin:22px 0 8px;font-size:17px">View All Room Details</h2>
   <div class="mlg-top"><a class="mlg-first" id="rpFirst">FIRST</a><span class="mlg-cnt" id="rpCnt"></span>
-    <span class="mlg-search">CENTER <select id="rpCenter"><option value="">ALL</option>${['CAPITAL','ENCANTO','CLASSIC','SPARTA','PREMIUM'].map(c=>`<option${RP_ST.center===c?' selected':''}>${c}</option>`).join('')}</select>
+    <span class="mlg-search">CENTER <select id="rpCenter"><option value="">ALL</option>${centerOpts({cur:RP_ST.center,val:c=>String(c.name).toUpperCase()})}</select>
       <select id="rpCap"><option value="">CAPACITY</option>${[1,2,3,4,5,6,8,10].map(c=>`<option${String(RP_ST.cap)===String(c)?' selected':''}>${c}</option>`).join('')}</select>
       ${T('방번호','ROOM NUMBER')} : <input id="rpQ" autocomplete="off" value="${esc(RP_ST.q)}" style="width:110px">
       <label class="dl-chk"><input type="checkbox" id="rpDiff"${RP_ST.diff?' checked':''}> ${T('학비표와 다른 방만','Differs from price list')}</label>
       <button class="btn xs primary" id="rpGo">SEARCH</button><button class="btn xs" id="rpXls">TOTAL_EXCEL</button></span></div>
+  <div id="rpStateMsg"></div>
   <div id="rpBody">${(REAL&&REAL.rooms)?'':'<span class="spin"></span> '+T('방 목록 불러오는 중…','Loading rooms…')}</div>
   <div class="banner">${T('위 표가 신전산의 <b>기숙사 단가 원본</b>(연도별 학비표의 기숙사 줄과 같은 데이터)입니다. 단가는 1인 1주, 통화 KR 원 · JAP 엔 · 그 외 달러. 아래 방 목록의 금액은 레거시가 방마다 저장해 둔 옛 값으로 참고용이며 수정하지 않습니다.',
     'The table above is the new system\'s <b>dorm price source</b> (same data as the dorm rows of Tuition Prices by Year). Prices are per person per week: KR ₩ · JAP ¥ · others $. Room amounts below are the legacy per-room values, shown for reference only.')}</div>`;
@@ -7747,17 +7857,25 @@ R.roomprice__init=function(root){
     const C=t.cols,ix=n=>C.indexOf(n);const priceBy={};dormRows().forEach(r=>{priceBy[r.item_key]=r;});
     const differs=(r,col)=>{const p=priceBy[String(r[ix('CAPACITY')])];if(!p)return false;const v=p[RCOL[col]];if(v==null||v==='')return false;return Number(v)!==Number(r[ix(col)]);};
     const q=RP_ST.q.toLowerCase();
-    const rows=t.rows.filter(r=>(!RP_ST.center||r[ix('CENTER')]===RP_ST.center)&&(!RP_ST.cap||String(r[ix('CAPACITY')])===String(RP_ST.cap))
+    const rows=t.rows.filter(r=>(!RP_ST.center||String(r[ix('CENTER')]||'').toUpperCase()===RP_ST.center)&&(!RP_ST.cap||String(r[ix('CAPACITY')])===String(RP_ST.cap))
       &&(!q||String(r[ix('R-NO')]).toLowerCase().includes(q)||String(r[ix('CATEGORY')]).toLowerCase().includes(q))
       &&(!RP_ST.diff||Object.keys(RCOL).some(c=>differs(r,c))));
     window._rpRows=rows;
     $('rpCnt').innerHTML=`(DORMITORY : <b>${rows.length.toLocaleString()}</b> room)`;
-    const head='<tr><th>NO</th><th>CATEGORY</th><th>R-NO</th><th>CAPACITY</th><th>SEX</th><th>KOR</th><th>CHI</th><th>JAP</th><th>TWA</th><th>VTN</th><th>ETC</th><th>CENTER</th><th>CHECK</th></tr>';
+    const head='<tr><th>NO</th><th>CATEGORY</th><th>R-NO</th><th>CAPACITY</th><th>SEX</th><th>KOR</th><th>CHI</th><th>JAP</th><th>TWA</th><th>VTN</th><th>ETC</th><th>CENTER</th><th title="'+escA(T('방 활성(YES) / 숨김(NO) — NO 면 배치도·방 검색에서 빠짐','Room active (YES) / hidden (NO) — NO removes it from the board and searches'))+'">CHECK</th></tr>';
     const cell=(r,col,unit)=>`<td class="num"${differs(r,col)?' style="background:#fef3c7" title="'+escA(T('올해 학비표와 다름','Differs from this year\'s price list'))+'"':''}>${nf(r[ix(col)])} ${unit}</td>`;
     lgTable(body,RP_ST,rows,head,(r,i)=>`<tr><td>${i+1}</td><td>${esc(r[ix('CATEGORY')])}</td><td>${esc(r[ix('R-NO')])}</td><td>${esc(r[ix('CAPACITY')])}</td><td>${esc(r[ix('SEX')])}</td>
       ${cell(r,'KOR','w')}${cell(r,'CHI','$')}${cell(r,'JAP','¥')}${cell(r,'TWA','$')}${cell(r,'VTN','$')}${cell(r,'ETC','$')}
-      <td>${esc(r[ix('CENTER')]||'--')}</td><td>${esc(r[ix('CHECK')])}</td></tr>`);
+      <td>${esc(r[ix('CENTER')]||'--')}</td><td>${roomStateCell(r[ix('ID')],r[ix('CHECK')],!!(RP_ST.data&&RP_ST.data.can_edit))}</td></tr>`);
   }
+  // 방 활성 YES/NO (12-22 요구 7) — NO 면 배치도·검색·배정 목록에서 빠진다(과거 기록은 그대로)
+  $('rpBody').addEventListener('click',e=>{const b=e.target.closest('[data-rst]');if(!b)return;
+    const wrap=b.closest('[data-iidx]');if(!wrap||b.classList.contains('on'))return;
+    const t=REAL&&REAL.rooms,C=(t&&t.cols)||[],iI=C.indexOf('ID'),iR=C.indexOf('R-NO'),iK=C.indexOf('CHECK');
+    const row=t&&t.rows.find(r=>String(r[iI])===String(wrap.dataset.iidx));
+    roomStateApply(wrap.dataset.iidx,b.dataset.rst,{msgBox:$('rpStateMsg'),label:row?row[iR]:'',buttons:[...wrap.querySelectorAll('button')],
+      onDone:()=>{if(row&&iK>=0)row[iK]=b.dataset.rst==='Y'?'YES':'no';drawRooms();},
+      onRefreshed:()=>{if(root.isConnected)drawRooms();}});});
   const go=()=>{RP_ST.center=$('rpCenter').value;RP_ST.cap=$('rpCap').value;RP_ST.q=$('rpQ').value.trim();RP_ST.diff=$('rpDiff').checked;RP_ST.page=0;drawRooms();};
   $('rpGo').onclick=go;$('rpQ').addEventListener('keydown',e=>{if(e.key==='Enter')go();});
   ['rpCenter','rpCap','rpDiff'].forEach(id=>$(id).addEventListener('change',go));
@@ -7767,6 +7885,218 @@ R.roomprice__init=function(root){
   if(RP_ST.data)drawPrice();
   drawRooms();
   loadPrices(RP_ST.year);
+};
+
+// ─── Centers & Rooms (센터·구역·방 관리) — 12-22 준원장님 요구 1·4·7 ─────────────────
+//  · 센터(app.centers): 직접 생성(예 BAY DREAM)·이름/순서 수정·활성(비활성=숨김, 과거 데이터 조회는 유지)
+//  · 구역(room_category): 센터·이름·성별(M/F/C)·순서·표시(Y/N). 같은 이름도 성별이 다르면 별개 구역(캐피탈4 남/여)
+//  · 방 생성: 센터 → 구역 → 호수 → 인실(1~8) → 4주 금액(선택, 1주=4주÷4 · 비우면 학비표 단가) → 침대 자동 생성
+//  · 조회는 직원 전체, 저장은 Lv9+ (서버 can_edit 기준). 모든 저장 = 더블서밋 가드 + 멱등키(editIdem)
+//  · 레거시 원본(legacy.room_*)은 조회 전용 — 신규분은 app.* 에 저장되고 합친 뷰(app.v_room_*)로 보인다.
+const CA_ST={data:null,err:'',secCenter:'',room:{center:'',g_idx:'',no:'',lim:'',kor:'',jap:'',oth:'',info:''},idemSig:null,idemVal:null};
+const CA_GEN={M:['남자','MALE','var(--male)'],F:['여자','FEMALE','var(--female)'],C:['공용','COMMON','#ca8a04']};
+function caGen(t){const g=CA_GEN[String(t||'C').toUpperCase()]||CA_GEN.C;return T(g[0],g[1]);}
+function caSecLabel(s){return (s.g_name||'')+' / '+caGen(s.g_type);}
+function caCenters(){return ((CA_ST.data&&CA_ST.data.centers)||centerList()).slice().sort((a,b)=>(+a.sort_order||0)-(+b.sort_order||0));}
+function caCenterName(code){const c=caCenters().find(x=>String(x.code)===String(code));return c?c.name:(code||'—');}
+// 같은 저장 내용이면 같은 멱등키(네트워크 재시도 안전), 내용이 바뀌면 새 키
+function caIdem(tag,payload){const sig=tag+'|'+JSON.stringify(payload);
+  if(CA_ST.idemSig!==sig){CA_ST.idemSig=sig;CA_ST.idemVal=editIdem(tag);}return CA_ST.idemVal;}
+async function caPost(btn,tag,payload){
+  if(!btn||btn.dataset.busy)return null;btn.dataset.busy='1';btn.disabled=true;   // 더블서밋 가드
+  const old=btn.innerHTML;btn.innerHTML='<span class="spin"></span> '+old;
+  let res=null;
+  try{res=await editPost(Object.assign({},payload,{idem:caIdem(tag,payload)}));}
+  finally{if(btn.isConnected){btn.disabled=false;btn.innerHTML=old;}delete btn.dataset.busy;}
+  if(res&&res.ok){CA_ST.idemSig=null;
+    if(window.adminAuthLog)try{window.adminAuthLog(tag,payload,'update');}catch(_){}}
+  else toast(T('저장 실패','Save failed'),esc((res&&(res.message||res.error))||''),false);
+  return res;}
+R.centersadmin=function(m){
+  return `<div class="ph"><h1>${mlabel(m)}</h1><span class="sub">${T('센터 생성·숨김 · 구역(성별) · 방 생성 · 방 활성 YES/NO','Create/hide centers · sections (by gender) · create rooms · room YES/NO')}</span><span class="url">${m.u}</span>
+    <span class="actions" style="margin-left:auto"><button class="btn" id="caReload">⟳ ${T('새로고침','Reload')}</button></span></div>
+  <div id="caBox"><span class="spin"></span> ${T('센터·구역 불러오는 중…','Loading centers & sections…')}</div>`;
+};
+R.centersadmin__init=function(root){
+  const box=root.querySelector('#caBox');if(!box)return;
+  const $=id=>root.querySelector('#'+id);
+  async function load(){
+    let j=null,st=0;
+    try{const r=await fetch('/api/edit?op=rooms_admin',{credentials:'same-origin'});st=r.status;j=await r.json().catch(()=>null);
+      if(r.status===401){try{if(window.adminShowLogin)window.adminShowLogin();}catch(e){}}}
+    catch(e){j={ok:false,message:String((e&&e.message)||e)};}
+    if(!box.isConnected)return;
+    if(!j||!j.ok){CA_ST.err=(j&&(j.message||j.error))||(T('불러오지 못했습니다','Could not load')+(st?' (HTTP '+st+')':''));
+      if(!CA_ST.data){box.innerHTML=`<div class="note" style="border-color:var(--return);color:var(--return)">${esc(CA_ST.err)}</div>`;return;}
+      toast(T('새로고침 실패','Reload failed'),esc(CA_ST.err),false);return;}
+    CA_ST.data=j;CA_ST.err='';
+    if(Array.isArray(j.centers)&&j.centers.length){window.CENTERS_DB=j.centers;window.CENTERS_CAN_EDIT=!!j.can_edit;}
+    draw();
+  }
+  const rl=$('caReload');if(rl)rl.onclick=()=>load();
+  function draw(){
+    const d=CA_ST.data,edit=!!d.can_edit,cs=caCenters(),act=cs.filter(c=>c.active!==false);
+    const secs=(d.sections||[]).slice().sort((a,b)=>{
+      const ca=cs.findIndex(c=>c.code===a.bldg_type),cb=cs.findIndex(c=>c.code===b.bldg_type);
+      return (ca<0?999:ca)-(cb<0?999:cb)||(+a.g_order||0)-(+b.g_order||0)||(+a.g_idx||0)-(+b.g_idx||0);});
+    const ro=edit?'':`<span class="chip">${T('보기 전용 (수정은 Lv9+)','Read-only (edit needs Lv9+)')}</span>`;
+    const genOpts=cur=>`${[['M','MALE'],['F','FEMALE'],['C','COMMON']].map(([v])=>`<option value="${v}"${cur===v?' selected':''}>${esc(caGen(v))}</option>`).join('')}`;
+    // a. 센터
+    const cRows=cs.map(c=>{const on=c.active!==false;
+      return `<tr data-code="${escA(c.code)}"${on?'':' style="opacity:.75"'}>
+        <td>${edit?`<input class="rs-ctrl num" data-f="sort_order" value="${escA(c.sort_order==null?'':c.sort_order)}" style="width:56px;text-align:right" inputmode="numeric">`:esc(c.sort_order)}</td>
+        <td>${edit?`<input class="rs-ctrl" data-f="name" value="${escA(c.name)}" style="width:170px">`:`<b>${esc(c.name)}</b>`}${on?'':` <span class="pill neutral">${T('숨김','hidden')}</span>`}</td>
+        <td class="mono">${esc(c.code)}</td>
+        <td>${edit?`<span style="display:inline-flex;gap:2px"><button class="btn xs" data-cact="Y" style="${on?'background:var(--good);color:#fff;border-color:var(--good)':''}">${T('활성','ACTIVE')}</button><button class="btn xs" data-cact="N" style="${on?'':'background:var(--return);color:#fff;border-color:var(--return)'}">${T('숨김','HIDDEN')}</button></span>`
+          :(on?T('활성','ACTIVE'):T('숨김','HIDDEN'))}</td>
+        <td class="num">${(d.sections||[]).filter(s=>s.bldg_type===c.code).length}</td>
+        ${edit?`<td><button class="btn xs primary" data-csave>💾 ${T('저장','Save')}</button></td>`:''}</tr>`;}).join('');
+    // b. 구역
+    const fc=CA_ST.secCenter;
+    const shown=fc?secs.filter(s=>s.bldg_type===fc):secs;
+    const sRows=shown.map(s=>{const fam=String(s.g_type||'C').toUpperCase()==='C';const vis=String(s.g_display||'').toUpperCase()==='Y';
+      const g=CA_GEN[String(s.g_type||'C').toUpperCase()]||CA_GEN.C;
+      return `<tr data-g="${escA(s.g_idx)}" style="${fam?'background:#fef9c3;':''}${vis?'':'opacity:.6'}">
+        <td>${esc(caCenterName(s.bldg_type))}</td>
+        <td>${edit?`<input class="rs-ctrl" data-f="g_name" value="${escA(s.g_name)}" style="width:170px">`:`<b>${esc(s.g_name)}</b>`}
+          <span style="font-weight:750;color:${g[2]}"> / ${esc(caGen(s.g_type))}</span>${s.is_new?` <span class="pill good">NEW</span>`:''}</td>
+        <td>${edit?`<select class="rs-ctrl" data-f="g_type">${genOpts(String(s.g_type||'C').toUpperCase())}</select>`:esc(caGen(s.g_type))}</td>
+        <td>${edit?`<input class="rs-ctrl num" data-f="g_order" value="${escA(s.g_order==null?'':s.g_order)}" style="width:64px;text-align:right" inputmode="numeric">`:esc(s.g_order==null?'':s.g_order)}</td>
+        <td>${edit?`<select class="rs-ctrl" data-f="g_display"><option value="Y"${vis?' selected':''}>Y</option><option value="N"${vis?'':' selected'}>N</option></select>`:(vis?'Y':'N')}</td>
+        <td class="num">${(+s.room_count||0).toLocaleString()}</td>
+        ${edit?`<td><button class="btn xs primary" data-ssave>💾 ${T('저장','Save')}</button></td>`:''}</tr>`;}).join('');
+    // c. 방 생성
+    const R0=CA_ST.room;
+    if(R0.center&&!act.some(c=>c.code===R0.center))R0.center='';
+    const rSecs=secs.filter(s=>s.bldg_type===R0.center&&String(s.g_display||'').toUpperCase()==='Y');
+    if(R0.g_idx&&!rSecs.some(s=>String(s.g_idx)===String(R0.g_idx)))R0.g_idx='';
+    box.innerHTML=`
+    <div class="card pad" style="margin-bottom:14px">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0;font-size:16px">🏢 ${T('센터','Centers')}</h2>${ro}<span style="flex:1"></span>
+        ${edit?`<input class="rs-ctrl" id="caNewCenter" placeholder="${escA(T('새 센터 이름 (예: BAY DREAM 2)','New center name (e.g. BAY DREAM 2)'))}" style="width:230px"><button class="btn primary" id="caAddCenter">＋ ${T('센터 추가','Add center')}</button>`:''}</div>
+      <div class="twrap"><table class="grid" style="font-size:13px;max-width:900px"><thead><tr><th>${T('순서','Order')}</th><th>${T('이름','Name')}</th><th>${T('코드','Code')}</th><th>${T('상태','Status')}</th><th>${T('구역 수','Sections')}</th>${edit?'<th></th>':''}</tr></thead><tbody>${cRows}</tbody></table></div>
+      <div class="note" style="margin-top:8px">${T('<b>숨김</b> = 등록·에이전시 신청·방 생성 선택지에서 빠집니다. <b>과거 데이터 조회는 그대로 유지</b>되고(POPULATION·수강등록 필터·배치도 ALL), 다시 <b>활성</b>으로 바꾸면 모든 선택지에 바로 돌아옵니다. 삭제는 하지 않습니다. 코드는 이름에서 자동 생성되며 바꿀 수 없습니다. ⚠ 기존 센터(CAPITAL·ENCANTO·CLASSIC) 이름을 바꾸면 과거 학생의 캠퍼스 값(이름 문자열)과 필터가 맞지 않을 수 있으니 이름 대신 순서·숨김만 쓰세요.',
+        '<b>Hidden</b> = removed from registration, agency application and room-creation choices. <b>Past data stays viewable</b> (POPULATION, registration filters, board ALL); set it <b>Active</b> again and it returns everywhere. Nothing is deleted. The code is generated from the name and cannot be changed. ⚠ Renaming an existing center (CAPITAL·ENCANTO·CLASSIC) can stop past students\' campus values (stored as names) from matching filters — prefer order/hide.')}</div>
+    </div>
+    <div class="card pad" style="margin-bottom:14px">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0;font-size:16px">🧭 ${T('구역','Sections')}</h2>
+        <label class="mv-lb" style="margin:0">${T('센터','Center')}</label><select class="rs-ctrl" id="caSecCenter"><option value="">${T('전체','All')}</option>${cs.map(c=>`<option value="${escA(c.code)}"${fc===c.code?' selected':''}>${centerLabel(c)}</option>`).join('')}</select>
+        <span class="chip">${shown.length.toLocaleString()} ${T('구역','sections')}</span><span style="flex:1"></span>${ro}</div>
+      ${edit?`<div class="filters" style="align-items:flex-end;margin-bottom:8px;padding:8px;border:1px dashed var(--border);border-radius:8px">
+        <div class="field"><label>${T('센터','Center')} *</label><select id="caSnCenter"><option value="">${T('::센터::','::Center::')}</option>${act.map(c=>`<option value="${escA(c.code)}"${fc===c.code?' selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+        <div class="field"><label>${T('구역 이름','Section name')} *</label><input id="caSnName" placeholder="${escA(T('예: CAPITAL4','e.g. CAPITAL4'))}" style="width:170px"></div>
+        <div class="field"><label>${T('성별','Gender')} *</label><select id="caSnType"><option value="">${T('::성별 선택::','::Select gender::')}</option>${genOpts('')}</select></div>
+        <div class="field" style="max-width:90px"><label>${T('순서','Order')}</label><input id="caSnOrder" inputmode="numeric" placeholder="${escA(T('자동','auto'))}"></div>
+        <div class="field"><label>&nbsp;</label><button class="btn primary" id="caAddSec">＋ ${T('구역 추가','Add section')}</button></div></div>`:''}
+      <div class="twrap" style="max-height:460px;overflow:auto"><table class="grid" style="font-size:13px"><thead><tr><th>${T('센터','Center')}</th><th>${T('구역 (이름 / 성별)','Section (name / gender)')}</th><th>${T('성별','Gender')}</th><th>${T('순서','Order')}</th><th>${T('표시','Display')}</th><th>${T('활성 방','Active rooms')}</th>${edit?'<th></th>':''}</tr></thead>
+        <tbody>${sRows||`<tr><td colspan="7" style="text-align:center;color:var(--dim);padding:14px">${T('구역이 없습니다','No sections')}</td></tr>`}</tbody></table></div>
+      <div class="note" style="margin-top:8px">${T('같은 이름이라도 <b>성별이 다르면 별개 구역</b>입니다(예: CAPITAL4 / 남자 · CAPITAL4 / 여자). 공용·패밀리 구역은 노란 배경. 표시 N = 배치도·방 생성 선택지에서 숨김(과거 예약은 유지).',
+        'Same name with a <b>different gender is a separate section</b> (e.g. CAPITAL4 / MALE · CAPITAL4 / FEMALE). Common/family sections are yellow. Display N hides it from the board and room creation (past bookings stay).')}</div>
+    </div>
+    <div class="card pad">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0;font-size:16px">🛏 ${T('방 만들기','Create room')}</h2>${ro}</div>
+      ${edit?`<div class="filters" style="align-items:flex-end">
+        <div class="field"><label>${T('센터','Center')} *</label><select id="caRmCenter"><option value="">${T('::센터::','::Center::')}</option>${act.map(c=>`<option value="${escA(c.code)}"${R0.center===c.code?' selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+        <div class="field"><label>${T('구역','Section')} *</label><select id="caRmSec"${R0.center?'':' disabled'}><option value="">${R0.center?(rSecs.length?T('::구역 선택::','::Select section::'):T('표시 Y 구역 없음','No displayed section')):T('먼저 센터 선택','Pick a center first')}</option>${rSecs.map(s=>`<option value="${escA(s.g_idx)}"${String(R0.g_idx)===String(s.g_idx)?' selected':''}>${esc(caSecLabel(s))}</option>`).join('')}</select></div>
+        <div class="field" style="max-width:120px"><label>${T('호수','Room no.')} *</label><input id="caRmNo" value="${escA(R0.no)}" placeholder="B101" style="text-transform:uppercase"></div>
+        <div class="field" style="max-width:110px"><label>${T('인실','Beds')} *</label><select id="caRmLim"><option value="">::</option>${[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}"${String(R0.lim)===String(n)?' selected':''}>${n}${T('인실','-bed')}</option>`).join('')}</select></div>
+      </div>
+      <div class="filters" style="align-items:flex-end">
+        <div class="field" style="max-width:150px"><label>${T('4주 금액 KOR ₩','4-week KOR ₩')}</label><input id="caRmKor" value="${escA(R0.kor)}" inputmode="numeric" placeholder="${escA(T('선택','optional'))}"></div>
+        <div class="field" style="max-width:150px"><label>${T('4주 금액 JAP ¥','4-week JAP ¥')}</label><input id="caRmJap" value="${escA(R0.jap)}" inputmode="numeric" placeholder="${escA(T('선택','optional'))}"></div>
+        <div class="field" style="max-width:170px"><label>${T('4주 금액 그 외 $','4-week others $')}</label><input id="caRmOth" value="${escA(R0.oth)}" inputmode="decimal" placeholder="${escA(T('선택 (CHI·TWA·VTN·ETC…)','optional (CHI·TWA·VTN·ETC…)'))}"></div>
+        <div class="field"><label>${T('메모','Note')}</label><input id="caRmInfo" value="${escA(R0.info)}" style="width:200px" maxlength="200"></div>
+        <div class="field"><label>&nbsp;</label><button class="btn primary" id="caRmGo">🛏 ${T('방 만들기','Create room')}</button></div>
+      </div>
+      <div id="caRmPrev" class="chip" style="margin-top:6px"></div>`
+      :`<div class="note">${T('방 생성은 Lv9 이상만 가능합니다.','Room creation needs Lv9+.')}</div>`}
+      <div class="note" style="margin-top:8px">${T('방을 만들면 인실 수만큼 침대가 함께 생성되고 배치도·방 검색에 바로 나옵니다. 1주 비용 = 4주 금액 ÷ 4. 금액을 비우면 올해 학비표(기숙사 인실별 단가)를 씁니다. 방 숨김(YES/NO)은 <b>Update Rooms(new)</b> 목록의 CHECK 칸에서 바꿉니다.',
+        'Creating a room also creates one bed per capacity and shows it on the board and in searches immediately. Weekly = 4-week amount ÷ 4. Leave amounts blank to use this year\'s price list (dorm price by capacity). Toggle room YES/NO in the CHECK column of <b>Update Rooms(new)</b>.')}</div>
+    </div>`;
+    wire();
+  }
+  function wire(){
+    const d=CA_ST.data;
+    const sc=$('caSecCenter');if(sc)sc.onchange=()=>{CA_ST.secCenter=sc.value;draw();};
+    // 센터 추가
+    const ac=$('caAddCenter');if(ac)ac.onclick=async()=>{const nm=($('caNewCenter').value||'').trim();
+      if(!nm){toast(T('입력 필요','Required'),T('센터 이름을 입력하세요','Enter a center name'),false);return;}
+      const res=await caPost(ac,'center_save',{op:'center_save',center:{name:nm,active:true}});
+      if(res&&res.ok){toast(T('센터 추가','Center added'),esc((res.center&&res.center.name)||nm)+((res.center&&res.center.code)?' · '+esc(res.center.code):''),true);afterCenter();}};
+    const nc=$('caNewCenter');if(nc)nc.addEventListener('keydown',e=>{if(e.key==='Enter'&&ac)ac.click();});
+    // 센터 행: 저장(이름·순서) · 활성/숨김 토글
+    box.querySelectorAll('tr[data-code]').forEach(tr=>{
+      const code=tr.dataset.code,c=caCenters().find(x=>x.code===code)||{};
+      const v=f=>{const e=tr.querySelector('[data-f="'+f+'"]');return e?e.value.trim():'';};
+      const sv=tr.querySelector('[data-csave]');if(sv)sv.onclick=async()=>{
+        const nm=v('name'),so=v('sort_order');
+        if(!nm){toast(T('입력 필요','Required'),T('센터 이름을 입력하세요','Enter a center name'),false);return;}
+        if(so!==''&&!/^\d+$/.test(so)){toast(T('순서 확인','Check order'),T('순서는 숫자입니다','Order must be a number'),false);return;}
+        const res=await caPost(sv,'center_save',{op:'center_save',center:{code,name:nm,sort_order:so===''?null:+so}});
+        if(res&&res.ok){toast(T('저장됨','Saved'),esc(nm),true);afterCenter();}};
+      tr.querySelectorAll('[data-cact]').forEach(b=>b.onclick=async()=>{
+        const on=b.dataset.cact==='Y';if(on===(c.active!==false))return;
+        const res=await caPost(b,'center_save',{op:'center_save',center:{code,name:c.name,active:on}});
+        if(res&&res.ok){const cn=esc(c.name);toast(T('저장됨','Saved'),on?T(cn+' 활성 — 선택지에 다시 표시',cn+' active — back in all choices')
+          :T(cn+' 숨김 — 과거 데이터 조회는 유지',cn+' hidden — past data stays viewable'),true);afterCenter();}});
+    });
+    // 구역 추가
+    const as=$('caAddSec');if(as)as.onclick=async()=>{
+      const center=$('caSnCenter').value,nm=($('caSnName').value||'').trim(),ty=$('caSnType').value,ord=($('caSnOrder').value||'').trim();
+      const miss=[!center&&T('센터','center'),!nm&&T('구역 이름','name'),!ty&&T('성별','gender')].filter(Boolean);
+      if(miss.length){toast(T('입력 필요','Required'),miss.join(' · '),false);return;}
+      if(ord!==''&&!/^\d+$/.test(ord)){toast(T('순서 확인','Check order'),T('순서는 숫자입니다','Order must be a number'),false);return;}
+      const sec={center,g_name:nm,g_type:ty,g_display:'Y'};if(ord!=='')sec.g_order=+ord;
+      const res=await caPost(as,'section_save',{op:'section_save',section:sec});
+      if(res&&res.ok){toast(T('구역 추가','Section added'),esc(nm+' / '+caGen(ty))+' · '+esc(caCenterName(center)),true);
+        CA_ST.room.center=center;CA_ST.room.g_idx=(res.section&&res.section.g_idx)||'';afterRooms();}};
+    // 구역 행 저장
+    box.querySelectorAll('tr[data-g]').forEach(tr=>{const sv=tr.querySelector('[data-ssave]');if(!sv)return;
+      sv.onclick=async()=>{const v=f=>{const e=tr.querySelector('[data-f="'+f+'"]');return e?e.value.trim():'';};
+        const nm=v('g_name'),ord=v('g_order');
+        if(!nm){toast(T('입력 필요','Required'),T('구역 이름을 입력하세요','Enter a section name'),false);return;}
+        if(ord!==''&&!/^\d+$/.test(ord)){toast(T('순서 확인','Check order'),T('순서는 숫자입니다','Order must be a number'),false);return;}
+        const sec={g_idx:+tr.dataset.g,g_name:nm,g_type:v('g_type'),g_display:v('g_display')};if(ord!=='')sec.g_order=+ord;
+        const res=await caPost(sv,'section_save',{op:'section_save',section:sec});
+        if(res&&res.ok){toast(T('저장됨','Saved'),esc(nm+' / '+caGen(sec.g_type)),true);afterRooms();}};});
+    // 방 생성 폼
+    const R0=CA_ST.room;
+    const keep=()=>{const g=id=>{const e=$(id);return e?e.value:'';};
+      R0.no=g('caRmNo');R0.lim=g('caRmLim');R0.kor=g('caRmKor');R0.jap=g('caRmJap');R0.oth=g('caRmOth');R0.info=g('caRmInfo');R0.g_idx=g('caRmSec');};
+    const rc=$('caRmCenter');if(rc)rc.onchange=()=>{keep();R0.center=rc.value;R0.g_idx='';draw();};
+    const num=s=>{s=String(s||'').replace(/[^0-9.]/g,'');return s===''?null:Number(s);};
+    const prev=()=>{keep();const p=$('caRmPrev');if(!p)return;
+      const k=num(R0.kor),j=num(R0.jap),o=num(R0.oth);
+      if(k==null&&j==null&&o==null){p.innerHTML=T('4주 금액 미입력 → <b>학비표 단가 자동</b> (올해 기숙사 '+(R0.lim||'?')+'인실 단가)','No 4-week amount → <b>price list auto</b> (this year\'s dorm price for '+(R0.lim||'?')+' beds)');return;}
+      const w=(v,u)=>v==null?T('학비표','price list'):u+Math.round(v/4).toLocaleString();
+      p.innerHTML=T('1주 = 4주 ÷ 4 → ','Weekly = 4 weeks ÷ 4 → ')+`KOR <b>${w(k,'₩')}</b> · JAP <b>${w(j,'¥')}</b> · ${T('그 외','others')} <b>${w(o,'$')}</b>`
+        +((k==null||j==null||o==null)?' · '+T('빈 칸은 학비표 단가','blank = price list'):'');};
+    ['caRmKor','caRmJap','caRmOth','caRmLim','caRmNo','caRmInfo','caRmSec'].forEach(id=>{const e=$(id);if(e){e.addEventListener('input',prev);e.addEventListener('change',prev);}});
+    prev();
+    const go=$('caRmGo');if(go)go.onclick=async()=>{keep();
+      const no=String(R0.no||'').trim().toUpperCase(),lim=+R0.lim||0;
+      const miss=[!R0.center&&T('센터','center'),!R0.g_idx&&T('구역','section'),!no&&T('호수','room no.'),!lim&&T('인실','beds')].filter(Boolean);
+      if(miss.length){toast(T('입력 필요','Required'),miss.join(' · '),false);return;}
+      if(!/^[A-Z0-9][A-Z0-9_-]{0,19}$/.test(no)){toast(T('호수 확인','Check room no.'),T('방 번호는 영문·숫자 20자 이내입니다','Room no.: letters/digits, max 20'),false);return;}
+      const k=num(R0.kor),j=num(R0.jap),o=num(R0.oth);const pay4={};
+      if(k!=null)pay4.kor=k;if(j!=null)pay4.jap=j;
+      if(o!=null)['chi','twa','vtn','sa','mgl','etc'].forEach(c=>pay4[c]=o);
+      const room={g_idx:+R0.g_idx,i_name:no,i_limit:lim};
+      if(R0.info.trim())room.i_info=R0.info.trim();
+      if(Object.keys(pay4).length)room.pay4=pay4;
+      const res=await caPost(go,'room_create',{op:'room_create',room});
+      if(res&&res.ok){
+        const beds=res.beds||lim,rno=(res.room&&res.room.i_name)||no;
+        toast(T('방 생성','Room created'),T('방 '+esc(rno)+' · 침대 '+esc(beds)+'개 생성','Room '+esc(rno)+' · '+esc(beds)+' beds created'),true);
+        R0.no='';R0.kor='';R0.jap='';R0.oth='';R0.info='';
+        afterRooms();}};
+  }
+  // 센터 바뀜 → 전역 센터 목록도 다시(등록·필터 선택지)
+  async function afterCenter(){await load();try{await loadCenters(true);}catch(_){}}
+  // 구역·방 바뀜 → 관리 데이터 + 배치도/방 목록 강제 새로고침
+  async function afterRooms(){await load();roomDataRefresh();}
+  if(CA_ST.data)draw();
+  load();
 };
 
 // ─── 상태/네비게이션 ───
@@ -7785,7 +8115,7 @@ const MENU_EN={
   '5.1.GYM 리포트':'5.1.GYM Report','5.2.FARM 리포트':'5.2.FARM Report',
   'AGENCY PAGE (유학원 포털)':'AGENCY PAGE (Portal)',
   '1.기숙사현황':'1.Dormitory Status (Batch)','2.기숙사이동관리':'2.Room Move Mgmt','3.일별 입실&퇴실':'3.Daily Check-in/out',
-  '주간 픽업 리스트':'Weekly Pickup List',
+  '주간 픽업 리스트':'Weekly Pickup List','센터·구역·방 관리':'Centers & Rooms',
   '한국학생등록현황':'Korean Students','외국학생등록현황':'Foreign Students','학생등록통합관리':'Tuition · Invoice',
   '연장학생통합관리':'Extension Students','변경환불홀딩관리':'Change/Refund/Hold',
   'COMMISSION RULES (수수료 규칙)':'COMMISSION RULES','유학원 방문(VISIT)':'Agency Visit'};
@@ -9035,8 +9365,8 @@ function openStudentNew(){
    +rw('ROOM',sel('snRLimit','<option value="">::per/room::</option>'+[1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+'room</option>').join('')),
        'PRE PAY<br><i>(선불금)</i>',sel('snPrePay','<option value="">::PRE PAY(입교전 납부내역)::</option><option value="1">SSP</option><option value="2">SSP+VISA</option><option value="3">SSP+VISA+Icard</option><option value="4">VISA</option><option value="5">VISA+Icard</option><option value="6">Icard</option><option value="7">ETC COMMENT</option>'))
    +rw('DORMITORY','<span style="color:var(--dim)">'+T('배정 전 — 등록 후 배치도에서 배정','Not assigned — assign on the room board after registration')+'</span>','DORMITORY FEE','<span id="snDormFee" style="color:var(--dim)">—</span>')
-   +rw('CAMPUS CHOICE'+rq,'<div class="smi-fl">'+sel('snCampus','<option value="">::CAMPUS::</option><option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option>')
-       +sel('snRCampus','<option value="">::DORM CAMPUS::</option><option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option>','background:#fff59d;color:#222')+'</div>',
+   +rw('CAMPUS CHOICE'+rq,'<div class="smi-fl">'+sel('snCampus','<option value="">::CAMPUS::</option>'+snCampusOpts())
+       +sel('snRCampus','<option value="">::DORM CAMPUS::</option>'+snCampusOpts(),'background:#fff59d;color:#222')+'</div>',
        'INVOICE FORMAT',rad('snInvR',[['general','GENERAL'],['gac1','GAC1'],['gac2','GAC2']])+'<input type="hidden" id="snInvForm" value="general">')
    +rw('MULTI COURSE CHOICE',rad('snCateR',[['1','ONE'],['2','TWO'],['3','THREE'],['4','FOUR'],['5','FIVE'],['6','SIX'],['7','SEVEN']])
        +'<input type="hidden" id="snCate" value="1"><input type="hidden" id="snCourse"><input type="hidden" id="snCDetail"><input type="hidden" id="snCWeek">',null)
@@ -10254,7 +10584,7 @@ function openStudentEdit(row,act){
       ${sec('COURSE / DORMITORY')}
       ${rw('ROOM',sel(['1room','2room','3room','4room'],'2room','smiRoomType'),'PRE PAY<br><i>(선불금)</i>',sel(['::PRE PAY(입교전 납부내역)::'],''))}
       ${rw('DORMITORY',`<span class="mono">${g(13)}</span>`,'DORMITORY FEE',`<span id="smiDormWk">${dormFee} $ / weeks</span>`)}
-      ${rw('CAMPUS CHOICE',sel(['CAPITAL','ENCANTO','CLASSIC'],g(14))+` <span class="smi-hl">${g(14)}</span>`,'INVOICE FORMAT',`${radio('smiInv','GENERAL',true)} ${radio('smiInv','GAC1',false)} ${radio('smiInv','GAC2',false)}`)}
+      ${rw('CAMPUS CHOICE',sel((()=>{const a=centerList({activeOnly:true}).map(c=>String(c.name).toUpperCase());const cur=String(g(14)||'').toUpperCase();if(cur&&a.indexOf(cur)<0)a.push(cur);return a;})(),String(g(14)||'').toUpperCase())+` <span class="smi-hl">${g(14)}</span>`,'INVOICE FORMAT',`${radio('smiInv','GENERAL',true)} ${radio('smiInv','GAC1',false)} ${radio('smiInv','GAC2',false)}`)}
       ${rw('MULTI COURSE CHOICE',`<div class="smi-rg">${mc}</div>`,null)}
       ${Array.from({length:7},(_,i)=>`<tr class="smi-crow"${i?' style="display:none"':''}><th>COURSE CHOICE${i?' '+(i+1):''}</th>
         <td><div class="smi-fl"><select class="smi-i" id="smiC${i}">${stuCourseOpts()}</select>
@@ -11496,6 +11826,8 @@ function liveMonthRefresh(){liveSync({parts:['roomstat'],quiet:true}).then(st=>{
       if(typeof LIVE === "object" && LIVE){ LIVE.off=false; LIVE.at={}; LIVE.etags={}; }
       if(typeof goMenu === "function") goMenu({ quiet:true });
     }catch(e){}
+    // 센터 목록(app.centers) — 로그인 직후 한 번 불러 등록·필터 선택지에 쓴다(실패 시 고정 목록)
+    try{ if(typeof window.loadCenters === "function") window.loadCenters(true); }catch(e){}
   }
 
   // ── 로그인 처리 ─────────────────────────────────────────────────────

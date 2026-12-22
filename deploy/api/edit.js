@@ -116,6 +116,48 @@ async function readBody(req) {
 const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const S = (v, n) => String(v == null ? "" : v).slice(0, n);
 
+// ── 센터·구역·방 (2026-12-22, migration/schema/centers_rooms_app_20261222.sql) ──────────
+//   RPC 는 오류를 'CODE: 한국어 메시지' 로 raise 한다 → {ok:false,error:CODE,message} 400 으로 바꾼다.
+const ROOM_CODE_RE = /^([A-Z][A-Z0-9_]{2,40}):\s*([\s\S]*)$/;
+async function rpcCoded(res, sql, params) {
+  try {
+    const r = await rpc(sql, params);
+    return res.end(JSON.stringify(r));
+  } catch (e) {
+    // 유니크 위반(23505)은 코드 없는 오류로 500 이 되던 것을 계약 형식으로 바꾼다(검토 12-22):
+    //   · room_admin_log_idem — 같은 멱등키 동시 재전송(더블클릭)에서 뒤 요청이 최초 커밋 뒤 충돌 → 중복으로 응답
+    //   · centers_name_uq     — 코드를 지정해 저장할 때 다른 센터와 이름이 같으면(RPC 는 코드 생략 시만 검사)
+    if (e && e.code === "23505") {
+      if (e.constraint === "room_admin_log_idem") return res.end(JSON.stringify({ ok: true, dup: true }));
+      if (e.constraint === "centers_name_uq") {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: "CENTER_EXISTS", message: "같은 이름의 센터가 있습니다" }));
+      }
+    }
+    const m = ROOM_CODE_RE.exec(String((e && e.message) || ""));
+    if (!m || m[1] === "LEGACY_READONLY") throw e;   // 코드 없는 오류·과거 데이터 잠금 → 공통 처리(500 / 423)
+    res.statusCode = 400;
+    return res.end(JSON.stringify({ ok: false, error: m[1], message: m[2].trim().slice(0, 300) }));
+  }
+}
+const bad = (res, error, message) => {
+  res.statusCode = 400;
+  return res.end(JSON.stringify({ ok: false, error, message }));
+};
+// 정수 검사: 빈값이면 undefined(=생략), 아니면 범위 안 정수 또는 NaN
+const optInt = (v, lo, hi) => {
+  if (v == null || v === "") return undefined;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= lo && n <= hi ? n : NaN;
+};
+const optBool = (v) => (v == null || v === "" ? undefined
+  : v === true || v === "Y" || v === "y" || v === "true" || v === 1 ? true
+  : v === false || v === "N" || v === "n" || v === "false" || v === 0 ? false : null);
+const CENTER_CODE_RE = /^[A-Z0-9_]{1,12}$/;
+const ROOM_NO_RE = /^[A-Z0-9][A-Z0-9_-]{0,19}$/;
+const PAY4_KEYS = ["kor", "jap", "chi", "twa", "vtn", "sa", "mgl", "etc"];
+const NEW_BAND = 900000001;   // app.* 신규 구역·방·침대 번호 시작(과거 legacy 와 구분)
+
 // 화이트리스트 — RPC 에서도 재검증하지만 여기서 1차로 걸러 불필요한 왕복을 줄인다.
 const CHGREF_COLS = new Set(["info_due_date", "info_process", "info_result", "info_complete_date"]);
 const CPAY_COLS = new Set(["pay_status", "pay_channel", "exchange_date", "exchange_rate",
@@ -558,6 +600,29 @@ export default async function handler(req, res) {
         }
         return res.end(JSON.stringify({ ok: true, sidx, items: await invoiceHistory(await getClient(), sidx) }));
       }
+      // 센터 목록: GET /api/edit?op=centers (직원 전용, 비활성 포함 sort_order 순)
+      // 방 관리: GET /api/edit?op=rooms_admin → 센터 + 구역(v_room_category 전체 + 활성 방 수)
+      if (gop === "centers" || gop === "rooms_admin") {
+        if (level < WRITE_MIN_LEVEL) {
+          res.statusCode = 403;
+          return res.end(JSON.stringify({ ok: false, error: "forbidden",
+            message: `조회 권한이 없습니다(Lv${level} < Lv${WRITE_MIN_LEVEL}).` }));
+        }
+        const c = await getClient();
+        const ce = await c.query(`select code, name, sort_order, active from app.centers order by sort_order, code`);
+        const out = { ok: true, centers: ce.rows, can_edit: level >= PRICE_MIN_LEVEL };
+        if (gop === "rooms_admin") {
+          const sc = await c.query(
+            `select g.g_idx, g.g_name, g.g_display, g.g_order, g.g_type, g.bldg_type, g.bldg_type2,
+                    coalesce(n.cnt, 0)::int room_count, (g.g_idx >= ${NEW_BAND}) is_new
+               from app.v_room_category g
+               left join (select g_idx, count(*) cnt from app.v_room_info where i_state = 'Y' group by g_idx) n
+                 on n.g_idx = g.g_idx
+              order by coalesce(g.g_order, 9999), g.g_idx`);
+          out.sections = sc.rows;
+        }
+        return res.end(JSON.stringify(out));
+      }
       if (gop !== "splits") {
         res.statusCode = 400;
         return res.end(JSON.stringify({ ok: false, error: "bad_op" }));
@@ -825,6 +890,103 @@ export default async function handler(req, res) {
         [year, JSON.stringify(rows), actor, idem])));
     }
 
+    // ── 센터·구역·방 관리 (Lv9+) — 과거(legacy) 행은 덮어쓰기만, 신규는 app.* 에 저장 ─────────
+    if (["center_save", "section_save", "room_create", "room_state"].includes(body.op)) {
+      if (level < PRICE_MIN_LEVEL) {
+        res.statusCode = 403;
+        return res.end(JSON.stringify({ ok: false, error: "forbidden",
+          message: `센터·구역·방 수정 권한이 없습니다(Lv${level} < Lv${PRICE_MIN_LEVEL}).` }));
+      }
+      if (body.op === "center_save") {
+        const ci = body.center && typeof body.center === "object" ? body.center : null;
+        if (!ci) return bad(res, "bad_center", "센터 정보가 없습니다.");
+        const p = {};
+        const code = S(ci.code, 40).trim().toUpperCase();
+        if (code) {
+          if (!CENTER_CODE_RE.test(code)) return bad(res, "BAD_CODE", "센터 코드는 영문 대문자·숫자·_ 12자 이내입니다.");
+          p.code = code;
+        }
+        const name = String(ci.name == null ? "" : ci.name).trim();
+        if (!name || name.length > 40) return bad(res, "CENTER_NAME_REQUIRED", "센터 이름(1~40자)을 입력하세요.");
+        p.name = name;
+        const so = optInt(ci.sort_order, 0, 9999);
+        if (Number.isNaN(so)) return bad(res, "BAD_ORDER", "순서는 0~9999 정수입니다.");
+        if (so !== undefined) p.sort_order = so;
+        const act = optBool(ci.active);
+        if (act === null) return bad(res, "BAD_ACTIVE", "활성은 true/false(Y/N) 입니다.");
+        if (act !== undefined) p.active = act;
+        return rpcCoded(res, "select app.center_save($1::jsonb,$2,$3) as r", [JSON.stringify(p), actor, idem]);
+      }
+      if (body.op === "section_save") {
+        const si = body.section && typeof body.section === "object" ? body.section : null;
+        if (!si) return bad(res, "bad_section", "구역 정보가 없습니다.");
+        const p = {};
+        const g = optInt(si.g_idx, 1, 2147483647);
+        if (Number.isNaN(g)) return bad(res, "BAD_SECTION", "구역 번호가 잘못됐습니다.");
+        if (g !== undefined) p.g_idx = g;
+        const center = S(si.center, 40).trim().toUpperCase();
+        if (center) {
+          if (!CENTER_CODE_RE.test(center)) return bad(res, "CENTER_NOT_FOUND", "센터를 선택하세요.");
+          p.center = center;
+        } else if (g === undefined) return bad(res, "CENTER_NOT_FOUND", "센터를 선택하세요.");
+        const name = String(si.g_name == null ? "" : si.g_name).trim();
+        if (name.length > 60) return bad(res, "BAD_SECTION_NAME", "구역 이름은 60자 이내입니다.");
+        if (name) p.g_name = name;
+        else if (g === undefined) return bad(res, "SECTION_NAME_REQUIRED", "구역 이름을 입력하세요.");
+        const gt = S(si.g_type, 4).trim().toUpperCase();
+        if (gt) {
+          if (!["M", "F", "C"].includes(gt)) return bad(res, "BAD_GENDER", "성별은 M(남)·F(여)·C(공용) 중 하나입니다.");
+          p.g_type = gt;
+        } else if (g === undefined) return bad(res, "GENDER_REQUIRED", "성별(M/F/C)을 선택하세요.");
+        const go = optInt(si.g_order, 0, 99999);
+        if (Number.isNaN(go)) return bad(res, "BAD_ORDER", "순서는 0~99999 정수입니다.");
+        if (go !== undefined) p.g_order = go;
+        if (si.g_display != null && si.g_display !== "") {
+          const d = optBool(si.g_display);
+          if (d === null || d === undefined) return bad(res, "BAD_DISPLAY", "활성은 Y 또는 N 입니다.");
+          p.g_display = d ? "Y" : "N";
+        }
+        return rpcCoded(res, "select app.section_save($1::jsonb,$2,$3) as r", [JSON.stringify(p), actor, idem]);
+      }
+      if (body.op === "room_create") {
+        const ri = body.room && typeof body.room === "object" ? body.room : null;
+        if (!ri) return bad(res, "bad_room", "방 정보가 없습니다.");
+        const g = optInt(ri.g_idx, 1, 2147483647);
+        if (g === undefined || Number.isNaN(g)) return bad(res, "SECTION_NOT_FOUND", "구역을 선택하세요.");
+        const no = S(ri.i_name, 40).trim().toUpperCase();
+        if (!ROOM_NO_RE.test(no)) return bad(res, "BAD_ROOM_NO", "방 번호(영문·숫자 20자 이내)를 입력하세요.");
+        const lim = optInt(ri.i_limit, 1, 8);
+        if (lim === undefined || Number.isNaN(lim)) return bad(res, "BAD_LIMIT", "인실은 1~8 입니다.");
+        const p = { g_idx: g, i_name: no, i_limit: lim };
+        const info = String(ri.i_info == null ? "" : ri.i_info).trim();
+        if (info.length > 200) return bad(res, "BAD_INFO", "메모는 200자 이내입니다.");
+        if (info) p.i_info = info;
+        const yr = optInt(ri.year, 2000, 2100);
+        if (Number.isNaN(yr)) return bad(res, "bad_year", "연도가 잘못됐습니다.");
+        if (yr !== undefined) p.year = yr;
+        if (ri.pay4 != null) {
+          if (typeof ri.pay4 !== "object" || Array.isArray(ri.pay4)) return bad(res, "BAD_PAY", "4주 비용 형식이 잘못됐습니다.");
+          const pay4 = {};
+          for (const k of PAY4_KEYS) {
+            const raw = ri.pay4[k];
+            if (raw == null || raw === "") continue;
+            const v = Number(String(raw).replace(/[,\s]/g, ""));
+            if (!Number.isFinite(v) || v < 0 || v > 100000000)
+              return bad(res, "BAD_PAY", `4주 비용(${k}) 값이 잘못됐습니다.`);
+            pay4[k] = String(v);
+          }
+          if (Object.keys(pay4).length) p.pay4 = pay4;
+        }
+        return rpcCoded(res, "select app.room_create($1::jsonb,$2,$3) as r", [JSON.stringify(p), actor, idem]);
+      }
+      // room_state
+      const ii = optInt(body.i_idx, 1, 2147483647);
+      if (ii === undefined || Number.isNaN(ii)) return bad(res, "ROOM_NOT_FOUND", "방 번호(i_idx)가 잘못됐습니다.");
+      const st = S(body.state, 4).trim().toUpperCase();
+      if (!["Y", "N"].includes(st)) return bad(res, "BAD_STATE", "활성은 Y 또는 N 입니다.");
+      return rpcCoded(res, "select app.room_set_state($1::int,$2,$3,$4,$5) as r", [ii, st, actor, idem, body.force === true]);
+    }
+
     if (body.op === "chgref_new") {
       const sidx = Number(body.sidx);
       if (!Number.isFinite(sidx) || sidx <= 0) {
@@ -898,7 +1060,7 @@ export default async function handler(req, res) {
 
     res.statusCode = 400;
     return res.end(JSON.stringify({ ok: false, error: "bad_op",
-      message: "op 은 chgref | chgref_new | centerpay | member | student | price_save | price_copy 중 하나입니다." }));
+      message: "op 은 chgref | chgref_new | centerpay | member | student | price_save | price_copy | center_save | section_save | room_create | room_state 중 하나입니다." }));
   } catch (e) {
     // 테스트 모드: 과거 데이터(legacy.*)는 DB 트리거로 조회 전용 (migration/schema/legacy_readonly.sql)
     if (/LEGACY_READONLY/.test(String((e && e.message) || ""))) {

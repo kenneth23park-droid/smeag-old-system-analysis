@@ -480,6 +480,51 @@ function chipCampus(s){const v=(''+(s||'')).toLowerCase();
   if(/capital|캐피/.test(v))return '<span class="mv-cc cap">CAPITAL</span>';
   if(/classic|클래/.test(v))return '<span class="mv-cc cla">CLASSIC</span>';
   return s?('<span class="mv-cc none">'+esc((''+s).toUpperCase())+'</span>'):'';}
+/* ===== 센터(캠퍼스) 목록 — GET /api/edit?op=centers (12-22 준원장님: 센터 직접 생성·클래식 숨김/재활성화) =====
+   · 로그인 후 1회 불러 캐시(sessionStorage) → 실패하면 고정 목록(폴백).
+   · 입력(신규 등록 캠퍼스) = 활성 센터만 / 조회(학생 필터·배치도 센터) = 전체(비활성 포함).
+   · 학생 s_campus 값은 레거시 그대로(E=CAPITAL · S=SPARTA · C=CLASSIC · P=SPARTA PREMIUM), 새 센터는 센터 이름. */
+const MV_CENTERS_FALLBACK=[{code:'E',name:'CAPITAL',sort_order:1,active:true},{code:'S',name:'ENCANTO',sort_order:2,active:true},
+  {code:'C',name:'CLASSIC',sort_order:3,active:false},{code:'F',name:'SPARTA',sort_order:4,active:false},{code:'P',name:'PREMIUM',sort_order:5,active:false}];
+const MVCENTERS={list:null,can_edit:false,loading:null};
+try{const c0=JSON.parse(sessionStorage.getItem('smeag_centers')||'null');if(c0&&Array.isArray(c0.centers)&&c0.centers.length){MVCENTERS.list=c0.centers;MVCENTERS.can_edit=!!c0.can_edit;}}catch(e){}
+function mvCenters(){return (MVCENTERS.list&&MVCENTERS.list.length)?MVCENTERS.list:MV_CENTERS_FALLBACK;}
+function mvCentersLoad(force){
+  if(MVCENTERS.loading)return MVCENTERS.loading;
+  if(MVCENTERS.list&&!force)return Promise.resolve(MVCENTERS.list);
+  MVCENTERS.loading=fetch('/api/edit?op=centers',{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}})
+    .then(r=>r.ok?r.json():null)
+    .then(j=>{
+      if(j&&j.ok&&Array.isArray(j.centers)&&j.centers.length){
+        MVCENTERS.list=j.centers.map(c=>({code:String(c.code||'').toUpperCase(),name:String(c.name||c.code||''),sort_order:+c.sort_order||0,active:c.active!==false}))
+          .sort((a,b)=>a.sort_order-b.sort_order||a.code.localeCompare(b.code));
+        MVCENTERS.can_edit=!!j.can_edit;
+        try{sessionStorage.setItem('smeag_centers',JSON.stringify({centers:MVCENTERS.list,can_edit:MVCENTERS.can_edit}));}catch(e){}
+        try{document.dispatchEvent(new CustomEvent('mv:centers'));}catch(e){}
+      }
+      return mvCenters();
+    })
+    .catch(()=>mvCenters())
+    .finally(()=>{MVCENTERS.loading=null;});
+  return MVCENTERS.loading;
+}
+const MV_CAMPUS_VAL={E:'CAPITAL',S:'SPARTA',C:'CLASSIC',P:'SPARTA PREMIUM'};   // 센터 → 학생 s_campus 저장값(레거시 호환)
+const MV_CAMPUS_ALIAS={CAPITAL:'E','캐피탈':'E',SPARTA:'S',ENCANTO:'S','스파르타':'S','엔칸토':'S',CLASSIC:'C','클래식':'C','SPARTA PREMIUM':'P',PREMIUM:'P','프리미엄':'P'};
+function mvCampusVal(c){return MV_CAMPUS_VAL[c.code]||c.name;}
+function mvCenterName(code){const c=mvCenters().find(x=>x.code===code);return c?c.name:(code||'');}
+// 학생 s_campus(또는 센터 이름) → 센터 code ('' = 모름)
+function mvCampusCode(v){const u=String(v||'').trim().toUpperCase();if(!u)return '';
+  const cs=mvCenters();let c=cs.find(x=>x.name.toUpperCase()===u||String(mvCampusVal(x)).toUpperCase()===u);
+  if(MV_CAMPUS_ALIAS[u]&&(!c||MV_CAMPUS_VAL[c.code]==null))return MV_CAMPUS_ALIAS[u];
+  return c?c.code:(MV_CAMPUS_ALIAS[u]||'');}
+// 학생 캠퍼스 선택지: activeOnly=true → 입력용(활성만, 값=s_campus 저장값) / false → 조회용(전체, 값=센터 code)
+function mvCampusOpts(activeOnly){const seen={},out=[],cs=mvCenters();
+  cs.forEach(c=>{if(activeOnly&&!c.active)return;
+    // 레거시 코드가 아닌 센터 이름이 레거시 캠퍼스 별칭(예: F=SPARTA → S)이면, 그 레거시 센터가 있을 때 건너뜀(정렬 순서와 무관하게 S 가 대표)
+    const al=MV_CAMPUS_ALIAS[String(c.name).toUpperCase()];
+    if(!MV_CAMPUS_VAL[c.code]&&al&&al!==c.code&&cs.some(x=>x.code===al&&(!activeOnly||x.active)))return;const sv=String(mvCampusVal(c)).toUpperCase();if(seen[sv])return;seen[sv]=1;
+    out.push(activeOnly?{v:mvCampusVal(c),t:c.name}:{v:c.code,t:c.name+(c.active?'':' (off)')});});
+  return out;}
 const _COND={normal:['good','NORMAL'],extend:['install','EXTEND'],refund:['return','REFUND'],exchange:['warn','EXCHANGE'],
   out:['neutral','OUT'],holding:['warn','HOLDING'],holdinguse:['warn','HOLD-USE'],graduated:['neutral','GRAD'],
   cancel:['neutral','CANCEL'],paycancel:['neutral','PAYCANCEL'],waiting:['neutral','WAIT'],checking:['neutral','관리']};
@@ -623,7 +668,8 @@ function mvOpenStudentNew(){
     ?REAL.courses.rows.filter(r=>r.state!=='N').map(r=>[r.idx,(r.en||r.ko||('#'+r.idx))+(r.campus?' · '+r.campus:'')]):MV_STU_COURSES);
   const cOpts='<option value="">'+T('코스 선택','Select course')+'</option>'+courses.map(r=>opt(r[0],r[1])).join('');
   const agencies=((window.REAL&&REAL.agencies&&REAL.agencies.length)?REAL.agencies.map(a=>[a.id,a.name||'']):(DICT.uhak||[]).filter(o=>o.v).map(o=>[o.v,o.t]));
-  const CAMP='<option value="CAPITAL">CAPITAL</option><option value="SPARTA">ENCANTO</option><option value="CLASSIC">CLASSIC</option><option value="SPARTA PREMIUM">SPARTA PREMIUM</option>';
+  // 캠퍼스 선택지 = 활성 센터만(app.centers; 클래식 등 비활성은 숨김). 값=학생 s_campus 저장값(CAPITAL·SPARTA·…·새 센터 이름)
+  const CAMP=mvCampusOpts(true).map(o=>opt(o.v,o.t)).join('');
   const css='<style>'
    +'#mvSn .sn-h{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;letter-spacing:.2px}'
    +'#mvSn .sn-badge{font-size:11px;font-weight:750;padding:2px 9px;border-radius:20px;background:var(--accent-weak);color:var(--accent-ink)}'
@@ -693,6 +739,11 @@ function mvOpenStudentNew(){
    +'</div>';
   const bd=openSheet('🧾 '+T('신규 학생 등록','New student registration'),html);
   const $=id=>bd.querySelector('#'+id);
+  // 센터 목록이 아직 캐시 전이면 폴백으로 열고, 도착하면 캠퍼스 선택지만 갈아끼움(고른 값 유지)
+  if(!MVCENTERS.list)mvCentersLoad().then(()=>{const opts=mvCampusOpts(true).map(o=>opt(o.v,o.t)).join('');
+    [['snCampus','::CAMPUS::'],['snRCampus','::DORM CAMPUS::']].forEach(([id,ph])=>{const el=$(id);if(!el||!el.isConnected)return;
+      let v=el.value;if(!v){try{const dr=JSON.parse(localStorage.getItem(MV_STU_DRAFT)||'null');v=(dr&&dr.data&&dr.data[id==='snCampus'?'s_campus':'r_campus'])||'';}catch(e){}}   // 폴백에 없던 임시저장 값(새 센터)도 복원
+      el.innerHTML='<option value="">'+ph+'</option>'+opts;el.value=v;if(el.value!==v)el.value='';});});
   // ── 이하 저장 칸·동기화 로직은 데스크톱 openStudentNew 와 동일 ──
   const F={uhak_id:'snUhak',uhak_consult:'snConsult',uhak_phone:'snUPhone',e_name:'snEName',k_name:'snKName',s_gender:'snGender',
     s_nation:'snNation',s_age:'snAge',s_jumin:'snJumin',s_tel:'snTel',s_addr:'snAddr',s_campus:'snCampus',course_info:'snCourse',
@@ -1299,7 +1350,8 @@ window.M_students=(function(){
   var sortedIdx=null,rootEl=null,chipsEl=null,listEl=null;
 
   var SEX_OPTS=[{v:'M',t:'M[남]'},{v:'F',t:'F[여]'}];
-  var CAMPUS_OPTS=[{v:'ENCANTO',t:'ENCANTO'},{v:'CAPITAL',t:'CAPITAL'},{v:'CLASSIC',t:'CLASSIC'}];
+  // 캠퍼스 필터 = 전체 센터(비활성 포함 — 과거 학생 조회). 값=센터 code, 학생 s_campus 는 mvCampusCode 로 맞춤
+  function CAMPUS_OPTS(){return mvCampusOpts(false);}
 
   function rows(){return (window.REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[];}
   function dnation(){return (window.DICT&&DICT.nation)||[];}
@@ -1322,7 +1374,7 @@ window.M_students=(function(){
     if(f.nat && r[1]!==f.nat)return false;
     if(f.status && r[11]!==f.status)return false;
     if(f.sex && String(r[5]||'').toUpperCase()!==f.sex)return false;
-    if(f.campus && r[14]!==f.campus)return false;
+    if(f.campus && mvCampusCode(r[14])!==f.campus)return false;
     if(state.q){
       var q=state.q.toLowerCase();
       if(String(r[2]||'').toLowerCase().indexOf(q)<0 && String(r[3]||'').toLowerCase().indexOf(q)<0)return false;
@@ -1375,7 +1427,7 @@ window.M_students=(function(){
     return chipBtn('nat',state.f.nat?natLabel(state.f.nat):'국적')
       +chipBtn('status',state.f.status?state.f.status:'상태')
       +chipBtn('sex',state.f.sex?state.f.sex:'성별')
-      +chipBtn('campus',state.f.campus?state.f.campus:'캠퍼스')
+      +chipBtn('campus',state.f.campus?mvCenterName(state.f.campus):'캠퍼스')
       +(anyFilter()?'<button class="mv-chip mv-chip-clear" data-clear>초기화 ✕</button>':'');
   }
 
@@ -1428,7 +1480,7 @@ window.M_students=(function(){
     return h+'</div></div>';
   }
   function fapplyRow(){return '<div class="mv-frow"><button class="mv-fbtn" data-freset>초기화</button><button class="mv-fbtn mv-fapply" data-fapply>적용</button></div>';}
-  function fbodyInner(){return fgroup('국적','nat',dnation())+fgroup('상태','status',dstatus())+fgroup('성별','sex',SEX_OPTS)+fgroup('캠퍼스','campus',CAMPUS_OPTS)+fapplyRow();}
+  function fbodyInner(){return fgroup('국적','nat',dnation())+fgroup('상태','status',dstatus())+fgroup('성별','sex',SEX_OPTS)+fgroup('캠퍼스','campus',CAMPUS_OPTS())+fapplyRow();}
   function openFilter(){
     var sr=openSheet('필터','<div class="mv-fbody">'+fbodyInner()+'</div>');
     if(!sr)return;
@@ -1951,7 +2003,7 @@ window.M_unassigned=(function(){
     return gl?(bd+'/'+gl):bd; }
   function groupOpts(){ var groups=(REAL&&REAL.roomstat&&REAL.roomstat.groups)||[]; var seen={},out=[];
     for(var i=0;i<groups.length;i++){ var nm=groups[i]&&groups[i].name; if(!nm)continue;
-      if(state.center && state.center!=='ALL' && centerOf(categoryOf(nm))!==state.center) continue;
+      if(state.center && state.center!=='ALL' && grpCenter(groups[i])!==state.center) continue;
       if(state.gender && state.gender!=='all' && grpGender(nm)!==state.gender) continue;
       if(!seen[nm]){ seen[nm]=1; out.push(nm); } }
     return out; }
@@ -1963,6 +2015,17 @@ window.M_unassigned=(function(){
     if(u.indexOf('CAPITAL')===0 || /S ?HOTEL|AMETHYST|CANBERRY|CASABLU|CITADINES|COMMERCIAL|RECORD ROOM/.test(u)) return 'CAPITAL';
     return 'ETC';
   }
+  // 그룹의 센터 code — /api/data roomstat 그룹의 bldg(room_category.bldg_type)가 우선, 없으면 이름 규칙(centerOf)
+  function grpCenter(grp){ var b=String((grp&&grp.bldg)||'').trim().toUpperCase(); if(b) return b;
+    var n=centerOf(categoryOf(grp&&grp.name)); return n==='ETC'?'':(mvCampusCode(n)||n); }
+  // 센터 선택지 = app.centers 전체 중 활성 + (비활성이어도) 배치도에 표시 그룹이 있는 센터. 새 센터(예: BAY DREAM)도 자동으로 나옴
+  function centerOpts(){ var groups=(REAL&&REAL.roomstat&&REAL.roomstat.groups)||[], has={};
+    groups.forEach(function(g){ var c=grpCenter(g); if(c) has[c]=1; });
+    var out=mvCenters().filter(function(c){ return c.active || has[c.code]; }).map(function(c){ return {v:c.code,t:c.name}; });
+    var known={}; out.forEach(function(o){ known[o.v]=1; });
+    Object.keys(has).forEach(function(k){ if(!known[k]) out.push({v:k,t:mvCenterName(k)}); });   // centers 목록에 없는 bldg 코드도 보존
+    if(state.center && state.center!=='ALL' && !out.some(function(o){ return o.v===state.center; })) out.push({v:state.center,t:mvCenterName(state.center)});
+    return out; }
   function segColor(st){
     switch(String(st||'').toUpperCase()){
       case 'S': return 'var(--female)';
@@ -1998,7 +2061,7 @@ window.M_unassigned=(function(){
     for(var g=0; g<groups.length; g++){
       var grp=groups[g]; if(!grp) continue;
       var cat=categoryOf(grp.name);
-      if(state.center!=='ALL' && centerOf(cat)!==state.center) continue;
+      if(state.center!=='ALL' && grpCenter(grp)!==state.center) continue;
       if(state.group && grp.name!==state.group) continue; // 그룹(구분) 선택 시 해당 그룹만
       var rooms=grp.rooms||[];
       for(var r=0;r<rooms.length;r++){
@@ -2072,7 +2135,7 @@ window.M_unassigned=(function(){
         +'<button data-frzall="1">📅 '+mvT('날짜만 프리즈 — 이 목록 전체 '+total+'개 방','Freeze dates — all '+total+' rooms in this list')+'</button>'
         +(frz.a?'<button data-frzx="1">'+mvT('IN 취소','Cancel IN')+'</button>':'')+'</div>';
     }
-    html+='<div class="mv-count" style="font-variant-numeric:tabular-nums">'+esc2(state.center)+' · '+esc2(state.month)+' · 총 '+total+'개 방</div>';
+    html+='<div class="mv-count" style="font-variant-numeric:tabular-nums">'+esc2(state.center==='ALL'?mvT('전체 센터','All centers'):mvCenterName(state.center))+' · '+esc2(state.month)+' · 총 '+total+'개 방</div>';
     var curCat=null;
     for(var i=0;i<slice.length;i++){
       if(slice[i].cat!==curCat){
@@ -2271,8 +2334,7 @@ window.M_unassigned=(function(){
       +'<select class="mv-sel" data-ctl="center">'
         +'<option value="">센터</option>'
         +'<option value="ALL"'+(state.center==='ALL'?' selected':'')+'>전체 센터</option>'
-        +'<option value="ENCANTO"'+(state.center==='ENCANTO'?' selected':'')+'>ENCANTO</option>'
-        +'<option value="CAPITAL"'+(state.center==='CAPITAL'?' selected':'')+'>CAPITAL</option>'
+        +centerOpts().map(function(o){ return '<option value="'+esc2(o.v)+'"'+(state.center===o.v?' selected':'')+'>'+esc2(o.t)+'</option>'; }).join('')
       +'</select>'
       +'<select class="mv-sel" data-ctl="gender">'
         +'<option value="">성별</option>'
@@ -2295,8 +2357,13 @@ window.M_unassigned=(function(){
       + '</div>';
   };
 
+  // 센터 목록(app.centers)이 늦게 도착하면 열려 있는 배치도의 센터 선택지만 갈아끼움(1회 등록)
+  document.addEventListener('mv:centers', function(){
+    document.querySelectorAll('.mv-roomstat .mv-ctl').forEach(function(ctl){ var tmp=document.createElement('div'); tmp.innerHTML=controls(); ctl.replaceWith(tmp.firstChild); });
+  });
   window.M_roomstat.init = function(root){
     if(!root) return;
+    if(!MVCENTERS.list) mvCentersLoad();
     var body=root.querySelector('.mv-rs-body');
     function rerender(){ if(body) body.innerHTML=renderResults(); }
     blkLoad(false, rerender);                         // 프리즈·방막기 원장 1회 로드 → 카드 배지
@@ -3103,6 +3170,7 @@ window.M_table = (function(){
     MVLIVE.off=false;MVAUTHNOTED=false;MVLIVE.at={};MVLIVE.etags={};
     msg.className='mv-gate-msg';msg.textContent='';
     hideGate();boot();
+    try{mvCentersLoad(true);}catch(e){}   // 센터 목록(app.centers) 캐시 — 캠퍼스 선택지·배치도 센터 필터
   }
   // 세션 만료/부재 → 게이트 재표시(mvLiveSync 401 및 ⟳ 버튼에서 호출)
   window.mvRelogin=function(note){
