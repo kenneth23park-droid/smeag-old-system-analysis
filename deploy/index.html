@@ -1035,13 +1035,12 @@ const MENU={
     {k:'spec',t:'5.FARM & GYM',u:'student_farm.php',cols:['NAT','NAME','GYM START','GYM PERIOD','FARM ARRIVAL','FARM FLIGHT','COMMENTS','COMMISSION','APPLY']},
     {k:'spec',t:'5.1.GYM 리포트',u:'student_gym.php',cols:['NAT','NAME','GYM START','GYM PERIOD','GYM FEE','COMMISSION','APPLY','CAMPUS']},
     {k:'spec',t:'5.2.FARM 리포트',u:'student_farm2.php',cols:['NAT','NAME','FARM ARRIVAL','PAID','FARM FEE','COMMISSION','APPLY','CAMPUS']},
-    {k:'spec',t:'POPULATION',u:'student_population.php',note:'국적×캠퍼스(ENCANTO/CLASSIC/CAPITAL/TOTAL) 교차표 · 집계기준=활성 상태만(normal·extend·holding·holdinguse·checking) / 전체는 POPULATION2'},
-    {k:'spec',t:'POPULATION2',u:'student_population2.php',note:'인구통계 변형뷰'},
-    {k:'spec',t:'STDNT STATUS',u:'student_present2.php',note:'센터×국적×일자 매트릭스(인원·%)'},
-    {k:'spec',t:'STDNT Fullsize',u:'student_present2-rey.php',note:'⚠ 레거시에서 홈(/) 리다이렉트 = 외부 에이전시 포털(관리기능 아님)'},
-    {k:'spec',t:'STDNT Encanto',u:'student_present2-sparta.php',note:'⚠ 레거시에서 홈(/) 리다이렉트 = 외부 에이전시 포털(관리기능 아님)'},
-    {k:'spec',t:'STDNT Classic',u:'student_present2-classic.php',note:'⚠ 레거시에서 홈(/) 리다이렉트 = 외부 에이전시 포털(관리기능 아님)'},
-    {k:'spec',t:'STDNT Capital',u:'student_present2-capital.php',note:'⚠ 레거시에서 홈(/) 리다이렉트 = 외부 에이전시 포털(관리기능 아님)'},
+    {k:'spec',t:'POPULATION',u:'student_population.php',note:'국적×캠퍼스 교차표 · 오늘 기준 재학생(STDNT STATUS와 같은 기준)'},
+    {k:'spec',t:'POPULATION2',u:'student_population2.php',note:'국적×캠퍼스 교차표 · 오늘 기준 재학생(STDNT STATUS와 같은 기준)'},
+    {k:'spec',t:'STDNT STATUS',u:'student_present2.php',note:'국적×캠퍼스 재학생 수 · 오늘 기준 재학'},
+    {k:'spec',t:'STDNT Fullsize',u:'student_present2-rey.php',note:'전체 캠퍼스 재학생 목록 · 오늘 기준 재학(STDNT STATUS와 같은 기준)'},
+    {k:'spec',t:'STDNT Encanto',u:'student_present2-sparta.php',note:'엔칸토 재학생 목록 · 오늘 기준 재학(STDNT STATUS와 같은 기준)'},
+    {k:'spec',t:'STDNT Capital',u:'student_present2-capital.php',note:'캐피탈 재학생 목록 · 오늘 기준 재학(STDNT STATUS와 같은 기준)'},
     {k:'spec',t:'REGISTER STATS',u:'student_register.php',note:'신규등록 통계(fsearch)'},
     {k:'spec',t:'GAC BOARD',u:'bbs/board.php?bo_table=office_GAC',cols:['NO','TITLE','WRITER','DATE','VIEW']},
     {k:'spec',t:'Campus Holding Info',u:'bbs/board.php?bo_table=office_holding',cols:['NO','TITLE','WRITER','DATE','VIEW']},
@@ -1857,6 +1856,25 @@ function _crossNationCampus(SF,statusSet){
   const rows=NATS.map(n=>{const o=M[n];const s=o.ENCANTO+o.CLASSIC+o.CAPITAL+o['기타'];return [n,o.ENCANTO,o.CLASSIC,o.CAPITAL,o['기타'],s];});
   const tot=['합계',0,0,0,0,0];rows.forEach(r=>{for(let i=1;i<=5;i++)tot[i]+=r[i];});rows.push(tot);
   return {cols,rows};}
+// ─── 재학생 공통 집계(2026-12-22) — POPULATION·POPULATION2·STDNT STATUS·STDNT Fullsize/Encanto/Capital 이 모두 이 함수를 쓴다.
+//  기준: 오늘(필리핀 현지 날짜) 시작일<=오늘<=종료일 이면서 상태가 STAT_ACTIVE(레거시 STDNT STATUS 고지: CHECKING·WAITING·ETC 제외).
+//  캠퍼스: app.v_student_info.s_campus(r[14]) = 학생의 현재 캠퍼스(캠퍼스 이동 학생은 이동 후 값).
+const STAT_ACTIVE=['normal','extend','holding','holdinguse'];
+function _statToday(){return new Date(Date.now()+8*3600e3).toISOString().slice(0,10);} // Asia/Manila(UTC+8)
+function enrolledToday(SF,campus){const t=_statToday(),ok=d=>/^\d{4}-\d\d-\d\d$/.test(d||'');
+  return (SF||[]).filter(r=>{if(STAT_ACTIVE.indexOf((r[11]||'').toLowerCase())<0)return false;
+    const b=r[8],e=r[9];if(!ok(b)||!ok(e)||b>t||e<t)return false;
+    return !campus||_campNorm(r[14])===campus;});}
+const STAT_URLS={'student_population.php':1,'student_population2.php':1,'student_present2.php':1,
+  'student_present2-rey.php':'','student_present2-sparta.php':'ENCANTO','student_present2-capital.php':'CAPITAL'};
+function statBasisLine(){return T('집계 기준: '+_statToday()+' 기준 재학(시작일 ≤ 오늘 ≤ 종료일) · 포함 상태 NORMAL·EXTEND·HOLDING·HOLDINGUSE (CHECKING·WAITING·취소 등 제외) · 캠퍼스 = 학생의 현재 캠퍼스',
+  'Basis: enrolled as of '+_statToday()+' (start ≤ today ≤ end) · statuses NORMAL·EXTEND·HOLDING·HOLDINGUSE (CHECKING·WAITING·cancel etc. excluded) · campus = student\'s current campus');}
+function _campusEnrolledList(SF,campus){
+  const L=enrolledToday(SF,campus).slice().sort((a,b)=>(_campNorm(a[14])+(a[1]||'')+(a[2]||'')).localeCompare(_campNorm(b[14])+(b[1]||'')+(b[2]||'')));
+  const by={};L.forEach(r=>{const n=(r[1]||'').toUpperCase()||'ETC';by[n]=(by[n]||0)+1;});
+  return {cols:['#','CAMPUS','AGENCY','NAT','NAME','KOR','SEX','START','END','WEEK','STATUS','ROOM'],
+    rows:L.map((r,i)=>[i+1,_campNorm(r[14]),r[0],(r[1]||'').toUpperCase(),r[2],r[3],r[5],r[8],r[9],r[10],(r[11]||'').toUpperCase(),r[13]]),
+    natCount:by,allowEmpty:true};}
 function _courseWeekMatrix(SF){
   const B=[['1-2주',1,2],['3-4주',3,4],['5-8주',5,8],['9-12주',9,12],['13주+',13,999]];
   const camps=['ENCANTO','CLASSIC','CAPITAL','기타'];
@@ -1888,14 +1906,16 @@ function specDerived(url){
       const t=REAL&&REAL.tables&&REAL.tables['student_farm.php'];if(!t||!t.rows.length)return null;return {cols:t.cols,rows:t.rows};}
     case 'room_use_count_list2.php':{ // DAY IN&OUT — 일별 입퇴실 카운트 재사용
       const t=REAL&&REAL.tables&&REAL.tables['room_use_count_list.php'];if(!t||!t.rows.length)return null;return {cols:t.cols,rows:t.rows};}
-    case 'student_population.php': // POPULATION — 국적×캠퍼스(활성 상태만). 전체집계는 POPULATION2 와 구분.
-      return SF?_crossNationCampus(SF,['normal','extend','holding','holdinguse','checking']):null;
-    case 'student_population2.php': // POPULATION2 — 국적×캠퍼스(전체)
-      return SF?_crossNationCampus(SF,null):null;
-    case 'student_present2.php': // STDNT STATUS — 재실 국적×캠퍼스
+    case 'student_population.php':  // POPULATION — 국적×캠퍼스
+    case 'student_population2.php': // POPULATION2 — 국적×캠퍼스
+    case 'student_present2.php':    // STDNT STATUS — 재실 국적×캠퍼스
+      // 세 화면 모두 공통 집계 enrolledToday(오늘 기준 재학 + STAT_ACTIVE) → 숫자가 항상 같다(2026-12-22).
       // 레거시 화면 상단 고지: EXCLUDE "CHECKING(관리) and WAITING(보류) and ETC(기타)"
-      // → 기존 코드는 checking·waiting 을 오히려 포함시켜 기준이 정반대였다(2026-07-31 수정).
-      return SF?_crossNationCampus(SF,['normal','extend','holding','holdinguse']):null;
+      return SF?_crossNationCampus(enrolledToday(SF),null):null;
+    case 'student_present2-rey.php':     // STDNT Fullsize — 전체 캠퍼스 재학생 목록
+    case 'student_present2-sparta.php':  // STDNT Encanto
+    case 'student_present2-capital.php': // STDNT Capital
+      return SF?_campusEnrolledList(SF,STAT_URLS[url]):null;
     case 'student_register.php':{ // REGISTER STATS — 등록월별 신규/누적
       if(!SF)return null;const cnt={};SF.forEach(r=>{const d=((r[6]||r[8])||'').slice(0,7);if(/^\d{4}-\d\d$/.test(d))cnt[d]=(cnt[d]||0)+1;});
       const keys=Object.keys(cnt).sort();let cum=0;const rows=keys.map(k=>{cum+=cnt[k];return [k,cnt[k],cum];});
@@ -1919,7 +1939,7 @@ function specData(url){if(_specCache[url])return _specCache[url];let d=null;
     d.nameCol=p.h.findIndex(h=>/이름\(영문\)|NAME\(EN\)|^NAME$|영문/i.test(h));
     if(d.nameCol<0)d.nameCol=p.h.findIndex(h=>/이름|name/i.test(h));}
   else if(REAL&&REAL.tables&&REAL.tables[url]&&REAL.tables[url].rows.length)d=REAL.tables[url];
-  else{const dv=specDerived(url);if(dv&&dv.rows&&dv.rows.length)d=dv;} // 파생 데이터 폴백(임베드 데이터로 계산)
+  else{const dv=specDerived(url);if(dv&&dv.rows&&(dv.rows.length||dv.allowEmpty))d=dv;} // 파생 데이터 폴백(임베드 데이터로 계산)
   if(d)_specCache[url]=d;return d;}
 const pgState={};
 function paintPaged(box,cols,rows,name,opts){const st=pgState[name]||(pgState[name]={page:0,per:50});
@@ -3493,14 +3513,15 @@ R.spec=(m)=>{
   if(m.u==='room_list.php')return R.dormlist(m); // DORM LIST = 방 블로킹(배치 선택) 전용화면
   if(m.u==='room_stat2.php')return R.roomstat(m); // DORM STATUS = 배치도(영문판) 재사용 → 실 캘린더
   if(m.u==='student_group_payment.php')return R.groups(m); // Group Students = 레거시 student_group_info 실화면
-  // ⚠ 하이픈 변형(-rey/-sparta/-classic/-capital)만 외부 에이전시 포털이다. 앵커 없이 검사하면
-  // STDNT STATUS 본체(student_present2.php)까지 잡혀 통계 화면이 포털로 렌더된다(2026-07-31 수정).
-  if(/student_present2-/.test(m.u))return R.agency(m); // 외부 에이전시 포털 = AGENCY PAGE 재현
+  // STDNT Fullsize/Encanto/Capital(-rey/-sparta/-capital)은 2026-12-22부터 재학생 목록(공통 집계 enrolledToday)으로 렌더.
+  // Classic(-classic)은 폐지 캠퍼스라 메뉴에서 뺐고, 직접 들어오면 아래 골격+사유만 표시한다.
   const d=specData(m.u);
+  const _stB=(m.u in STAT_URLS)?`<div class="stat-basis" style="font-size:11.5px;color:var(--dim);margin:-4px 0 8px">${esc(statBasisLine())}</div>`:'';
+  const _stN=(d&&d.natCount)?Object.keys(d.natCount).sort((a,b)=>d.natCount[b]-d.natCount[a]).map(n=>`<span class="chip">${esc(n)} <b>${d.natCount[n]}</b></span>`).join(''):'';
   if(d)return `
   <div class="ph"><h1>${mlabel(m)}</h1><span class="sub">${m.note||'MySQL 비교검증'}</span><span class="url">${m.u}</span>
     <span class="actions" style="margin-left:auto"><button class="btn" data-specexcel="${m.u}">📊 EXCEL</button>${m.inv?'<button class="btn primary" data-guard="invoice">🧾 INVOICE 발행</button>':''}</span></div>
-  <div class="chips" style="margin-bottom:10px">${REALBADGE}<span class="chip">${truncChip(m.u)?'표시':'전체'} <b>${d.rows.length.toLocaleString()}</b>건</span>${truncChip(m.u)}${m.tag?`<span class="chip">규모 ${m.tag}</span>`:''}</div>
+  ${_stB}<div class="chips" style="margin-bottom:10px">${REALBADGE}<span class="chip">${d.natCount?T('재학생','Enrolled'):(truncChip(m.u)?'표시':'전체')} <b>${d.rows.length.toLocaleString()}</b>${d.natCount?T('명',''):'건'}</span>${_stN}${truncChip(m.u)}${m.tag?`<span class="chip">규모 ${m.tag}</span>`:''}</div>
   <div id="specBody" data-key="${m.u}"></div>
   <div class="banner">MySQL 비교검증용 <b>실데이터</b> (${m.u}) · 페이지네이션 · admin 인증 전용</div>`;
   return `
@@ -3518,8 +3539,10 @@ R.spec=(m)=>{
   </div>`;};
 // 무데이터 메뉴의 "왜 데이터가 없는가" 정확한 사유 표기(에러 아님)
 function specReason(u){
-  if(/student_present2-\*/.test(u)||/student_present2-/.test(u))
-    return '⚠ 이 4종(Fullsize/Encanto/Classic/Capital)은 레거시에서 모두 홈(/)으로 <b>리다이렉트되는 외부 에이전시 포털</b>입니다 — 관리자 기능이 아니므로 데이터가 없습니다(정상).';
+  if(/student_present2-classic/.test(u))
+    return T('CLASSIC 캠퍼스는 폐지되어 이 화면은 더 이상 쓰지 않습니다(메뉴 숨김).','The CLASSIC campus has closed, so this screen is no longer used (menu hidden).');
+  if(/student_present2-/.test(u))
+    return T('재학생 데이터(studentsFull)를 아직 받지 못했습니다. 잠시 후 다시 열어 주세요.','Student data (studentsFull) is not loaded yet. Please reopen shortly.');
   if(/bbs\/board\.php/.test(u))
     return '📋 게시판(gnuboard4 bbs) 화면입니다. 게시글은 Supabase(cms.g4_write_office_*)에서 실시간으로 읽어옵니다 — 여기서 비었다면 조회 권한이 없거나(Lv8+ 전용) 아직 조각을 받지 못한 상태입니다. 최신 500건까지 표시하며, 비밀글은 제목을 가립니다.';
   if(/scheduler_index/.test(u))
@@ -8400,7 +8423,7 @@ function renderMain(){const m=document.getElementById('main');seed=(curKey.lengt
   if(sb){const url=sb.dataset.key,d=specData(url);if(d)paintPaged(sb,d.cols,d.rows,url,
     d.stuProj?{nameCol:d.nameCol,getFull:(abs)=>REAL.studentsFull.rows[abs]}:null);}
   if(curMenu&&curMenu.u==='student_group_payment.php')wireGroups(m); // Group Students 화면 배선
-  if(curKey==='agency'||(curMenu&&/student_present2-/.test(curMenu.u||'')))wireAgency(m); // AGENCY PAGE 배선(하이픈 변형만)
+  if(curKey==='agency')wireAgency(m); // AGENCY PAGE 배선(STDNT 캠퍼스 화면은 2026-12-22부터 재학생 목록)
   if(typeof R[curKey+'__init']==='function')try{R[curKey+'__init'](m);}catch(e){console.error(curKey+'__init',e);} // 신규 전용화면 초기화 훅
 
   m.querySelectorAll('[data-specexcel]').forEach(b=>b.addEventListener('click',()=>{
