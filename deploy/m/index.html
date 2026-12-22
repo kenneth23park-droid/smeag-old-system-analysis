@@ -564,7 +564,7 @@ function mvOpenInvoice(o){
       +'<div id="ivNet" style="margin-top:8px;font-size:13px"></div>'
       +'<div id="ivSrc" style="margin-top:4px;font-size:11.5px;color:var(--faint)"></div>'
       +'<div id="ivMsg" style="margin-top:8px;font-size:13px"></div>'
-      +'<button id="ivPub" disabled style="width:100%;min-height:48px;margin-top:10px;border:none;border-radius:var(--r);background:var(--accent);color:var(--accent-ink);font-size:15px;font-weight:800;font-family:inherit;opacity:.6">🧾 '+T('인보이스 발행','Publish invoice')+'</button>'
+      +'<button id="ivPub" disabled style="width:100%;min-height:48px;margin-top:10px;border:none;border-radius:var(--r);background:var(--accent);color:var(--accent-ink);font-size:15px;font-weight:800;font-family:inherit;opacity:.6">'+T('계산 중…','Calculating…')+'</button>'
     +'</div>');
   if(!bd)return;
   const $=id=>bd.querySelector('#'+id);
@@ -583,8 +583,22 @@ function mvOpenInvoice(o){
   const get=async q=>{try{const r=await fetch('/api/edit?'+q,{credentials:'same-origin'});
       if(r.status===401&&typeof mvSessionExpired==='function'){try{mvSessionExpired();}catch(e){}}
       return await r.json().catch(()=>({ok:false}));}catch(e){return {ok:false,error:'network'};}};
+  // 4.1 한 번에 정확한 발행: 이력·등록 비용 조회가 끝날 때까지 버튼 비활성 + '계산 중…'. 등록 비용 조회 실패 시 발행 차단 + 재조회.
+  let fbState='loading';
+  const pubLbl='🧾 '+T('인보이스 발행','Publish invoice');
+  const loadFb=async()=>{   // 재조회(실패 후): 등록 비용만 다시 — 금액 칸이 비어 있을 때만 기본값을 채운다
+    fbState='loading';const b=$('ivPub');b.disabled=true;b.style.opacity='.6';b.textContent=T('계산 중…','Calculating…');
+    const fb=await get('op=feebase&sidx='+sidx);
+    if(fb&&fb.ok){fbState='ok';
+      if($('ivTotal').value===''&&fb.lines){const ls=fb.lines.filter(l=>l.group==='tuition');const t=ls.reduce((s,l)=>s+(+l.registered||0),0);
+        if(ls[0]&&ls[0].unit)setUnit(ls[0].unit);$('ivTotal').value=t?Math.round(t):'';
+        $('ivSrc').textContent=T('기본값 = 등록 비용 합계(입학금·수업료·기숙사·할인·ETC). 커미션은 직접 입력하세요.','Default = registered fees total. Enter the commission.');}
+      msg(T('등록 비용을 불러왔습니다 — 금액을 확인하고 발행하세요.','Registered fees loaded — check the amounts and publish.'));}
+    else{fbState='fail';msg(T('등록 비용을 다시 불러오지 못했습니다 — 연결을 확인하고 다시 누르세요.','Could not reload registered fees — check the connection and press again.'),true);}
+    b.disabled=false;b.style.opacity='';b.textContent=pubLbl;upd();};
   (async()=>{
     const [h,fb]=await Promise.all([get('op=invoices&sidx='+sidx),get('op=feebase&sidx='+sidx)]);
+    fbState=fb&&fb.ok?'ok':'fail';
     if(h&&h.ok){hist=h.items||[];histOk=true;}
     else $('ivHist').innerHTML='<span style="color:var(--bad,#c0392b)">'+esc((h&&h.message)||T('이력을 불러오지 못했습니다.','Could not load history.'))+'</span>';
     if(histOk)renderHist();
@@ -598,13 +612,14 @@ function mvOpenInvoice(o){
       if(ls[0]&&ls[0].unit)setUnit(ls[0].unit);
       $('ivTotal').value=t?Math.round(t):'';
       $('ivSrc').textContent=T('기본값 = 등록 비용 합계(입학금·수업료·기숙사·할인·ETC). 커미션은 직접 입력하세요.','Default = registered fees total. Enter the commission.');}
-    else $('ivSrc').textContent=T('등록 비용을 불러오지 못했습니다 — 금액을 직접 입력하세요.','Could not load fees — enter amounts.');
-    const b=$('ivPub');b.disabled=false;b.style.opacity='';upd();
+    else $('ivSrc').textContent=T('등록 비용을 불러오지 못했습니다 — 발행 버튼을 누르면 다시 불러옵니다.','Could not load fees — press Publish to reload.');
+    const b=$('ivPub');b.disabled=false;b.style.opacity='';b.textContent=pubLbl;upd();
   })();
   $('ivTotal').addEventListener('input',upd);$('ivCom').addEventListener('input',upd);
   $('ivPub').onclick=async()=>{
-    if(busy)return;
+    if(busy||fbState==='loading')return;
     if(!navigator.onLine){msg(T('오프라인 상태에서는 발행할 수 없습니다.','Cannot publish while offline.'),true);return;}
+    if(fbState==='fail'){msg(T('등록 비용을 불러오지 못해 발행할 수 없습니다 — 다시 불러오는 중입니다. 끝나면 금액을 확인하고 다시 누르세요.','Cannot publish: registered fees not loaded — reloading now. Check the amounts and press again when done.'),true);loadFb();return;}
     const t=num($('ivTotal')),c=num($('ivCom'))||0;
     if(t==null||t<=0){msg(T('TOTAL 금액을 입력하세요.','Enter the TOTAL amount.'),true);return;}
     if(c<0||c>t){msg(T('COMMISSION 이 올바르지 않습니다.','Invalid COMMISSION.'),true);return;}

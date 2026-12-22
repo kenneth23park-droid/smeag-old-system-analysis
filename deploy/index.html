@@ -10515,20 +10515,30 @@ function openStudentEdit(row,act){
     if(eUhak)eUhak.addEventListener('input',recalc);
     ov._recalc=recalc;
     recalc();
-    (async()=>{
-      let ok=false;
+    // 4.1 한 번에 정확한 발행: 등록 비용(feebase) 조회가 끝나기 전·실패 시에는 추정치이므로 발행·인보이스 출력을 막는다.
+    //   ov._feeState = 'loading' | 'ok' | 'fail'(조회 실패) | 'nofee'(조회는 됐으나 등록 비용 없음) | 'skip'(학생번호 없음·로컬 미리보기)
+    ov._feeState=(row[18]&&location.protocol!=='file:')?'loading':'skip';
+    const loadFee=async()=>{
+      if(ov._feeState==='skip')return;
+      ov._feeState='loading'; if(ov._invGate)ov._invGate();
+      let ok=false, got=false;
       if(row[18]&&location.protocol!=='file:')try{
         const r=await fetch('/api/edit?op=feebase&sidx='+encodeURIComponent(row[18]),{credentials:'same-origin'});
         const j=await r.json().catch(()=>null);
         if(j&&j.student&&ov._mcLoad)try{ov._mcLoad(j.student);}catch(_){}   // 학생 실제 코스(복수) 반영
         if(ov._mcPrice)try{ov._mcPrice(j&&j.price_list);}catch(_){}         // 코스별 학비(등록 연도 학비표)
-        ok=!!(j&&j.ok!==false&&applyFeeBase(j));
+        got=!!(j&&j.ok!==false&&r.ok);
+        ok=!!(got&&applyFeeBase(j));
       }catch(_){}
       if(!ok)set('#smiFeeSrc',T('등록 비용을 불러오지 못함 — 화면값은 추정치($)','Could not load registered fees — estimate ($)'));
       if(ov._mcPrice&&ov.querySelector('#smiCf0')&&/불러오는|Loading/.test(ov.querySelector('#smiCf0').textContent))ov._mcPrice(null);  // 조회 실패 → 대기 표시 해제
+      ov._feeState=ok?'ok':got?'nofee':'fail';
       if(ov.isConnected)recalc();
-    })();
-    ov._applyFeeBase=j=>{const ok=applyFeeBase(j);recalc();return ok;};   // 테스트·재조회용
+      if(ov._invGate)ov._invGate();
+    };
+    ov._feeReload=loadFee;
+    loadFee();
+    ov._applyFeeBase=j=>{const ok=applyFeeBase(j);if(ok)ov._feeState='ok';recalc();if(ov._invGate)ov._invGate();return ok;};   // 테스트·재조회용
   }
   // ── 레거시 문서 출력 (ETC DOC [LOA]/[RECEIPT] · INVOICE AGENCY/STUDENT) ──────────
   //   · 서식은 레거시 원본(admission_letter / receipt_fee / invoice_agency2 / invoice_student2) 그대로.
@@ -10879,13 +10889,40 @@ function openStudentEdit(row,act){
     });
     gate();
   })();
+  // 4.1 발행·인보이스 출력 직전 가드 — 등록 비용(feebase) 조회 완료 확인 + recalc() 동기 재호출로 최신 입력값 반영.
+  //   조회 중 = 막고 '계산 중…' 안내 · 조회 실패 = 막고 안내 + 자동 재조회(완료 후 다시 누르면 정확한 금액으로 발행)
+  const invReady=()=>{
+    const st=ov._feeState;
+    if(st==='loading'){toast(T('계산 중…','Calculating…'),T('등록 비용을 불러오는 중입니다. 계산이 끝나면 다시 누르세요.','Registered fees are still loading. Press again when the calculation is done.'),false);return false;}
+    if(st==='fail'){
+      msgBox(T('발행 불가 — 등록 비용 조회 실패','Cannot issue — registered fees not loaded'),
+        `<div style="font-size:13.5px">${T('학생 등록 비용을 불러오지 못해 화면 금액이 <b>추정치</b>입니다. 추정치로는 인보이스를 발행·출력하지 않습니다.<br>지금 다시 불러오는 중입니다 — 계산이 끝나면 다시 눌러 주세요.',
+          'Registered fees could not be loaded, so the amounts on screen are <b>estimates</b>. Invoices are not issued or printed from estimates.<br>Reloading now — press again once the calculation is done.')}</div>`,'bad');
+      if(ov._feeReload)ov._feeReload();return false;}
+    if(st==='nofee'&&!confirm(T('이 학생은 등록 비용(수업료·기숙사비)이 없습니다.\n화면에 입력된 금액 그대로 진행할까요?','This student has no registered fees (tuition/dormitory).\nProceed with the amounts entered on screen?')))return false;
+    if(ov._recalc)ov._recalc();          // 발행 직전 최신 입력값으로 curGrand·curCom 확정
+    return true;};
+  // SUBMIT(NEW INVOICE PUBLISH 체크 시)·인보이스 PDF 버튼: 조회 중엔 비활성 + '계산 중…'
+  ov._invGate=()=>{
+    const loading=ov._feeState==='loading', nb=ov.querySelector('#smiNewInv'), b=ov.querySelector('#smiSave');
+    const calcHtml='<span class="spin"></span> '+T('계산 중…','Calculating…');
+    if(b){const busy=loading&&!!(nb&&nb.checked);
+      if(busy&&!b.dataset.calc){b.dataset.calc='1';b.dataset.calcOrig=b.innerHTML;b.disabled=true;b.innerHTML=calcHtml;}
+      else if(!busy&&b.dataset.calc){b.disabled=false;b.innerHTML=b.dataset.calcOrig||'SUBMIT';delete b.dataset.calc;delete b.dataset.calcOrig;}}
+    ['smiInvPdfAg','smiInvPdfSt'].forEach(id=>{const e=ov.querySelector('#'+id);if(!e)return;
+      if(loading&&!e.dataset.calc){e.dataset.calc='1';e.dataset.calcOrig=e.innerHTML;e.disabled=true;e.innerHTML=calcHtml;}
+      else if(!loading&&e.dataset.calc){e.disabled=false;e.innerHTML=e.dataset.calcOrig||e.innerHTML;delete e.dataset.calc;delete e.dataset.calcOrig;}});
+    const fs=ov.querySelector('#smiFeeSrc');
+    if(fs&&loading)fs.textContent=T('등록 비용 불러오는 중…','Loading registered fees…');};
+  {const nb=ov.querySelector('#smiNewInv');if(nb)nb.addEventListener('change',()=>ov._invGate());}
+  ov._invGate();
   {const on=(id,fn)=>{const e=ov.querySelector('#'+id);if(e)e.onclick=fn;};
    on('smiLoa',()=>docLoa(smiDocData()));
-   on('smiRcpt',()=>docReceipt(smiDocData()));
-   on('smiInvAg',()=>docInvoice(smiDocData(),'agency'));
-   on('smiInvSt',()=>docInvoice(smiDocData(),'student'));
-   on('smiInvPdfAg',()=>docInvoice(smiDocData(),'agency'));
-   on('smiInvPdfSt',()=>docInvoice(smiDocData(),'student'));}
+   on('smiRcpt',()=>{if(invReady())docReceipt(smiDocData());});
+   on('smiInvAg',()=>{if(invReady())docInvoice(smiDocData(),'agency');});
+   on('smiInvSt',()=>{if(invReady())docInvoice(smiDocData(),'student');});
+   on('smiInvPdfAg',()=>{if(invReady())docInvoice(smiDocData(),'agency');});
+   on('smiInvPdfSt',()=>{if(invReady())docInvoice(smiDocData(),'student');});}
   // ── 인보이스 발행 이력(누적) ────────────────────────────────────────────────
   //   원장: 레거시 student_info_invoice + app.invoice_issue(target 'sidx:N'). 발행 성공 시 즉시 한 줄 추가.
   const invSidx=/^\d+$/.test(String(row[18]||'').trim())?String(row[18]).trim():'';
@@ -10982,6 +11019,7 @@ function openStudentEdit(row,act){
     const newInv=ov.querySelector('#smiNewInv');
     if(newInv&&newInv.checked){                      // NEW INVOICE PUBLISH → 회차 누적 발행(이력에 1줄 추가)
       const btn=ev.currentTarget;
+      if(btn.dataset.calc||!invReady())return;      // 4.1 등록 비용 조회 완료 전·실패 시 발행 금지 + 발행 직전 recalc()
       if(invSidx&&!invHistOk&&!confirm(T('발행 이력을 확인하지 못했습니다. 그래도 새 인보이스를 발행할까요?','Invoice history could not be loaded. Publish a new invoice anyway?')))return;
       if(invHist.length&&!confirm(T(`이미 ${invHist.length}건의 인보이스가 발행되어 있습니다.\n${invHist.length+1}th 인보이스를 추가로 발행할까요?\n(TOTAL ${curGrand.toLocaleString()} · COM ${curCom.toLocaleString()} · NET ${(curGrand-curCom).toLocaleString()})`,
           `${invHist.length} invoice(s) already issued.\nPublish the ${invHist.length+1}th invoice?\n(TOTAL ${curGrand.toLocaleString()} · COM ${curCom.toLocaleString()} · NET ${(curGrand-curCom).toLocaleString()})`)))return;
