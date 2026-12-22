@@ -7247,7 +7247,7 @@ R.commrules=function(m){
   const regSel=(k)=>{const v=RG[k]==null?'':RG[k];return `<input class="rs-ctrl cr-reg" data-k="${k}" value="${esc(String(v))}" style="width:70px">`;};
   return `
   <div class="ph"><h1>${T('수수료 규칙 (COMMISSION RULES)','Commission Rules')}</h1><span class="sub">${T('나라 정율% + 코스 정액$ + 빌딩 정액$ — 합산','Country %% + Course fixed$ + Building fixed$ — summed')}</span><span class="url">commission_rules</span></div>
-  <div class="banner">${T('학생 커미션 = <b>학비 × 정율%</b>(유학원 계약율 우선, 없으면 나라 정율) + <b>코스 정액$</b> + <b>빌딩 정액$</b> + <b>입학금 커미션</b>(<b>학비와 같은 커미션 비율</b> — 유학원 계약율 우선 · 유학원 정액이 있으면 그 금액). <b>PRE PAY(선불금)는 커미션에 반영하지 않습니다.</b> 값 수정 후 <b>저장</b>하면 학생 COMMISSION INFO·인보이스에 즉시 반영됩니다(브라우저 저장).','Student commission = <b>tuition × rate %%</b> (agency contract first, else country) + <b>course fixed$</b> + <b>building fixed$</b> + <b>registration commission</b> (<b>same commission rate as tuition</b> — agency contract first · agency fixed amount overrides). <b>PRE PAY is excluded from commission.</b> Save to apply immediately to student COMMISSION INFO·invoice (stored in browser).')}</div>
+  <div class="banner">${T('학생 커미션 = <b>학비 × 정율%</b>(유학원 계약율 우선, 없으면 나라 정율) + <b>코스 정액$</b> + <b>빌딩 정액$</b> + <b>입학금 커미션</b>(<b>학비와 같은 커미션 비율</b> — 유학원 계약율 우선 · 유학원 정액이 있으면 그 금액). <b>PRE PAY(선불금)는 커미션에 반영하지 않습니다.</b> <b>SME 등록(유학원 ID sme)은 커미션 0.</b> 값 수정 후 <b>저장</b>하면 학생 COMMISSION INFO·인보이스에 즉시 반영됩니다(브라우저 저장).','Student commission = <b>tuition × rate %%</b> (agency contract first, else country) + <b>course fixed$</b> + <b>building fixed$</b> + <b>registration commission</b> (<b>same commission rate as tuition</b> — agency contract first · agency fixed amount overrides). <b>PRE PAY is excluded from commission.</b> <b>SME registration (agency ID sme) = no commission.</b> Save to apply immediately to student COMMISSION INFO·invoice (stored in browser).')}</div>
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:14px;align-items:start">
     <div class="card pad"><b style="color:var(--accent-ink)">🌐 ${T('나라 정율(%)','Country rate (%)')}</b>
       <table class="grid" style="margin-top:8px"><thead><tr><th>${T('국적','Nationality')}</th><th>${T('정율','Rate')} %</th></tr></thead><tbody>${natRows}</tbody></table></div>
@@ -7266,7 +7266,9 @@ R.commrules=function(m){
       <table class="grid" style="margin-top:8px"><tbody>
         <tr><td><b>KOR</b> <span style="color:var(--dim);font-size:11px">12% → ₩100,000 × 12%</span></td><td>${regSel('kor')}</td></tr>
         <tr><td><b>JAP</b> <span style="color:var(--dim);font-size:11px">35%→5,250¥ · 30%→4,500¥</span></td><td>${regSel('jap')}</td></tr>
-        <tr><td><b>${T('그 외','Others')}</b> <span style="color:var(--dim);font-size:11px">${T('나라 정율%','country rate %')}</span></td><td>${regSel('etc')}</td></tr>
+        <tr><td><b>${T('그 외 (다른 에이전시)','Others (other agencies)')}</b> <span style="color:var(--dim);font-size:11px">$100 →</span>
+          ${[0,30,35].map(p=>`<button type="button" class="cr-regpick" data-k="etc" data-v="${p}" title="${T('입학금 커미션 '+p+'% 적용','Apply '+p+'% registration commission')}" style="font-size:11px;padding:1px 6px;margin:1px;border:1px solid var(--line,#ccc);border-radius:10px;background:${String(RG.etc)===String(p)?'var(--accent-soft,#e7f0ff)':'transparent'};cursor:pointer">${p}% → $${p}</button>`).join('')}
+          <button type="button" class="cr-regpick" data-k="etc" data-v="rate" style="font-size:11px;padding:1px 6px;margin:1px;border:1px solid var(--line,#ccc);border-radius:10px;background:${RG.etc==='rate'||RG.etc==null?'var(--accent-soft,#e7f0ff)':'transparent'};cursor:pointer">${T('나라 정율%','country rate %')}</button></td><td>${regSel('etc')}</td></tr>
       </tbody></table></div>
   </div>
   <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
@@ -7306,6 +7308,10 @@ R.commrules__init=function(m){
   const rs=root.querySelector('#crReset');if(rs)rs.onclick=()=>{saveCommRules(JSON.parse(JSON.stringify(COMM_DEFAULT)));renderMain();
     toast(T('복원됨','Reset'),T('기본값으로 복원했습니다','Reset to default values'),true);};
   root.querySelectorAll('.cr-nat,.cr-ckw,.cr-camt,.cr-bld,#crCourseDef,.cr-agn,.cr-agid,.cr-agp,.cr-agr,.cr-reg').forEach(i=>i.addEventListener('input',preview));
+  // 그 외(다른 에이전시) 입학금 커미션 빠른 선택: 0% · 30% · 35% · 나라 정율 (12-22) — 저장 버튼으로 확정
+  root.querySelectorAll('.cr-regpick').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.k;
+    const inp=root.querySelector('.cr-reg[data-k="'+k+'"]');if(inp)inp.value=b.dataset.v;
+    root.querySelectorAll('.cr-regpick[data-k="'+k+'"]').forEach(x=>x.style.background=x===b?'var(--accent-soft,#e7f0ff)':'transparent');preview();}));
 };
 
 // ─── 연도별 학비표 (TUITION PRICES) — app.tuition_price (2026-12-06) ───────────────────────────
@@ -7849,6 +7855,7 @@ const COMM_DEFAULT={
     {name:'Last Resort',id:'',pct:35,regFixed:null},
     {name:'sma ryu',id:'',pct:35,regFixed:null},
     {name:'セブ島留学センター(GRM)',id:'',pct:35,regFixed:null}],
+  noComm:['sme'],                              // 커미션 없음 유학원 ID — SME 자체 등록(sme = "SME 등록")은 커미션 0 (12-22)
   regist:{kor:'rate',jap:'rate',etc:'rate'},   // 입학금 커미션 %: 'rate' = 학비와 같은 커미션 비율(정율%·유학원 계약율) · 숫자 = 고정 % (12-22: 전 국가 커미션 비율 적용)
   course:[{kw:'IELTS',amt:40},{kw:'TOEFL',amt:40},{kw:'TOEIC',amt:20},{kw:'GAC',amt:50},{kw:'BUSINESS',amt:30},{kw:'PRE-IELTS',amt:20},{kw:'ESL',amt:0}], // 정액 $ (코스명 포함매칭, 위→아래 우선)
   courseDefault:0,
@@ -7863,7 +7870,7 @@ function commRules(){
       o.agency=o.agency||D.agency;o.regist=o.regist||D.regist;o.v=2;}
     if(o.v<3){                                        // v2→v3: 입학금도 커미션 비율 적용 — 구 기본값(KOR 100 · 그 외 30)만 'rate' 로 승격, 직접 바꾼 값은 유지
       const rg=o.regist=o.regist||{};if(rg.kor===100||rg.kor==null)rg.kor='rate';if(rg.etc===30||rg.etc==null)rg.etc='rate';if(rg.jap==null)rg.jap='rate';o.v=3;}
-    o.agency=o.agency||[];o.regist=o.regist||D.regist;return o;}}catch(e){}
+    o.agency=o.agency||[];o.regist=o.regist||D.regist;o.noComm=o.noComm||D.noComm;return o;}}catch(e){}
   return D;}
 function saveCommRules(o){try{o.v=3;localStorage.setItem('smeag-commrules',JSON.stringify(o));}catch(e){}}
 const _agNorm=s=>String(s||'').toLowerCase().replace(/[\s.,()（）\-_・·'"]/g,'');
@@ -7878,6 +7885,10 @@ function commAgencyRule(agencyId,R2){
 function calcComm(nat,courseStr,campus,tuition,R2,ext){
   const R=R2||commRules();const n=(nat||'').toLowerCase();const cs=(courseStr||'').toUpperCase();const cp=(campus||'').toUpperCase();
   ext=ext||{};
+  // SME 자체 등록(noComm 유학원 ID) → 학비·코스·빌딩·입학금 커미션 모두 0
+  const _aid=_agNorm(ext.agency);
+  if(_aid&&(R.noComm||[]).some(x=>_agNorm(x)===_aid))
+    return {pct:0,natPct:0,agency:'',noComm:true,ratePart:0,courseAmt:0,bldgAmt:0,regist:+ext.regist||0,regPct:0,registCom:0,regNote:'none',total:0};
   const ag=commAgencyRule(ext.agency,R);
   const natPct=(R.country&&(n in R.country)?R.country[n]:(R.country&&R.country.etc)||0);
   const pct=ag&&ag.pct!=null&&ag.pct!==''?+ag.pct:natPct;
@@ -10213,7 +10224,7 @@ function openStudentEdit(row,act){
   //   정율% = 유학원 계약율(35% 5곳) → 없으면 나라 정율 · 입학금 커미션 포함(입학금 × 같은 커미션 비율 / 유학원 정액)
   const commOf=(ag)=>calcComm(row[1],row[12],row[14],commBase,null,{agency:ag,regist:regist});
   let _cm=commOf(row[0]); const comAmt=_cm.total; const netAmt=grand-comAmt;
-  const smiRegTxt=()=>_cm.regNote==='fixed'?T('정액','fixed')+(_cm.agency?' ('+_cm.agency+')':'')
+  const smiRegTxt=()=>_cm.noComm?T('SME 등록 — 없음','SME — none'):_cm.regNote==='fixed'?T('정액','fixed')+(_cm.agency?' ('+_cm.agency+')':'')
     :_cm.regNote==='full'?T('입학금 전액','full registration fee'):_cm.regPct!=null?_cm.regPct+'% × '+Math.round(regist).toLocaleString():'—';
   // 인보이스 발행 이력 — 레거시(student_info_invoice)+신전산(app.invoice_issue) 발행분을 1th·2th… 로 누적 표시.
   //   이력 행(.smi-invh)은 모달이 열린 뒤 /api/edit?op=invoices 로 채운다. 맨 아래 NEXT 행 = 다음 발행 미리보기(현재값).
@@ -10424,7 +10435,7 @@ function openStudentEdit(row,act){
         set('#smiDcTot',F(dormTot)+' '+cu);
         set('#smiDormWk',wk>0?`${(Math.round(dwk*100)/100).toLocaleString()} ${cu} / weeks`:'—'); }
       set('#smiComPct',_cm.pct); set('#smiComBaseLbl',commBase>tuition?T('학비+기숙사비','tuition+dormitory'):T('학비','tuition')); set('#smiComBase',F(commBase)); set('#smiComRate',F(_cm.ratePart));
-      set('#smiComAg',_cm.agency?`[${_cm.agency} ${T('계약율','contract')}]`:'');
+      set('#smiComAg',_cm.noComm?`[${T('SME 등록 — 커미션 없음','SME registration — no commission')}]`:_cm.agency?`[${_cm.agency} ${T('계약율','contract')}]`:'');
       set('#smiComReg',F(_cm.registCom));
       set('#smiComRegTxt',smiRegTxt());
       set('#smiTotal',F(curGrand)+' '+cu);
