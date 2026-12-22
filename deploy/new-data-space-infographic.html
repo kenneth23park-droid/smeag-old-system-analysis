@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SMEAG New System · New data in its own space (Hope)</title>
+  <style>
+    :root{
+      --bg:#07141a;
+      --bg2:#0d2028;
+      --card:#10232b;
+      --card2:#142a34;
+      --line:rgba(255,255,255,.10);
+      --text:#eaf5f8;
+      --muted:#9eb3bb;
+      --faint:#77909a;
+      --accent:#39d0bf;
+      --accent2:#78a6ff;
+      --warn:#f3c969;
+      --danger:#ff6b6b;
+      --good:#75dd8a;
+      --purple:#b690ff;
+      --shadow:0 18px 50px rgba(0,0,0,.35);
+      --radius:24px;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;background:
+      radial-gradient(circle at top left, rgba(57,208,191,.18), transparent 30%),
+      radial-gradient(circle at top right, rgba(120,166,255,.14), transparent 28%),
+      linear-gradient(180deg,var(--bg),var(--bg2) 55%, #071116);
+      color:var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    body{min-height:100vh}
+    .wrap{max-width:1440px;margin:0 auto;padding:32px 22px 48px}
+    .hero{
+      display:grid;grid-template-columns:1.2fr .8fr;gap:18px;align-items:stretch;
+      margin-bottom:18px;
+    }
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+      border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    .hero-main{padding:28px 28px 24px;position:relative;overflow:hidden}
+    .hero-main::after{
+      content:"";position:absolute;inset:auto -80px -100px auto;width:260px;height:260px;border-radius:50%;
+      background:radial-gradient(circle, rgba(57,208,191,.22), transparent 65%);
+      filter:blur(8px);pointer-events:none;
+    }
+    .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;
+      background:rgba(57,208,191,.12);color:#adfff6;border:1px solid rgba(57,208,191,.22);
+      font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+    h1{margin:14px 0 10px;font-size:clamp(30px,4vw,58px);line-height:1.03;letter-spacing:-.05em}
+    .lead{margin:0;color:var(--muted);font-size:15px;max-width:68ch;line-height:1.7}
+    .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+    .pill{padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--text);font-size:12px}
+    .hero-side{display:grid;gap:12px}
+    .stat{padding:18px;border-radius:22px;background:linear-gradient(180deg, rgba(16,35,43,.95), rgba(12,25,31,.95));
+      border:1px solid var(--line)}
+    .stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+    .stat .v{font-size:34px;font-weight:800;margin-top:8px;line-height:1}
+    .stat .d{margin-top:10px;color:var(--faint);font-size:13px;line-height:1.55}
+    .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+    .card{padding:18px 18px 16px}
+    .card h2{margin:0 0 10px;font-size:18px;letter-spacing:-.03em}
+    .card .sub{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.6}
+    .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .step{padding:15px;border-radius:18px;background:var(--card2);border:1px solid var(--line);min-height:160px}
+    .step .n{font-size:12px;color:var(--accent);font-weight:800;letter-spacing:.08em}
+    .step h3{margin:8px 0 8px;font-size:16px;line-height:1.35}
+    .step p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+    .step .tag{display:inline-flex;margin-top:12px;padding:6px 9px;border-radius:999px;font-size:11px;font-weight:700}
+    .tag.good{background:rgba(117,221,138,.12);color:#baf6c6}
+    .tag.warn{background:rgba(243,201,105,.12);color:#ffe4a6}
+    .tag.bad{background:rgba(255,107,107,.12);color:#ffb2b2}
+    .tag.info{background:rgba(120,166,255,.12);color:#c7d8ff}
+    .timeline{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}
+    .lane{padding:18px;border-radius:22px;background:linear-gradient(180deg, rgba(20,42,52,.95), rgba(12,26,33,.95));border:1px solid var(--line)}
+    .flow{display:grid;gap:10px;margin-top:8px}
+    .flow-item{display:grid;grid-template-columns:88px 1fr;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+    .flow-item:last-child{border-bottom:0;padding-bottom:0}
+    .flow-item .k{color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+    .flow-item .v{color:var(--text);font-size:13px;line-height:1.55}
+    .lane h3{margin:0 0 8px;font-size:18px}
+    .matrix{display:grid;gap:12px}
+    .rule-row{display:grid;grid-template-columns:140px 1fr 110px;gap:12px;align-items:center;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+    .rule-row .left{font-weight:800}
+    .bar{height:12px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+    .fill{height:100%;border-radius:999px}
+    .fill.g1{width:88%;background:linear-gradient(90deg,var(--good),#92f0a3)}
+    .fill.g2{width:72%;background:linear-gradient(90deg,var(--warn),#ffe08b)}
+    .fill.g3{width:55%;background:linear-gradient(90deg,var(--accent2),#a9c4ff)}
+    .fill.g4{width:34%;background:linear-gradient(90deg,var(--purple),#d2bcff)}
+    .rule-row .note{color:var(--muted);text-align:right;font-size:12px}
+    .legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+    .legend span{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;border-radius:999px;background:rgba(255,255,255,.04);
+      border:1px solid var(--line);font-size:12px;color:var(--text)}
+    .dot{width:10px;height:10px;border-radius:50%}
+    .dot.good{background:var(--good)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--danger)}
+    .dot.info{background:var(--accent2)} .dot.purple{background:var(--purple)}
+    .full{grid-column:1/-1}
+    .wide8{grid-column:span 8}
+    .wide7{grid-column:span 7}
+    .wide5{grid-column:span 5}
+    .wide6{grid-column:span 6}
+    .wide4{grid-column:span 4}
+    .wide3{grid-column:span 3}
+    .compare{display:grid;grid-template-columns:1fr 40px 1fr;gap:12px;align-items:stretch;margin-top:8px}
+    .compare .box{padding:16px;border-radius:18px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+    .compare .mid{display:grid;place-items:center;color:var(--accent);font-size:24px;font-weight:900}
+    .checklist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .check{padding:13px 14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.55}
+    .check b{color:var(--text)}
+    .footer{
+      margin-top:14px;padding:14px 16px;border-radius:18px;background:rgba(57,208,191,.08);
+      border:1px solid rgba(57,208,191,.16);color:#ccfff8;font-size:13px;line-height:1.6
+    }
+    @media (max-width:1100px){
+      .hero,.timeline{grid-template-columns:1fr}
+      .steps{grid-template-columns:1fr 1fr}
+      .wide8,.wide7,.wide5,.wide6,.wide4,.wide3{grid-column:1/-1}
+      .checklist{grid-template-columns:1fr}
+      .compare{grid-template-columns:1fr}
+      .compare .mid{transform:rotate(90deg)}
+    }
+    @media (max-width:720px){
+      .wrap{padding:16px}
+      .steps{grid-template-columns:1fr}
+      .rule-row{grid-template-columns:1fr;gap:8px}
+      .rule-row .note{text-align:left}
+      h1{font-size:32px}
+    }
+    html[lang=en] .ko{display:none} html[lang=ko] .en{display:none}
+    .lang{position:fixed;top:14px;right:14px;z-index:30;padding:8px 14px;border-radius:999px;border:1px solid var(--line);
+      background:rgba(16,35,43,.9);color:var(--text);font-weight:800;font-size:12px;cursor:pointer}
+    .lang:hover{border-color:var(--accent)}
+    code{font-family:ui-monospace,Menlo,monospace;font-size:.92em;color:#adfff6}
+  
+    .narr{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px 84px 12px 16px;
+      border-radius:18px;background:rgba(7,20,26,.92);border:1px solid rgba(57,208,191,.25);backdrop-filter:blur(10px)}
+    .narr button{padding:9px 16px;border-radius:999px;border:1px solid rgba(57,208,191,.4);background:rgba(57,208,191,.14);
+      color:#adfff6;font-weight:800;font-size:13px;cursor:pointer}
+    .narr button:hover{background:rgba(57,208,191,.25)}
+    .narr .who{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+    .narr .av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-weight:900;color:#07141a}
+    .narr .prog{flex:1;min-width:140px;height:6px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;cursor:pointer}
+    .narr .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+    .narr .t{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+    .cap{flex-basis:100%;font-size:14px;line-height:1.6;color:var(--text);min-height:1.6em}
+    [data-sec]{transition:box-shadow .4s, border-color .4s, transform .4s}
+    [data-sec].on{border-color:rgba(57,208,191,.7)!important;box-shadow:0 0 0 2px rgba(57,208,191,.35),var(--shadow);transform:translateY(-2px)}
+    .calc{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+    .calc th,.calc td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.07);text-align:right}
+    .calc th:first-child,.calc td:first-child{text-align:left}
+    .calc th{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+    .calc tr.tot td{font-weight:800;color:var(--good);border-bottom:0}
+    .src{display:block;font-size:11px;color:var(--faint)}
+    .cur{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .cur div{flex:1;min-width:150px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+    .cur b{display:block;font-size:22px;margin-top:4px}
+</style>
+</head>
+<body>
+  <button class="lang" id="langBtn" type="button">EN</button>
+  <div class="wrap">
+    <div class="narr" id="narr">
+      <div class="who"><div class="av">H</div><div><b style="color:var(--text)">Hope</b><br/><span class="ko">나레이터</span><span class="en">Narrator</span></div></div>
+      <button id="playBtn" type="button">▶ <span class="ko">나레이션 듣기</span><span class="en">Play narration</span></button>
+      <div class="prog" id="prog"><i id="progBar"></i></div>
+      <span class="t" id="tm">0:00</span>
+      <div class="cap" id="cap"><span class="ko">▶ 를 누르면 호프가 이 화면을 설명합니다. 오른쪽 위 버튼으로 한/EN 을 바꾸면 나레이션 언어도 바뀝니다.</span><span class="en">Press ▶ and Hope explains this page. Switching 한/EN (top right) switches the narration language too.</span></div>
+      <audio id="aud_ko" preload="metadata" src="audio/new_data_space_hope_ko.mp3"></audio>
+      <audio id="aud_en" preload="metadata" src="audio/new_data_space_hope_en.mp3"></audio>
+    </div>
+
+    <section class="hero" data-sec="0">
+      <div class="panel hero-main">
+        <span class="eyebrow"><span class="ko">테스트 모드 저장 방식</span><span class="en">Test-mode saving</span> · 2026-12-21</span>
+        <h1><span class="ko">새 데이터는 새 공간에,<br/>과거 데이터는 조회 전용</span><span class="en">New data in its own space,<br/>past data view-only</span></h1>
+        <p class="lead"><span class="ko">신전산에서 새로 만드는 <b>학생 등록</b>과 <b>변경·환불 접수</b>는 이제 별도 공간에 저장됩니다. 구전산에서 가져온 <b>과거 데이터</b>는 그대로 잠가 둡니다. 화면은 둘을 합쳐서 보여줍니다.</span><span class="en">New <b>student registrations</b> and <b>change / refund requests</b> made in the new system are now saved in a separate space. <b>Past data</b> from the old system stays locked. Screens show both together.</span></p>
+        <div class="meta">
+          <span class="pill"><span class="ko">상태: 라이브 운영</span><span class="en">Status: live</span></span>
+          <span class="pill"><span class="ko">과거 데이터 불변</span><span class="en">Past data untouched</span></span>
+          <span class="pill"><span class="ko">구전산 MySQL 불변</span><span class="en">Legacy MySQL untouched</span></span>
+        </div>
+      </div>
+      <div class="hero-side">
+        <div class="stat"><div class="k"><span class="ko">과거 학생</span><span class="en">Past students</span></div><div class="v" style="color:var(--accent2)">90,529</div><div class="d"><span class="ko">조회 전용 · 테스트 모드 동안 수정 잠금</span><span class="en">View-only · edits locked during test mode</span></div></div>
+        <div class="stat"><div class="k"><span class="ko">신전산 새 데이터</span><span class="en">New-system data</span></div><div class="v" style="color:var(--good)">900,000,001~</div><div class="d"><span class="ko">학생 번호·접수 번호가 이 대역으로 시작</span><span class="en">Student and request numbers start here</span></div></div>
+        <div class="stat"><div class="k"><span class="ko">화면</span><span class="en">Screens</span></div><div class="v" style="color:var(--accent)">1 = 2</div><div class="d"><span class="ko">한 목록에 과거 + 새 데이터</span><span class="en">One list, past + new</span></div></div>
+      </div>
+    </section>
+
+    <section class="panel card full" data-sec="1" style="margin-bottom:14px">
+      <h2><span class="ko">1. 왜 바꿨나 — 저장이 막혀 있었습니다</span><span class="en">1. Why — saves were being blocked</span></h2>
+      <p class="sub"><span class="ko">12-18부터 테스트 모드로 과거 데이터를 잠갔는데, 신청서와 학생 등록이 바로 그 과거 데이터에 저장하려고 했습니다.</span><span class="en">Past data was locked for test mode on 12-18, but the request form and student registration were saving into exactly that past data.</span></p>
+      <div class="steps">
+        <div class="step"><div class="n">12-18</div><h3><span class="ko">과거 데이터 잠금</span><span class="en">Past data locked</span></h3><p><span class="ko">아무도 고칠 수 없게 — 조회만</span><span class="en">No one can edit it — view only</span></p><span class="tag info"><span class="ko">결정</span><span class="en">Decision</span></span></div>
+        <div class="step"><div class="n"><span class="ko">문제</span><span class="en">PROBLEM</span></div><h3><span class="ko">신청서 저장 실패</span><span class="en">Form save failed</span></h3><p><span class="ko">“과거 데이터는 조회 전용 — 저장되지 않았습니다” 안내</span><span class="en">“Past data is read-only — nothing was saved”</span></p><span class="tag bad"><span class="ko">저장 0건</span><span class="en">0 saved</span></span></div>
+        <div class="step"><div class="n"><span class="ko">증상</span><span class="en">SYMPTOM</span></div><h3>Hong Seul</h3><p><span class="ko">변경 신청이 「변경·환불·홀딩 접수」 목록에 안 나옴</span><span class="en">Change request missing from the Change / Refund / Hold list</span></p><span class="tag warn"><span class="ko">목록 버그 아님</span><span class="en">Not a list bug</span></span></div>
+        <div class="step"><div class="n">12-21</div><h3><span class="ko">별도 공간에 저장</span><span class="en">Save to a separate space</span></h3><p><span class="ko">변경·환불 접수 → 신규 학생 등록 순으로 전환</span><span class="en">Change / refund first, then new student registration</span></p><span class="tag good"><span class="ko">해결</span><span class="en">Fixed</span></span></div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="panel card wide7" data-sec="2">
+        <h2><span class="ko">2. 어떻게 동작하나</span><span class="en">2. How it works</span></h2>
+        <p class="sub"><span class="ko">저장은 두 곳으로 나뉘고, 보기는 하나로 합쳐집니다.</span><span class="en">Saving splits into two places; viewing merges into one.</span></p>
+        <div class="compare">
+          <div class="box"><b><span class="ko">🔒 과거 데이터</span><span class="en">🔒 Past data</span></b>
+            <table class="calc"><tbody>
+              <tr><td><span class="ko">학생</span><span class="en">Students</span></td><td>90,529</td></tr>
+              <tr><td><span class="ko">변경·환불 접수</span><span class="en">Change / refund</span></td><td>26,858</td></tr>
+            </tbody></table><span class="src"><span class="ko">구전산에서 가져온 사본 · 조회만</span><span class="en">Copy from the old system · view only</span></span></div>
+          <div class="mid">+</div>
+          <div class="box"><b><span class="ko">✨ 신전산 새 데이터</span><span class="en">✨ New-system data</span></b>
+            <table class="calc"><tbody>
+              <tr><td><span class="ko">신규 학생 등록</span><span class="en">New registrations</span></td><td><span class="ko">저장 ✅</span><span class="en">Saved ✅</span></td></tr>
+              <tr><td><span class="ko">변경·환불 신청</span><span class="en">Change / refund requests</span></td><td><span class="ko">저장 ✅</span><span class="en">Saved ✅</span></td></tr>
+            </tbody></table><span class="src"><span class="ko">번호 900,000,001부터</span><span class="en">Numbers from 900,000,001</span></span></div>
+        </div>
+        <div class="footer" style="margin-top:12px">= <b><span class="ko">화면은 둘을 합쳐서</span><span class="en">Screens merge both</span></b> — <span class="ko">학생 목록 · 수강등록 · 기숙사 현황 · 픽업 · 변경·환불·홀딩 접수에서 예전처럼 한 번에 보입니다.</span><span class="en">Student list · enrollment · dorm status · pickup · Change / Refund / Hold all show everything in one place, as before.</span></div>
+      </article>
+
+      <article class="panel card wide5" data-sec="3">
+        <h2><span class="ko">3. 지금 할 수 있는 일</span><span class="en">3. What you can do now</span></h2>
+        <p class="sub"><span class="ko">새로 등록한 학생은 전부 됩니다.</span><span class="en">Everything works for newly registered students.</span></p>
+        <table class="calc">
+          <thead><tr><th><span class="ko">작업</span><span class="en">Action</span></th><th><span class="ko">신규 학생</span><span class="en">New</span></th><th><span class="ko">과거 학생</span><span class="en">Past</span></th></tr></thead>
+          <tbody>
+            <tr><td><span class="ko">조회</span><span class="en">View</span></td><td>✅</td><td>✅</td></tr>
+            <tr><td><span class="ko">기간 변경</span><span class="en">Change dates</span></td><td>✅</td><td>🔒</td></tr>
+            <tr><td><span class="ko">센터 수납</span><span class="en">Center payment</span></td><td>✅</td><td>🔒</td></tr>
+            <tr><td><span class="ko">변경·환불 신청</span><span class="en">Change / refund request</span></td><td>✅</td><td>✅</td></tr>
+            <tr><td><span class="ko">새 접수 확정</span><span class="en">Confirm a new request</span></td><td>✅</td><td>✅</td></tr>
+            <tr><td><span class="ko">확정 시 코스 자동 변경</span><span class="en">Course auto-update on confirm</span></td><td>✅</td><td>⏸</td></tr>
+          </tbody>
+        </table>
+        <div class="legend"><span>🔒 <span class="ko">테스트 모드 동안 잠금</span><span class="en">Locked during test mode</span></span><span>⏸ <span class="ko">확정만 저장, 코스는 그대로</span><span class="en">Confirm saved, course unchanged</span></span></div>
+      </article>
+    </section>
+
+    <section class="panel card full" data-sec="4" style="margin-top:14px">
+      <h2><span class="ko">4. 기억할 점 · 검증</span><span class="en">4. Remember · verification</span></h2>
+      <p class="sub"><span class="ko">12-18 전에 신전산으로 등록한 테스트 학생 5명(Hong Seul 포함, #900000001~5)은 과거 데이터 쪽에 있어 수정이 잠겨 있습니다. 끝까지 테스트하려면 새로 등록하세요.</span><span class="en">The 5 test students registered in the new system before 12-18 (including Hong Seul, #900000001–5) sit on the past-data side, so edits are locked. Register them again to test end to end.</span></p>
+      <div class="steps">
+        <div class="step"><div class="n">CHECK 01</div><h3><span class="ko">신규 등록</span><span class="en">New registration</span></h3><p><span class="ko">새 공간에 저장 · 과거 데이터 0건 변경</span><span class="en">Saved to the new space · 0 past rows changed</span></p><span class="tag good">PASS</span></div>
+        <div class="step"><div class="n">CHECK 02</div><h3><span class="ko">기간 · 센터수납</span><span class="en">Dates · center pay</span></h3><p><span class="ko">신규 학생 저장 정상</span><span class="en">Saved for the new student</span></p><span class="tag good">PASS</span></div>
+        <div class="step"><div class="n">CHECK 03</div><h3><span class="ko">변경 접수 → 확정</span><span class="en">Request → confirm</span></h3><p><span class="ko">코스 17 → 16 · 4주 → 5주 자동 변경</span><span class="en">Course 17 → 16 · 4 wk → 5 wk auto-updated</span></p><span class="tag good">PASS</span></div>
+        <div class="step"><div class="n">CHECK 04</div><h3><span class="ko">과거 학생 · 라이브</span><span class="en">Past student · live</span></h3><p><span class="ko">과거 학생 수정은 계속 잠금 · 라이브 목록 정상 · 테스트 기록 없음</span><span class="en">Past-student edits still locked · live lists OK · no test records left</span></p><span class="tag good">PASS</span></div>
+      </div>
+      <div class="footer"><span class="ko">나레이션: ElevenLabs · Hope (Natural, Clear and Calm) · eleven_multilingual_v2</span><span class="en">Narration: ElevenLabs · Hope (Natural, Clear and Calm) · eleven_multilingual_v2</span></div>
+    </section>
+  </div>
+  <script>
+  (function(){
+    var b=document.getElementById('langBtn'), L='en';
+    try{L=localStorage.getItem('smeag-lang')||'en';}catch(e){}
+    var CAP={"ko":["안녕하세요, 호프입니다. 신전산에서 저장 방식이 하나 바뀌었어요. 이제 신전산에서 새로 만든 데이터는 별도의 새 공간에 저장되고, 구전산에서 가져온 과거 데이터는 지금처럼 조회만 가능합니다.","왜 바뀌었을까요? 12월 18일부터 테스트 모드라서 과거 데이터를 아무도 고칠 수 없게 잠가 두었어요. 그런데 변경·환불 신청서와 신규 학생 등록이 바로 그 과거 데이터 쪽에 저장하려고 해서, 저장 자체가 안 되고 있었습니다. Hong Seul 학생의 변경 신청이 접수 목록에 안 나온 것도 이 때문이에요.","이제는 이렇게 동작합니다. 과거 데이터는 그대로 잠가 두고, 신전산에서 새로 만든 학생과 변경·환불 접수는 새 공간에 저장해요. 화면은 두 곳을 합쳐서 보여주기 때문에, 학생 목록이나 변경·환불·홀딩 접수 목록에서는 예전처럼 한 번에 다 보입니다.","그래서 지금 할 수 있는 일을 정리하면 이렇습니다. 새로 등록한 학생은 기간 변경, 센터 수납, 변경·환불 신청, 그리고 확정할 때 코스 자동 변경까지 모두 됩니다. 과거 학생은 조회와 변경·환불 신청 접수는 되지만, 학생 정보 수정은 테스트 모드 동안 막혀 있고, 확정해도 코스는 자동으로 바뀌지 않아요.","마지막으로 하나 기억해 주세요. Hong Seul 학생을 포함해 12월 18일 전에 신전산으로 등록한 테스트 학생 다섯 명은 과거 데이터 쪽에 들어가 있어서, 수정이 막혀 있습니다. 끝까지 테스트하려면 새로 등록해 주세요. 모든 흐름은 테스트 학생으로 확인했고, 테스트 기록은 남기지 않았습니다. 감사합니다."],"en":["Hi, I'm Hope. One thing changed in how the new system saves data. Anything you create in the new system is now saved in its own separate space, while past data brought over from the old system stays view-only, as before.","Why the change? Since December eighteenth we're in test mode, and past data is locked so no one can edit it. But the change and refund form, and new student registration, were trying to save into that past data, so nothing was being saved. That's why Hong Seul's change request never appeared in the intake list.","Here's how it works now. Past data stays locked. New students and new change or refund requests go into the new space. The screens combine both, so the student list and the Change, Refund and Hold list still show everything in one place, just like before.","So here's what you can do now. For newly registered students, everything works: changing dates, center payment, change and refund requests, and the automatic course update when you confirm. For past students, you can view them and submit change or refund requests, but editing their details is blocked during test mode, and confirming won't change their course automatically.","One last thing to remember. Hong Seul and the other test students registered in the new system before December eighteenth, five in total, sit on the past-data side, so they can't be edited. To test end to end, please register them again. Every flow was checked with a test student, and no test records were left behind. Thank you."]};
+    var A={ko:document.getElementById('aud_ko'),en:document.getElementById('aud_en')};
+    var play=document.getElementById('playBtn'),bar=document.getElementById('progBar'),tm=document.getElementById('tm'),cap=document.getElementById('cap');
+    var secs=[].slice.call(document.querySelectorAll('[data-sec]')),cur=-1;
+    // 문단 글자수 비율로 구간 시작점 계산 → 해당 섹션 강조·자막·스크롤
+    function cues(l){var n=CAP[l].map(function(p){return p.length;}),t=n.reduce(function(a,c){return a+c;},0),acc=0;
+      return n.map(function(c){var s=acc/t;acc+=c;return s;});}
+    function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+    function mark(i){if(i===cur)return;cur=i;
+      secs.forEach(function(e){e.classList.toggle('on',+e.dataset.sec===i);});
+      cap.textContent=i>=0?CAP[L][i]:'';
+      var t=secs.filter(function(e){return +e.dataset.sec===i;})[0];
+      if(t)t.scrollIntoView({behavior:'smooth',block:'center'});}
+    function btn(){var a=A[L];play.innerHTML=(a.paused?'▶ ':'⏸ ')+(L==='ko'?(a.paused?'나레이션 듣기':'일시정지'):(a.paused?'Play narration':'Pause'));}
+    ['ko','en'].forEach(function(l){var a=A[l];
+      a.addEventListener('timeupdate',function(){if(l!==L)return;var d=a.duration||0,f=d?a.currentTime/d:0;
+        bar.style.width=(f*100)+'%';tm.textContent=fmt(a.currentTime)+' / '+fmt(d);
+        var c=cues(l),i=0;for(var k=0;k<c.length;k++)if(f>=c[k])i=k;mark(i);});
+      a.addEventListener('ended',function(){mark(-1);cur=-1;btn();cap.textContent=l==='ko'?'끝 — ▶ 로 다시 들을 수 있습니다.':'Done — press ▶ to replay.';});
+      a.addEventListener('play',function(){btn();if(l===L&&cur<0)mark(0);});a.addEventListener('pause',btn);});
+    play.addEventListener('click',function(){var a=A[L];if(a.paused)a.play();else a.pause();});
+    document.getElementById('prog').addEventListener('click',function(e){var a=A[L],r=this.getBoundingClientRect();
+      if(a.duration)a.currentTime=a.duration*(e.clientX-r.left)/r.width;});
+    function set(l){var was=A[L]&&!A[L].paused,f=A[L]&&A[L].duration?A[L].currentTime/A[L].duration:0;
+      if(A[L])A[L].pause();
+      L=l==='ko'?'ko':'en';document.documentElement.lang=L;b.textContent=L==='en'?'EN':'한';
+      try{localStorage.setItem('smeag-lang',L);}catch(e){}
+      cur=-1;if(was){var a=A[L];var go=function(){if(a.duration)a.currentTime=a.duration*f;a.play();};
+        if(a.readyState>=1)go();else a.addEventListener('loadedmetadata',go,{once:true});}
+      btn();}
+    set(L); b.addEventListener('click',function(){set(L==='en'?'ko':'en');});
+  })();
+  </script>
+</body>
+</html>

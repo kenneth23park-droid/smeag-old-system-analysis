@@ -1235,3 +1235,8 @@
 - 검증(DB 롤백 트랜잭션): 신규 등록(app 쪽 저장)→기간 변경→센터수납→코스변경 접수→수금완료 확정 시 코스 자동 변경까지 정상. 과거 학생 기간 변경은 여전히 LEGACY_READONLY.
   라이브 배포 smeag-bvqahtmxq → smeag-bay alias, 로그인 후 students(12,394명, 웜 2.5~3초)·chgref·roomstat·pickup·deposits 200.
 - 12-18 이전 신규 학생(900000001~5, hong seul 포함)은 legacy 사본에 그대로 남아 있어 수정은 잠금 대상.
+
+### 2026-12-22 새 데이터 저장 방식 인포그래픽(호프 나레이션)
+- `deploy/new-data-space-infographic.html` (EN/한, 기존 인포그래픽 템플릿): 왜 바꿨나(12-18 잠금 → 저장 실패, Hong Seul) · 동작 방식(과거 데이터 잠금 + 신전산 새 공간, 화면은 합쳐서) · 신규/과거 학생별 가능 작업표 · 기억할 점(12-18 전 테스트 학생 5명) · 검증.
+- 나레이션 ElevenLabs Hope(Natural, Clear and Calm, eleven_multilingual_v2): audio/new_data_space_hope_ko.mp3(1:42) · _en.mp3(1:36).
+- 「변경·환불·홀딩 접수」 헤더에 「🗄 새 데이터 저장 안내」 버튼 추가. 로컬 Chrome 렌더 확인(오류 0).
