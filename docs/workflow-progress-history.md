@@ -1301,3 +1301,16 @@
 - integ/1222-top6(다른 세션: 메뉴 권한·통계·인보이스·방막기·캠퍼스별 코스 필터·현지납부비) 병합, 충돌 8곳은 양쪽 합침(방막기 제외 + 새 센터 열, 코스 필터 + centerOpts).
 - 남은 점: 비활성 센터에 구역·방 생성은 서버에서 막지 않음(화면만 숨김) · 새 센터는 코스-캠퍼스 태그가 없어 등록 시 코스가 안 나옴(요구 2 코스 편집 필요) · data.js CL_CAMPUSES·CAP_RE 고정 목록 · 센터 이름 변경 시 과거 학생 s_campus(이름 문자열)와 불일치.
 - 배포: smeag-5h3qmex6j → smeag-bay alias. 라이브 확인: centersadmin·loadCenters(데스크톱)·mvCampusOpts(모바일) 반영, 다른 세션의 COURSE_CAMPUS_FIX·enrolledToday 유지, 비로그인 /api/edit?op=centers 401.
+
+### 2026-12-23 나머지 항목 병렬 구현·배포 (main 9102189 → smeag-gaq0dhbw8 → smeag-bay)
+- 워크플로: 6개 묶음을 워크트리로 병렬 구현하고 묶음별로 리뷰. 통합 후 리뷰에서 나온 문제를 고침. 다른 세션과 범위를 나눔: 그쪽이 코스 생성·단가, 룸 가격, 커미션 규칙, 센터 관리를 맡음.
+- 공통: 연도 자동 생성(yearRange), 영어 월 이름 전체 표기(monFullEn), 남은 CLASSIC/PREMIUM/SPARTA를 centerList/centerOpts로 대체, 기숙사 현황 '(All)' 병기, 멀티 수강관리 CAMPUS 열과 영어/한글 병기, 유학원 화면 Score 숨김(AG_SHOW_SCORE), 유학원 계정은 항공편 조회만.
+- 유학원 등록: 기숙사 타입 필수(기본값 없음), 구글 드라이브 링크(app.student_docs), How to Register Students 안내, 여권번호 저장(app.student_passport), 검색 기준(등록일/시작일).
+- 인보이스: 현지납부 입력(app.local_fee_payments, 명단에 있는 학생만, CSV 행 단위 멱등키, 미납 판정에 반영), 계좌는 SMEAG 캠퍼스 계좌 하나, 엔칸토 ESL RESORT FEE 입력 행(DB에 금액 원천이 없어 수동 입력).
+  - 유학원 회원 mb_4/mb_5 는 유학원 자기 계좌(커미션 지급용)라 청구서에는 쓰지 않음. 쓸지는 원장님 확인 후 DOC_USE_AGENCY_BANK 로 결정.
+- 기숙사: 이성 재실 방은 경고 후 확인하면 진행(gender_ack, 남녀 공용 구역만. 성별 전용 구역 불일치는 계속 차단), 단체 이동(family_groups.group_type), 수강등록관리 일괄 Cancel/Pay cancel(과거 학생은 legacy 잠금이라 실제 상태 변경 안 됨), 로그인 시 미배정 학생 팝업, BACK-UP LOG에 신전산 방 처리 기록 합침.
+  - 라이브 DB에 가족 이동 함수가 없어 그전에는 500 오류가 났음 → 이번에 새로 만듦.
+- 통계: EACH NATIONALITY 신규/연장/합계와 국적·캠퍼스·유학원 보기, MC Report 코스별 인원, 입학 가능일 입력(app.admission_dates, legacy.room_date 초기값) + 공개 GET /api/admission?op=public.
+- 속도: roomstat 예약 구간을 MV(app.mv_room_reserve_seg)로, index.html 의 1.1MB REAL 스냅샷 제거. 아카데믹 팀 조사 결과는 docs/ACADEMIC_TEAM_PAGES_2026-12-23.md (Lv6 계정은 jeff 하나, 2023-07 이후 로그인 없음).
+- 라이브 검증(Playwright): master·admin1·subadmin·manager 계정으로 허용 메뉴(81/77/77/75)를 전부 열어 봄. 렌더 오류·페이지 오류 0건, 모바일 오류 0건, Lv8 이상은 로그인 시 미배정 학생 팝업이 뜸.
+  - Lv7 manager 는 학생 데이터 권한이 없어 팝업이 뜨지 않음.
