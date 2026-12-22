@@ -401,7 +401,7 @@ async function loadPickup(q, from, to, scope) {
 
 // ── 학생 수강정보(이름 또는 s_idx) — 같은 학생의 등록 건(신규·연장) + 방 이동 이력 ─────────────
 async function loadStuCourse(q, name, sidx) {
-  const { rows: cr } = await q(`select i_idx idx, btrim(coalesce(nullif(i_name_en,''), i_name, '')) nm from legacy.course_info`);
+  const { rows: cr } = await q(`select i_idx idx, btrim(coalesce(nullif(i_name_en,''), i_name, '')) nm from app.v_course_info`);
   const cname = new Map(cr.map((r) => [String(r.idx), r.nm]));
   const courseTxt = (det, wk, one) => {
     const ids = S(det).split(",").map((x) => x.trim()).filter(Boolean);
@@ -459,7 +459,7 @@ async function loadStuCourse(q, name, sidx) {
 // CAPITAL 계열 방(CAPITAL*, Amethyst, S hotel, Canberry, Citadines, Nap hostel)만. 취소 학생 제외.
 const CAP_RE = "^(CAPITAL|Amethyst|S hotel|Canberry|Citadines|Nap hostel)";
 async function loadSchedule(q, from, to) {
-  const { rows: cr } = await q(`select i_idx idx, btrim(coalesce(nullif(i_name_en,''), i_name, '')) nm from legacy.course_info`);
+  const { rows: cr } = await q(`select i_idx idx, btrim(coalesce(nullif(i_name_en,''), i_name, '')) nm from app.v_course_info`);
   const cname = new Map(cr.map((r) => [String(r.idx), r.nm]));
   const courseTxt = (det, wk, one) => {
     const ids = S(det).split(",").map((x) => x.trim()).filter(Boolean);
@@ -1441,7 +1441,7 @@ async function loadCommission(q, scope) {
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // deploy/api/data.js 에 붙일 loader — COURSE LIST (course_list.php)
-//   소스: legacy.course_info(실측 71행) + legacy.course_category(실측 14행)
+//   소스: app.v_course_info(legacy.course_info + 신전산 덮어쓰기·신규) + app.course_centers + legacy.course_category
 //   반환: { cats:[{gid,name,display,order,type}], rows:[{idx,gid,ko,en,limit,order,
 //                pay,cn,jp,tw,vt,ru,sa,mgl,etc,info,state,campus}] }
 //   · 전량 71행이라 상한 걱정이 없지만 방어적으로 MAX_COURSES 상한을 둔다.
@@ -1472,9 +1472,12 @@ async function loadCourses(q, scope) {
             coalesce(ci.i_pay_mgl,0) mgl, coalesce(ci.i_pay_etc,0) etc,
             btrim(coalesce(ci.i_info,''))   info,
             upper(coalesce(ci.i_state,''))  state,
-            upper(coalesce(ci.s_campus,'')) campus
-       from legacy.course_info ci
+            upper(coalesce(ci.s_campus,'')) campus,
+            coalesce(cx.centers, '{}'::text[]) centers
+       from app.v_course_info ci
        left join legacy.course_category cc on cc.g_idx = ci.g_idx
+       left join (select i_idx, array_agg(center_code order by center_code) centers
+                    from app.course_centers group by i_idx) cx on cx.i_idx = ci.i_idx
       order by coalesce(cc.g_order,9999), coalesce(ci.c_order,9999), ci.i_idx
       limit $1`, [MAX_COURSES]);
   const N = (v) => Number(v || 0);
@@ -1488,12 +1491,13 @@ async function loadCourses(q, scope) {
       pay: N(r.pay), cn: N(r.cn), jp: N(r.jp), tw: N(r.tw), vt: N(r.vt),
       ru: N(r.ru), sa: N(r.sa), mgl: N(r.mgl), etc: N(r.etc),
       info: r.info, state: r.state, campus: r.campus,
+      centers: Array.isArray(r.centers) ? r.centers.map(String) : [],   // app.course_centers(센터 코드) — 캠퍼스 필터 기준
     })),
   };
 }
 
 // ═══ deploy/api/data.js 에 붙일 loader — parts=tuition ═════════════════════════
-//  · 소스: legacy.tution_fee(100행, 일본시장 주차별 요금) ⨝ legacy.course_info(코스명)
+//  · 소스: legacy.tution_fee(100행, 일본시장 주차별 요금) ⨝ app.v_course_info(코스명·신전산 덮어쓰기 포함)
 //  · 실측: 100행 / 코스 25종 / week ∈ {1,2,3,4} / (course,week) 중복 0 / 고아행 0
 //  · 전량(100행) 반환해도 무해 — 그래도 방어적으로 MAX_TUITION 상한을 둔다.
 //  · 요금표는 PII 아님 → scope.agency(유학원 계정) 제한 없음(전사 공통 마스터).
@@ -1514,7 +1518,7 @@ async function loadTuition(q, scope) {                // scope 미사용(요금�
             coalesce(ci.c_order, 999999)           as "order",
             tf.week, tf.agency_jp, tf.student_jp
        from legacy.tution_fee tf
-       left join legacy.course_info ci on ci.i_idx = tf.course
+       left join app.v_course_info ci on ci.i_idx = tf.course
       order by coalesce(ci.c_order,999999), tf.course, tf.week
       limit $1`, [MAX_TUITION]);
   const out = rows.map((r) => ({
@@ -1752,8 +1756,12 @@ const PART_STAMP = {
   points: `coalesce((select max(po_id) from cms.g4_point)::text,'')`,
   visits: `coalesce((select max(vs_date) from cms.g4_visit_sum)::text,'')`,
   commission: `coalesce((select max(no) from legacy.uhak_agency_com)::text,'')`,
-  courses: `coalesce((select max(i_idx) from legacy.course_info)::text,'')`,
-  tuition: `coalesce((select max(idx) from legacy.tution_fee)::text,'')`,
+  // 코스 관리(app.course_save)는 덮어쓰기·센터 지정만 바꿔 max(i_idx) 가 그대로일 수 있다 →
+  // 저장마다 쌓이는 room_admin_log(kind='course') 와 course_centers 행 수·해시를 함께 넣는다.
+  courses: `coalesce((select max(i_idx) from app.v_course_info)::text,'')
+            || '/' || coalesce((select max(id) from app.room_admin_log)::text,'')
+            || '/' || coalesce((select count(*)::text || ':' || md5(string_agg(i_idx::text || center_code, ',' order by i_idx, center_code)) from app.course_centers),'')`,
+  tuition: `coalesce((select max(idx) from legacy.tution_fee)::text,'') || '/' || coalesce((select max(id) from app.room_admin_log)::text,'')`,   // 코스명·YES/NO(app.v_course_info) 변경 반영
   boards: `coalesce((select max(wr_id) from cms."g4_write_office_GAC")::text,'')
            || '/' || coalesce((select max(wr_id) from cms.g4_write_office_holding)::text,'')
            || '/' || coalesce((select max(wr_id) from cms.g4_write_office_share)::text,'')`,
@@ -1954,7 +1962,7 @@ export default async function handler(req, res) {
     const stamp = await loadStamp(q, allowed);
     // ":s2" = 응답 스키마 리비전. 필드가 바뀌면 올린다 — 스탬프는 데이터 변경만 반영하므로,
     //         배포 시점에 이미 열려 있던 탭이 메모리 ETag 로 304 를 받아 옛 스키마를 계속 쓰는 것을 막는다.
-    const version = stampVersion(stamp) + ":s8" + ":" + allowed.join(".") + (allowed.includes("roomstat") ? ":" + month : "")
+    const version = stampVersion(stamp) + ":s9" + ":" + allowed.join(".") + (allowed.includes("roomstat") ? ":" + month : "")
       + (allowed.includes("pickup") || allowed.includes("schedule") ? ":" + from + "_" + to : "")
       + (allowed.includes("elec") ? ":" + elecFrom + "_" + elecTo + "_" + elecRoom : "")
       + (allowed.includes("changelog") ? ":cl" + clSig(clF) : "")

@@ -19,6 +19,8 @@
 //   POST /api/edit {op:'centerpay', sidx, patch:{...}, splits:[...], idem}
 //   POST /api/edit {op:'student', data:{e_name,s_gender,s_sdate,s_edate,...}, idem, force?}
 //   POST /api/edit {op:'student_status_bulk', sidxs:[...], status:'cancel'|'paycancel', idem}  (5.5, Lv8+)
+//   GET  /api/edit?op=courses_admin&year=2026     → 코스 관리 목록(+센터·해당 연도 1주 단가)  (Lv8+, 수정 Lv9+)
+//   POST /api/edit {op:'course_save', course:{i_idx?,i_name,i_name_en?,c_order?,i_state?,i_info?,centers?,price?}, idem} (Lv9+)
 //
 // 안전장치(기존 blocks.js·write_layer 규약과 동일):
 //   · 로그인 세션 필수, 쓰기는 Lv8 이상
@@ -684,6 +686,41 @@ export default async function handler(req, res) {
         }
         return res.end(JSON.stringify({ ok: true, sidx, items: await invoiceHistory(await getClient(), sidx) }));
       }
+      // 코스 관리: GET /api/edit?op=courses_admin&year=2026 (직원 전용, 수정은 Lv9+)
+      //   app.v_course_info(과거+덮어쓰기+신규) + app.course_centers(센터 코드 배열) + 해당 연도 app.tuition_price(kind='course')
+      if (gop === "courses_admin") {
+        if (level < WRITE_MIN_LEVEL) {
+          res.statusCode = 403;
+          return res.end(JSON.stringify({ ok: false, error: "forbidden",
+            message: `조회 권한이 없습니다(Lv${level} < Lv${WRITE_MIN_LEVEL}).` }));
+        }
+        const c = await getClient();
+        const ys = (await c.query(
+          `select distinct year from app.tuition_price where kind = 'course' order by year`)).rows.map((r) => Number(r.year));
+        const qy = optInt(url.searchParams.get("year"), 2000, 2100);
+        const year = Number.isInteger(qy) ? qy : (ys.length ? ys[ys.length - 1] : new Date().getFullYear());
+        const cr = await c.query(
+          `select v.i_idx idx, btrim(coalesce(v.i_name,'')) ko, btrim(coalesce(v.i_name_en,'')) en,
+                  coalesce(v.c_order,9999) "order", upper(coalesce(v.i_state,'')) state, coalesce(v.i_info,'') info,
+                  upper(coalesce(v.s_campus,'')) campus, coalesce(cx.centers,'{}'::text[]) centers,
+                  (v.i_idx >= ${NEW_BAND}) is_new, tp.item_key is not null has_price, tp.active price_active,
+                  ${PRICE_COLS.map((k) => "tp." + k).join(", ")}
+             from app.v_course_info v
+             left join (select i_idx, array_agg(center_code order by center_code) centers
+                          from app.course_centers group by i_idx) cx on cx.i_idx = v.i_idx
+             left join app.tuition_price tp on tp.year = $1 and tp.kind = 'course' and tp.item_key = v.i_idx::text
+            order by coalesce(v.c_order,9999), v.i_idx`, [year]);
+        const courses = cr.rows.map((r) => {
+          const price = r.has_price ? {} : null;
+          if (price) for (const k of PRICE_COLS) price[k] = r[k] == null ? null : Number(r[k]);
+          return { idx: Number(r.idx), ko: r.ko, en: r.en, order: Number(r.order), state: r.state, info: r.info,
+            campus: r.campus, centers: (r.centers || []).map(String), is_new: r.is_new === true,
+            price, price_active: r.has_price ? r.price_active !== false : null };
+        });
+        const ce = await c.query(`select code, name, sort_order, active from app.centers order by sort_order, code`);
+        return res.end(JSON.stringify({ ok: true, year, years: ys.includes(year) ? ys : [...ys, year].sort((a, b) => a - b),
+          courses, centers: ce.rows, can_edit: level >= PRICE_MIN_LEVEL }));
+      }
       // 센터 목록: GET /api/edit?op=centers (직원 전용, 비활성 포함 sort_order 순)
       // 방 관리: GET /api/edit?op=rooms_admin → 센터 + 구역(v_room_category 전체 + 활성 방 수)
       if (gop === "centers" || gop === "rooms_admin") {
@@ -1072,14 +1109,114 @@ export default async function handler(req, res) {
           }
           o[k] = v === "" ? "" : String(v);
         }
+        // 검토(12-23): 코스 관리 일괄 단가처럼 일부 키만 보내는 호출이 빠진 값을 기본값(active=true·빈 라벨·단가 null)으로
+        //   덮어쓰지 않도록, 보내지 않은 키는 아래에서 현재 값으로 채운다(학비표 화면은 모든 키를 보내므로 동작 그대로).
+        o._miss = PRICE_COLS.filter((k) => !(k in r));
+        if (r.active == null) o._noActive = true;
+        if (r.label == null) o._noLabel = true;
+        if (r.campus == null) o._noCampus = true;
         rows.push(o);
       }
       if (!rows.length) {
         res.statusCode = 400;
         return res.end(JSON.stringify({ ok: false, error: "no_rows", message: "저장할 학비표 행이 없습니다." }));
       }
+      if (rows.some((o) => o._miss.length || o._noActive || o._noLabel || o._noCampus)) {
+        const keys = [...new Set(rows.map((o) => o.kind + ":" + o.item_key))];
+        const cur = new Map((await (await getClient()).query(
+          `select kind || ':' || item_key k, label, campus, active, ${PRICE_COLS.join(", ")}
+             from app.tuition_price where year = $1 and kind || ':' || item_key = any($2::text[])`, [year, keys])).rows
+          .map((x) => [x.k, x]));
+        const crs = new Map((await (await getClient()).query(
+          `select i_idx::text k, coalesce(nullif(btrim(i_name_en),''), btrim(i_name), '') label,
+                  coalesce(s_campus,'') campus, upper(coalesce(i_state,'')) = 'Y' active
+             from app.v_course_info where i_idx::text = any($1::text[])`,
+          [rows.filter((o) => o.kind === "course").map((o) => o.item_key)])).rows.map((x) => [x.k, x]));
+        for (const o of rows) {
+          const t = cur.get(o.kind + ":" + o.item_key);
+          const cc = o.kind === "course" ? crs.get(o.item_key) : null;
+          for (const k of o._miss) o[k] = t && t[k] != null ? String(t[k]) : "";
+          // 코스의 사용 여부는 코스 YES/NO(app.v_course_info) 가 기준 — NO 코스를 일괄 단가 저장이 되살리지 않게
+          if (o._noActive) o.active = cc ? cc.active : t ? t.active !== false : true;
+          if (o._noLabel) o.label = t && t.label ? t.label : cc ? S(cc.label, 80) : "";
+          if (o._noCampus) o.campus = t && t.campus ? t.campus : cc ? S(cc.campus, 10) : "";
+        }
+      }
+      for (const o of rows) { delete o._miss; delete o._noActive; delete o._noLabel; delete o._noCampus; }
       return res.end(JSON.stringify(await rpc("select app.tuition_price_save($1,$2::jsonb,$3,$4) as r",
         [year, JSON.stringify(rows), actor, idem])));
+    }
+
+    // ── 코스 관리 (Lv9+, 2026-12-23) — 과거 코스는 app.course_info_ovr 덮어쓰기, 신규는 app.course_info ──
+    //   캠퍼스(센터 코드 배열)·YES/NO(학비표 active 동기화)·(선택) 해당 연도 국가별 1주 단가를 한 번에 저장.
+    //   일괄 단가 수정은 기존 op:'price_save' 를 쓴다.
+    if (body.op === "course_save") {
+      if (level < PRICE_MIN_LEVEL) {
+        res.statusCode = 403;
+        return res.end(JSON.stringify({ ok: false, error: "forbidden",
+          message: `코스 수정 권한이 없습니다(Lv${level} < Lv${PRICE_MIN_LEVEL}).` }));
+      }
+      const ci = body.course && typeof body.course === "object" && !Array.isArray(body.course) ? body.course : null;
+      if (!ci) return bad(res, "bad_course", "코스 정보가 없습니다.");
+      const p = {};
+      const ii = optInt(ci.i_idx, 1, 2147483647);
+      if (Number.isNaN(ii)) return bad(res, "COURSE_NOT_FOUND", "코스 번호(i_idx)가 잘못됐습니다.");
+      if (ii !== undefined) p.i_idx = ii;
+      if (ci.i_name != null) {
+        const nm = String(ci.i_name).trim();
+        if (!nm || nm.length > 50) return bad(res, "COURSE_NAME_REQUIRED", "코스 이름(1~50자)을 입력하세요.");
+        p.i_name = nm;
+      } else if (ii === undefined) return bad(res, "COURSE_NAME_REQUIRED", "코스 이름(1~50자)을 입력하세요.");
+      if (ci.i_name_en != null) {
+        const en = String(ci.i_name_en).trim();
+        if (en.length > 50) return bad(res, "BAD_NAME_EN", "영문 이름은 50자 이내입니다.");
+        p.i_name_en = en;
+      }
+      const co = optInt(ci.c_order, 0, 9999);
+      if (Number.isNaN(co)) return bad(res, "BAD_ORDER", "순서는 0~9999 정수입니다.");
+      if (co !== undefined) p.c_order = co;
+      if (ci.i_state != null && ci.i_state !== "") {
+        const raw = String(ci.i_state).trim().toUpperCase();
+        const st = raw === "Y" || raw === "YES" ? "Y" : raw === "N" || raw === "NO" ? "N" : "";
+        if (!st) return bad(res, "BAD_STATE", "YES/NO 는 Y 또는 N 입니다.");
+        p.i_state = st;
+      }
+      if (ci.i_info != null) {
+        const info = String(ci.i_info);
+        if (info.length > 255) return bad(res, "BAD_INFO", "메모는 255자 이내입니다.");
+        p.i_info = info;
+      }
+      if (ci.centers != null) {
+        if (!Array.isArray(ci.centers) || ci.centers.length > 10)
+          return bad(res, "BAD_CENTERS", "캠퍼스는 최대 10개까지 고를 수 있습니다.");
+        const cs = [...new Set(ci.centers.map((x) => String(x == null ? "" : x).trim().toUpperCase()).filter(Boolean))];
+        if (cs.some((x) => !CENTER_CODE_RE.test(x))) return bad(res, "CENTER_NOT_FOUND", "캠퍼스 코드가 잘못됐습니다.");
+        if (!cs.length) return bad(res, "CENTER_REQUIRED", "캠퍼스를 하나 이상 고르세요.");
+        p.centers = cs;
+      } else if (ii === undefined) return bad(res, "CENTER_REQUIRED", "캠퍼스를 하나 이상 고르세요.");
+      if (ci.price != null) {
+        if (typeof ci.price !== "object" || Array.isArray(ci.price)) return bad(res, "bad_price", "단가 형식이 잘못됐습니다.");
+        const yr = optInt(ci.price.year, 2000, 2100);
+        if (yr === undefined || Number.isNaN(yr)) return bad(res, "bad_year", "단가 연도(2000~2100)가 잘못됐습니다.");
+        const pr = { year: yr };
+        // 보내지 않은 국가 칸은 현재 단가 유지(RPC 는 빠진 칸을 null 로 덮어씀) — 빈 문자열은 '지움'
+        const missing = PRICE_COLS.filter((k) => !(k in ci.price));
+        let curP = null;
+        if (missing.length && ii !== undefined) {
+          curP = (await (await getClient()).query(
+            `select ${PRICE_COLS.join(", ")} from app.tuition_price where year = $1 and kind = 'course' and item_key = $2`,
+            [yr, String(ii)])).rows[0] || null;
+        }
+        for (const k of PRICE_COLS) {
+          const rv = k in ci.price ? ci.price[k] : curP ? curP[k] : null;
+          const v = rv == null || rv === "" ? "" : Number(String(rv).replace(/[,\s]/g, ""));
+          if (v !== "" && (!Number.isFinite(v) || v < 0 || v > 100000000))
+            return bad(res, "bad_price", `단가(${k}) 값이 잘못됐습니다(0~100,000,000).`);
+          pr[k] = v === "" ? "" : String(v);
+        }
+        p.price = pr;
+      }
+      return rpcCoded(res, "select app.course_save($1::jsonb,$2,$3) as r", [JSON.stringify(p), actor, idem]);
     }
 
     // ── 센터·구역·방 관리 (Lv9+) — 과거(legacy) 행은 덮어쓰기만, 신규는 app.* 에 저장 ─────────

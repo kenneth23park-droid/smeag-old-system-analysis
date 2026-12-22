@@ -690,7 +690,9 @@ function mvDL(pairs){return '<dl class="mv-dl">'+pairs.filter(p=>p&&p[1]!=null&&
    POST /api/edit {op:'student', data, idem, force?} → app.student_create (서버 Lv8+ 확인)
    · 멱등키는 시트를 열 때 1개 · 저장 중 버튼 잠금 · 같은 이름+시작일이면 확인 후 force
    · 저장 실패 시 입력값을 이 브라우저에 보관(데스크톱과 같은 키) → 다시 열면 복원 */
-const MV_STU_COURSES=[[14,"ESL(CAPITAL)"],[46,"ESL 2(CAPITAL)"],[34,"ESL-CAE"],[16,"Pre-IELTS"],[17,"IELTS 5.5"],[18,"IELTS 6.0"],[31,"IELTS 6.5"],[32,"IELTS 7.0"],[42,"Pre-TOEIC"],[25,"TOEIC 600"],[26,"TOEIC 700"],[27,"TOEIC 800"],[47,"TOEIC 900"],[48,"Pre-TOEFL"],[49,"TOEFL 3.5(60)"],[50,"TOEFL 4.0(80)"],[51,"TOEFL 4.5(90)"],[57,"TOEFL 5.0(100)"],[52,"Business"],[169,"ESL Junior (CAPITAL)"],[170,"ESL 2 Junior (CAPITAL)"],[67,"Capital Family Program(Parents)"],[68,"Capital Family Program(Child)"],[58,"Busybee(Nursery)"],[61,"Intensive IELTS(Vietnam)"],[65,"Encanto Summer camp(Vietnam)"],[56,"No Class"],[55,"4th campus intensive ielts"],[59,"Family course(parents)예전것1차"],[60,"Family course(child)예전것1차"],[43,"Pre-PTE"],[44,"PTE 50"],[45,"PTE 57"],[22,"PTE 64"],[37,"PTE 70"],[41,"GAC PREP"],[38,"GAC Level 1"],[28,"AQF course1"],[39,"GAC Level 2"],[29,"AQF course2"],[40,"GAC Level 3"],[33,"ESL russia group"],[62,"AG business"],[66,"Thai english camp"],[63,"Premium family course(child)"],[64,"Premium family course(parents)"],[69,"Thai camp"],[149,"Thai camp"],[72,"TOEFL FOUNDATION"],[70,"CEBU RESIDENT TOEFL SPECIAL CLASS(WEEKDAY)"],[73,"AG GROUP TOEFL(Junior)"],[90,"CEBU RESIDENT TOEFL SPECIAL CLASS(WEEKEND)"],[71,"SPEAKING MASTER"],[91,"Residence busybee(Filipino program)"],[53,"Business master 2"],[92,"TARLAC CLASS"],[54,"Business master 3"],[94,"Encanto family camp"],[93,"Encanto family camp(play school 2~4years)"],[95,"ENCANTO ESL"],[96,"ENCANTO ESL 2"],[171,"(supporter)Encanto play school(2~4year)"],[97,"(supporter)familycamp-child"],[98,"(supporter)parents-No class"],[99,"(supporter)familycamp-parents"],[168,"(supporter)familycamp-No class 2~3 year child"],[100,"ENCANTO Thai camp"],[164,"Thai junior camp"],[101,"China Encanto junior camp"],[102,"ENCANTO Russian camp"],[167,"Working holiday(Encanto)"]];
+// 코스 마스터(/api/data courses)가 없을 때만 쓰는 폴백 목록 — [i_idx, 영문명, 센터 code(콤마)]. 2026-12-23 app.v_course_info 기준
+//  YES(i_state=Y) 코스만(NO 코스는 신규 등록 선택지에서 숨김 — 이미 수강한 학생 기록 표시는 별개). c_order 순.
+const MV_STU_COURSES=[[14,"ESL(CAPITAL)","E"],[46,"ESL 2(CAPITAL)","E"],[16,"Pre-IELTS","E"],[17,"IELTS 5.5","E"],[18,"IELTS 6.0","E"],[31,"IELTS 6.5","E"],[32,"IELTS 7.0","E"],[42,"Pre-TOEIC","E"],[25,"TOEIC 600","E"],[26,"TOEIC 700","E"],[27,"TOEIC 800","E"],[47,"TOEIC 900","E"],[48,"Pre-TOEFL","E"],[49,"TOEFL 3.5(60)","E"],[50,"TOEFL 4.0(80)","E"],[51,"TOEFL 4.5(90)","E"],[57,"TOEFL 5.0(100)","E"],[52,"Business","E"],[169,"ESL Junior (CAPITAL)","E"],[170,"ESL 2 Junior (CAPITAL)","E"],[67,"Capital Family Program(Parents)","E"],[68,"Capital Family Program(Child)","E"],[58,"Busybee(Nursery)","E"],[61,"Intensive IELTS(Vietnam)","E"],[56,"No Class","E,S"],[71,"SPEAKING MASTER","E"],[94,"Encanto family camp","S"],[93,"Encanto family camp(play school 2~4years)","S"],[95,"ENCANTO ESL","S"],[96,"ENCANTO ESL 2","S"],[171,"(supporter)Encanto play school(2~4year)","S"],[97,"(supporter)familycamp-child","S"],[98,"(supporter)parents-No class","S"],[99,"(supporter)familycamp-parents","S"],[100,"ENCANTO Thai camp","S"],[102,"ENCANTO Russian camp","S"],[167,"Working holiday(Encanto)","S"]];
 const MV_STU_DRAFT='smeag-stunew-draft';
 function mvT(ko,en){return LANG==='en'?en:ko;}
 
@@ -798,19 +800,25 @@ function mvOpenInvoice(o){
     msg(esc((r&&(r.message||r.error))||T('발행 실패','Publish failed'))+(r&&r.detail?'<br><span style="font-size:11px">'+esc(String(r.detail))+'</span>':''),true);
   };
 }
-/* ── 3.1 캠퍼스를 고르면 그 캠퍼스 코스만 (2026-12-22 · 데스크톱 fillCampusCourses 와 동일 규칙) ──
-   course_info.s_campus: S=ENCANTO · C=CAPITAL · A=전 캠퍼스 공통. 폼 값 SPARTA=ENCANTO(레거시 저장값).
-   CLASSIC·SPARTA PREMIUM(폐지 캠퍼스)은 선택지에서 제외. 코스 마스터가 없으면 폴백 맵(실측·운영중 코스만). */
-const MV_COURSE_CAMPUS={"14":"C","16":"C","17":"C","18":"C","25":"C","26":"C","27":"C","31":"C","32":"C","42":"C","46":"C","47":"C","48":"C","49":"C","50":"C","51":"C","52":"C","56":"C","57":"C","58":"C","61":"C","67":"C","68":"C","71":"C","93":"C","94":"S","95":"S","96":"S","97":"S","98":"S","99":"S","100":"S","102":"S","167":"A","169":"A","170":"A","171":"A"};
-function mvCampusCode(campus){const c=String(campus||'').trim().toUpperCase();
-  if(!c)return '';if(c==='CAPITAL')return 'C';if(c==='ENCANTO'||c==='SPARTA')return 'S';return 'X';}
+/* ── 3.1 캠퍼스를 고르면 그 캠퍼스 코스만 (2026-12-22, 12-23 센터 기준으로 개편 · 데스크톱 fillCampusCourses 와 동일 규칙) ──
+   기준: 코스 행의 centers 배열(app.course_centers 의 센터 code). 학생 캠퍼스 값 → mvCampusCode(위 센터 헬퍼) → 센터 code 포함 여부.
+   폴백(centers 가 없는 옛 API 응답): course_info.s_campus 글자 C=CAPITAL · S=ENCANTO · A=공통 + 12-22 보정(FIX).
+   ⚠ 코스 글자 'C'(CAPITAL) ≠ 센터 code 'C'(CLASSIC) — 글자 변환은 mvCourseCampusLetter 에서만.
+   (12-23: 이 블록에 있던 같은 이름의 mvCampusCode 가 위 센터용 mvCampusCode 를 덮어써 학생 목록 캠퍼스 필터가 어긋나던 문제도 함께 해소) */
 const MV_COURSE_CAMPUS_FIX={"56":"A","93":"S","169":"C","170":"C","167":"S","171":"S"};
+// 센터 code → 레거시 코스 글자(E=CAPITAL→'C', S=ENCANTO→'S', 그 외 'X'=레거시 글자로는 알 수 없음)
+function mvCourseCampusLetter(code){return code==='E'?'C':code==='S'?'S':'X';}
+function mvCourseInCenter(idx,centers,campusLetter,code){
+  if(Array.isArray(centers)&&centers.length)return centers.map(c=>String(c).toUpperCase()).indexOf(code)>=0;
+  const want=mvCourseCampusLetter(code);if(want==='X')return false;
+  const cc=MV_COURSE_CAMPUS_FIX[String(idx)]||String(campusLetter||'').toUpperCase();
+  return cc===want||cc==='A';
+}
 function mvCoursesForCampus(campus){
-  const want=mvCampusCode(campus);if(!want||want==='X')return [];
-  const ok=cc=>cc===want||cc==='A';
+  const code=String(mvCampusCode(campus)||'').toUpperCase();if(!code)return [];
   if(window.REAL&&REAL.courses&&REAL.courses.rows&&REAL.courses.rows.length)
-    return REAL.courses.rows.filter(r=>r.state!=='N'&&ok(MV_COURSE_CAMPUS_FIX[String(r.idx)]||String(r.campus||'').toUpperCase())).map(r=>[r.idx,r.en||r.ko||('#'+r.idx)]);
-  return MV_STU_COURSES.filter(r=>ok(MV_COURSE_CAMPUS_FIX[String(r[0])]||MV_COURSE_CAMPUS[String(r[0])]||''));
+    return REAL.courses.rows.filter(r=>r.state!=='N'&&mvCourseInCenter(r.idx,r.centers,r.campus,code)).map(r=>[r.idx,r.en||r.ko||('#'+r.idx)]);
+  return MV_STU_COURSES.filter(r=>String(r[2]||'').split(',').indexOf(code)>=0).map(r=>[r[0],r[1]]);
 }
 function mvFillCampusCourses(sel,campus){
   if(!sel)return false;const T=mvT;const keep=sel.value;
@@ -838,7 +846,8 @@ function mvOpenStudentNew(){
   const wkOpts='<option value="">—</option>'+Array.from({length:52},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join('');
   const opt=(v,t)=>'<option value="'+esa(v)+'">'+esa(t)+'</option>';
   const courses=((window.REAL&&REAL.courses&&REAL.courses.rows&&REAL.courses.rows.length)
-    ?REAL.courses.rows.filter(r=>r.state!=='N').map(r=>[r.idx,(r.en||r.ko||('#'+r.idx))+(r.campus?' · '+r.campus:'')]):MV_STU_COURSES);
+    ?REAL.courses.rows.filter(r=>r.state!=='N').map(r=>[r.idx,(r.en||r.ko||('#'+r.idx))+((Array.isArray(r.centers)&&r.centers.length)?' · '+r.centers.map(mvCenterName).join('/'):(r.campus?' · '+r.campus:''))])
+    :MV_STU_COURSES.map(r=>[r[0],r[1]]));   // NO 코스 숨김(state 기준) · 꼬리표=센터 이름(centers 없으면 옛 글자)
   const cOpts='<option value="">'+T('코스 선택','Select course')+'</option>'+courses.map(r=>opt(r[0],r[1])).join('');
   const agencies=((window.REAL&&REAL.agencies&&REAL.agencies.length)?REAL.agencies.map(a=>[a.id,a.name||'']):(DICT.uhak||[]).filter(o=>o.v).map(o=>[o.v,o.t]));
   // 캠퍼스 선택지 = 활성 센터만(app.centers; 클래식 등 비활성은 숨김). 값=학생 s_campus 저장값(CAPITAL·SPARTA·…·새 센터 이름)
