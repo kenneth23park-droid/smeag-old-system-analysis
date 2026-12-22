@@ -878,11 +878,11 @@ const MENU=[
   {id:'agency',label:'Agency',icon:'🌐',items:[
     {k:'table',t:'AGENCY LIST',u:'uhak_agency_list.php'},
     {k:'table',t:'AGENCY ADDR',u:'uhak_agency_list2.php'},
-    {k:'table',t:'COMMISSION',u:'uhak_agency_commission.php'},
+    {k:'table',lv:10,t:'COMMISSION',u:'uhak_agency_commission.php'},
     {k:'table',t:'AGENCY OUT',u:'uhak_agency_exit_list.php'},
     {k:'table',t:'BRANCH RECORD',u:'uhak_agency_stat22.php'},
     {k:'table',t:'GROUP RECORD',u:'uhak_agency_stat33.php'},
-    {k:'table',t:'EACH NATIONALITY',u:'uhak_agency_stat34.php'},
+    {k:'table',lv:10,t:'EACH NATIONALITY',u:'uhak_agency_stat34.php'},
     {k:'table',t:'유학원 방문(VISIT)',en:'Agency Visit',u:'uhak_day_info.php',ext:1},
   ]},
   {id:'record',label:'Record',icon:'⌂',items:[
@@ -921,9 +921,9 @@ const MENU=[
   ]},
   {id:'dorm',label:'Dormitory',icon:'🏠',items:[
     {k:'table',t:'DORM SEARCH',u:'room_search2.php'},
-    {k:'roomstat',t:'1.기숙사현황',en:'1.Dormitory Status (Batch)',u:'room_stat3.php',tab:'dorm'},
+    {k:'roomstat',lv:7,t:'1.기숙사현황',en:'1.Dormitory Status (Batch)',u:'room_stat3.php',tab:'dorm'},
     {k:'unassigned',t:'2.1.미배정 학생 (방배정 대기)',en:'2.1.Unassigned Students',u:'room_unassigned',tab:'dorm',ext:1},
-    {k:'table',t:'1.DORM STATUS',u:'room_stat2.php'},
+    {k:'table',lv:7,t:'1.DORM STATUS',u:'room_stat2.php'},
     {k:'table',t:'2.기숙사이동관리',en:'2.Room Move Mgmt',u:'room_move_list.php',tab:'dorm'},
     {k:'table',t:'2.ROOM M-LIST',u:'room_move_list2.php',tab:'dorm'},
     {k:'table',t:'3.일별 입실&퇴실',en:'3.Daily Check-in/out',u:'room_use_count_list.php',tab:'dorm'},
@@ -931,7 +931,7 @@ const MENU=[
     {k:'table',t:'ELEC&WATER',u:'room_elec.php'},
     {k:'table',t:'VISIT(detail)',u:'uhak_agency_visit.php'},
     {k:'table',t:'VISIT(calenda)',u:'uhak_agency_schedule_list.php'},
-    {k:'table',t:'DORM LIST',u:'room_list.php'},
+    {k:'table',lv:10,t:'DORM LIST',u:'room_list.php'},
     {k:'changelog',t:'BACK-UP LOG',u:'room_change_log.php',tab:'dorm'},
     {k:'table',t:'SME_BOARD',u:'bbs/board.php?bo_table=office_share'},
     {k:'admission',t:'Admission Date',u:'smeag_admissiondate.php'},
@@ -964,7 +964,9 @@ const TABS=[
 ];
 // 메뉴별 최소 레벨(it.lv) — 로그인 세션(sessionStorage smeag_admin_session.level) 기준. 서버 API 도 같은 기준으로 막는다.
 function mLv(){try{return Number((JSON.parse(sessionStorage.getItem('smeag_admin_session')||'null')||{}).level)||0;}catch(e){return 0;}}
-function itemAllowed(it){return !it||!it.lv||mLv()>=it.lv;}
+// it.lv 가 없는 경로(탭 route 등)도 같은 k·u 의 메뉴 정의에서 최소 레벨을 찾아 적용한다.
+function itemLv(it){if(!it)return 0;if(it.lv)return it.lv;let lv=0;MENU.forEach(g=>g.items.forEach(x=>{if(x.lv&&x.k===it.k&&(x.u||'')===(it.u||''))lv=Math.max(lv,x.lv);}));return lv;}
+function itemAllowed(it){const lv=itemLv(it);return !lv||mLv()>=lv;}
 function itemsForTab(tab){const out=[];MENU.forEach(g=>g.items.forEach(it=>{if((it.tab||'more')===tab&&itemAllowed(it))out.push(it);}));return out;}
 
 let CUR={k:'dash',u:'',t:'Dashboard',tab:'home'};
@@ -981,13 +983,14 @@ function render(it){
   // 그룹 형제 스위처
   let sw='';
   const grp=MENU.find(g=>g.items.some(x=>x.k===it.k&&(x.u||'')===(it.u||'')))||MENU.find(g=>g.items.some(x=>x.k===it.k));
-  const sib=(grp?grp.items:[]).filter(x=>(x.tab||'more')===(it.tab||'more'));
+  const sib=(grp?grp.items:[]).filter(x=>(x.tab||'more')===(it.tab||'more')&&itemAllowed(x));
   if(sib.length>1){sw='<div class="mv-switch">'+sib.map(x=>{const on=(x.k===it.k&&(x.u||'')===(it.u||''));
     return '<button class="sw'+(on?' on':'')+'" data-nav=\''+esc(JSON.stringify(x))+'\'>'+esc(titleFor(x))+'</button>';}).join('')+'</div>';}
   // 섹션 본문
   let body='';
   try{
-    if(it.k==='dash') body=win('M_dash')();
+    if(!itemAllowed(it)) body='<div class="mv-card" style="padding:16px">'+mvT('이 메뉴는 관리자 Lv'+itemLv(it)+' 이상 전용입니다.','This menu is for admin Lv'+itemLv(it)+'+ only.')+'</div>';
+    else if(it.k==='dash') body=win('M_dash')();
     else if(it.k==='enroll') body=win('M_students')({mode:'enroll'});
     else if(it.k==='stdlist') body=win('M_students')({mode:'list'});
     else if(it.k==='roomstat') body=win('M_roomstat')({});
@@ -3099,6 +3102,9 @@ window.M_table = (function(){
   // 서버 세션으로 진입 + 라이브 조회 시작
   function enter(s){
     if(s&&s.role==='ops_schedule'){location.replace('/ops/');return;}   // 역할 제한 계정 → 전용 화면
+    // 유학원 계정(Lv1~5) → 유학원 MY PAGE(AGENCY PAGE) 전용. 모바일엔 포털 화면이 없어 데스크톱 포털로 보낸다
+    // (데스크톱 enter() 가 같은 레벨 규칙으로 관리자 메뉴·상단 카테고리를 숨기고 MY PAGE 로 고정)
+    {const lv=Number(s&&s.mb_level)||0;if(lv>=1&&lv<=5){location.replace('/?pc=1');return;}}
     try{sessionStorage.setItem(SS,JSON.stringify({username:(s&&s.mb_id)||'',name:(s&&s.mb_name)||'',level:(s&&s.mb_level)||0,since:new Date().toISOString()}));}catch(e){}
     MVLIVE.off=false;MVAUTHNOTED=false;MVLIVE.at={};MVLIVE.etags={};
     msg.className='mv-gate-msg';msg.textContent='';

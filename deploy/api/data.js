@@ -1651,9 +1651,14 @@ async function loadStamp(q, parts) {
 //   internal : 내부 운영자료(회원명부·포인트·접속통계·게시판·직원휴무·전기수도·커미션·변경이력) → Lv8+
 //   business : 학생/기숙사 업무 → Lv8+ 또는 '유학원 스코프가 확정된' 계정(자기 유학원만 조회)
 //   master   : 코스·학비 마스터 → 로그인만 (없으면 다른 화면의 코스명 매핑이 깨진다. PII 아님)
+//   manager  : Lv7 매니저도 보는 자료(AGENCY LIST 유학원 계정 목록) → Lv7+ (Lv6 이하 범위는 그대로)
+// 커미션(COMMISSION)·국적통계(EACH NATIONALITY)·DORM LIST 는 클라이언트 메뉴를 Lv10 전용(m.lv=10)으로 숨긴다.
+// 다만 그 데이터 조각(commission·students·roomstat)은 AGENCY LIST 통계·기숙사현황 등 다른 화면과 공유하므로
+// 서버에서 Lv10 미만을 403 으로 막지 않는다(막으면 Lv8~9 의 공유 화면이 깨진다).
 const STAFF_LEVEL = 8;
+const MANAGER_LEVEL = 7;
 const PART_ACCESS = {
-  members: "internal", agencies: "internal", points: "internal", visits: "internal", boards: "internal",
+  members: "internal", agencies: "manager", points: "internal", visits: "internal", boards: "internal",
   dayoff: "internal", elec: "internal", commission: "internal", changelog: "internal",
   students: "business", roomstat: "business", groups: "business", pickup: "business", schedule: "internal",
   deposits: "business", chgref: "business", farmgym: "business", agencyvisit: "business",
@@ -1672,6 +1677,7 @@ function partAllowed(part, level, scope) {
   const kind = PART_ACCESS[part] || "internal";
   if (kind === "master") return true;
   if (level >= STAFF_LEVEL) return true;
+  if (kind === "manager") return level >= MANAGER_LEVEL;   // Lv7 매니저: 에이전시 리스트 유지(2026-12-22 2.2)
   return kind === "business" && !!scope.agency;    // 유학원 확정 계정만, 그것도 자기 유학원만
 }
 const stampVersion = (stamp) =>
