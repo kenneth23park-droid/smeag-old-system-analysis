@@ -7698,7 +7698,7 @@ R.localfee=function(m){
   const lf=REAL&&REAL.localfee;const q=LF_ST.q;
   if(!lf)return lgNoData(mlabel(m),m.u,T('현지납부비 자료를 불러오는 중이거나 권한(관리자 Lv8+)이 없습니다.','Loading local-fee data, or no permission (admin Lv8+).'));
   return `<div class="ph"><h1>${mlabel(m)}</h1><span class="sub">${T('연장 시작 전인데 현지납부비(SSP·VISA·I-CARD·교재·전기 등) 납부 기록이 없는 학생','Extension students whose extension has not started yet and who have no local-fee (SSP · VISA · I-CARD · textbook · electricity …) record')}</span><span class="url">${m.u}</span>
-    <span class="actions" style="margin-left:auto"><button class="btn" id="lfXls">📊 EXCEL</button></span></div>
+    <span class="actions" style="margin-left:auto"><button class="btn primary" id="lfPay">➕ ${T('납부 입력','Record payment')}</button><button class="btn" id="lfCsv">📋 ${T('CSV 붙여넣기','CSV paste')}</button><button class="btn" id="lfList">🧾 ${T('납부 기록','Payments')}</button><button class="btn" id="lfXls">📊 EXCEL</button></span></div>
   <div class="filters">
     <div class="field"><label>${T('구분','Show')}</label><select id="lfShow"><option value="unpaid"${q.show==='unpaid'?' selected':''}>LOCAL FEE UNPAID</option><option value="all"${q.show==='all'?' selected':''}>${T('전체 연장생','All extensions')}</option><option value="rec"${q.show==='rec'?' selected':''}>${T('기록 있음','Has record')}</option></select></div>
     <div class="field"><label>${T('연장 시작일','Ext. start')}</label><input id="lfFrom" type="date" value="${esc(q.from)}"></div>
@@ -7710,8 +7710,8 @@ R.localfee=function(m){
   </div>
   <div class="chips" style="margin-bottom:10px" id="lfChips"></div>
   <div id="lfBody"></div>
-  <div class="banner">${T('판정(보수적): 상태 EXTEND 등록건의 <span class="mono">legacy.student_payment</span> 현지납부 칸(SSP·VISA·I-CARD·Annual·교재·전기·택시·GYM·FARM·터미널·액티비티·송금수수료·ETC)에 금액이 하나도 없으면 <b>미납</b>으로 봅니다. 해당 칸은 2020년 이후 입력이 거의 없어 대부분 미납으로 표시됩니다 — 실제 수납 장부 기준은 원장님 확인이 필요합니다. 이름 클릭 = 학생 상세(배지 표시). 읽기 전용입니다.',
-    'Rule (conservative): an EXTEND registration is <b>UNPAID</b> when its <span class="mono">legacy.student_payment</span> local-fee fields (SSP · VISA · I-CARD · Annual · textbook · electricity · taxi · gym · farm · terminal · activities · sending fee · ETC) hold no amount. Those fields have barely been used since 2020, so most students show as unpaid — the real cash-book source needs the director\'s confirmation. Click a name for student details (badge shown). Read-only.')}</div>`;
+  <div class="banner">${T('판정(보수적): 상태 EXTEND 등록건의 <span class="mono">legacy.student_payment</span> 현지납부 칸(SSP·VISA·I-CARD·Annual·교재·전기·택시·GYM·FARM·터미널·액티비티·송금수수료·ETC)에 금액이 하나도 없으면 <b>미납</b>으로 봅니다. 해당 칸은 2020년 이후 입력이 거의 없어 대부분 미납으로 표시됩니다 — 실제 수납 장부 기준은 원장님 확인이 필요합니다. 이름 클릭 = 학생 상세(배지 표시).',
+    'Rule (conservative): an EXTEND registration is <b>UNPAID</b> when its <span class="mono">legacy.student_payment</span> local-fee fields (SSP · VISA · I-CARD · Annual · textbook · electricity · taxi · gym · farm · terminal · activities · sending fee · ETC) hold no amount. Those fields have barely been used since 2020, so most students show as unpaid — the real cash-book source needs the director\'s confirmation. Click a name for student details (badge shown).')}<br>${T('4.3 신전산 납부 입력(<b>➕ 납부 입력</b>·<b>📋 CSV 붙여넣기</b>)은 <span class="mono">app.local_fee_payments</span> 에 저장되고 같은 학생(등록건 ID#)을 <b>납부</b>로 인정합니다. 학생은 명단(<span class="mono">app.v_student_info</span>)에서만 고를 수 있고, 명단에 없는 이름은 저장하지 않습니다.','4.3 Payments entered here (<b>➕ Record payment</b> · <b>📋 CSV paste</b>) are saved to <span class="mono">app.local_fee_payments</span> and count as <b>paid</b> for that registration (ID#). Students can only be picked from the roster (<span class="mono">app.v_student_info</span>); names not on the roster are never saved.')}</div>`;
 };
 R.localfee__init=function(root){
   const lf=REAL&&REAL.localfee;if(!lf)return;const q=LF_ST.q;const $=id=>root.querySelector('#'+id);
@@ -7741,26 +7741,247 @@ R.localfee__init=function(root){
       <td class="mono">${esc(x.sdate)}</td><td class="num">${x.days==null?'':x.days<0?esc(T('시작됨','started')):'D-'+x.days}</td><td class="mono">${esc(x.edate)}</td>
       <td class="sp-name" data-lfi="${i}" title="${T('클릭 → 상세정보','Click → details')}">${esc(x.name||x.kor)}${x.kor&&x.kor!==x.name?`<div style="color:var(--dim);font-size:11px">${esc(x.kor)}</div>`:''}</td>
       <td class="mono">${x.sid}</td><td>${esc(lgAgName(x.agency))}</td><td>${esc(x.nat)}</td><td>${esc(x.campus)}</td><td>${x.weeks?esc(x.weeks)+T('주','w'):''}</td>
-      <td style="font-weight:800;color:${x.unpaid?'var(--return)':'var(--good)'}">${x.unpaid?'UNPAID':T('기록 있음','RECORDED')}</td>
-      <td style="font-size:12px">${x.items.map(it=>esc(it.label+' ₱'+Number(it.amount).toLocaleString()+(it.date?' ('+it.date+')':''))).join('<br>')||'<span style="color:var(--dim)">—</span>'}</td>
+      <td style="font-weight:800;color:${x.unpaid?'var(--return)':'var(--good)'}">${x.unpaid?'UNPAID':T('기록 있음','RECORDED')}<div><button class="btn xs" data-lfpay="${i}" title="${esc(T('이 학생의 현지납부비 납부 입력','Record a local-fee payment for this student'))}">➕ ${T('납부','Pay')}</button></div></td>
+      <td style="font-size:12px">${x.items.map(it=>esc(it.label+' '+(it.cur&&it.cur!=='PHP'?it.cur+' ':'₱')+Number(it.amount).toLocaleString()+(it.date?' ('+it.date+')':''))).join('<br>')||'<span style="color:var(--dim)">—</span>'}</td>
       <td>${esc(x.deposit||'—')}</td><td>${esc(payStatLb(x.pay))}</td></tr>`,
       T('조건에 맞는 연장 학생이 없습니다.','No matching extension students.'));
   }
-  $('lfBody').addEventListener('click',e=>{const nm=e.target.closest('[data-lfi]');if(!nm)return;
+  $('lfBody').addEventListener('click',e=>{
+    const pb=e.target.closest('[data-lfpay]');
+    if(pb){const x=(window._lfRows||[])[+pb.dataset.lfpay];
+      if(x)lfPayOpen('one',{sid:x.sid,e_name:x.name,k_name:x.kor,agency:x.agency,campus:x.campus,sdate:x.sdate,edate:x.edate,status:'extend'});return;}
+    const nm=e.target.closest('[data-lfi]');if(!nm)return;
     const x=(window._lfRows||[])[+nm.dataset.lfi];if(!x)return;
     const sr=(_sfRows()||[]).find(r=>Number(r[18])===x.sid);
     if(sr)openStudentEdit(sr,'edit');else toast(T('학생 상세','Student details'),T('학생 목록에 아직 없습니다(2025 이후 슬라이스) — ID# ','Not in the student slice yet — ID# ')+x.sid,false);});
   const read=()=>{q.show=$('lfShow').value;q.from=$('lfFrom').value;q.to=$('lfTo').value;q.campus=$('lfCampus').value;
     q.name=$('lfQ').value.trim();q.started=$('lfStarted').checked;LF_ST.page=0;draw();};
   $('lfGo').onclick=read;$('lfQ').addEventListener('keydown',e=>{if(e.key==='Enter')read();});
+  $('lfPay').onclick=()=>lfPayOpen('one');$('lfCsv').onclick=()=>lfPayOpen('csv');$('lfList').onclick=()=>lfPayOpen('list');
   ['lfShow','lfFrom','lfTo','lfCampus','lfStarted'].forEach(id=>$(id).addEventListener('change',read));
   $('lfXls').onclick=()=>{const rows=window._lfRows||[];
     csvDownload([['EXT START','END','NAME','KOR','ID','AGENCY','NAT','CAMPUS','WEEKS','LOCAL FEE','RECORDED ITEMS','DEPOSIT','TUITION PAY'],
       ...rows.map(x=>[x.sdate,x.edate,x.name,x.kor,x.sid,x.agency,x.nat,x.campus,x.weeks,x.unpaid?'UNPAID':'RECORDED',
-        x.items.map(it=>it.label+' '+it.amount+(it.date?' ('+it.date+')':'')).join(' / '),x.deposit,x.pay])],'SMEAG_LOCAL_FEE_UNPAID.csv');
+        x.items.map(it=>it.label+' '+(it.cur&&it.cur!=='PHP'?it.cur+' ':'')+it.amount+(it.date?' ('+it.date+')':'')).join(' / '),x.deposit,x.pay])],'SMEAG_LOCAL_FEE_UNPAID.csv');
     toast(T('엑셀 내보내기','Exported'),rows.length+T('건','rows'),true);};
   draw();
 };
+
+// ─── 4.3 현지납부비 납부 입력 (2026-12-23) — app.local_fee_payments ─────────────────────
+//  · 학생은 명단(app.v_student_info) 검색 결과에서만 고른다 — 자유 입력 이름 없음. 서버 RPC 도 s_idx·이름을 다시 검증.
+//  · CSV 붙여넣기: ID,NAME,AMOUNT,DATE,CURRENCY,ITEMS,MEMO — 명단 대조 후 '명단에 없음'·이름 불일치·동명이인은 저장 제외.
+//  · 중복 방지: 저장 버튼 잠금 + 멱등키(단건 = 창 1회 입력 단위 / CSV = 붙여넣은 내용 해시 + 줄 번호).
+const LF_PAY_ITEMS=['SSP','SSP I-CARD','VISA EXT','VISA I-CARD','DEPOSIT','UTILITIES','E-BILL & WATER','PICK-UP','TEXTBOOK','ETC'];
+const LF_CUR=['PHP','USD','KRW','JPY','CNY'];
+async function lfGet(qs){
+  const r=await fetch('/api/edit?'+qs,{credentials:'same-origin'});
+  const j=await r.json().catch(()=>null);
+  if(!r.ok||!j||j.ok===false)throw new Error((j&&(j.message||j.error))||('HTTP '+r.status));
+  return j;
+}
+async function lfAfterSave(){
+  try{await liveSync({parts:['localfee'],force:true,quiet:true});}catch(_){}
+  if(typeof curKey!=='undefined'&&curKey==='localfee'){renderMain();i18nApply(document.body);}
+}
+const lfCampLb=c=>String(c||'').toUpperCase()==='SPARTA'?'ENCANTO':String(c||'').toUpperCase();
+function lfStuLine(s){
+  return `<b>${esc(s.e_name||s.k_name)}</b>${s.k_name&&s.k_name!==s.e_name?' · '+esc(s.k_name):''} <span class="mono">#${s.sid}</span>`
+    +` · ${esc(lgAgName(s.agency))} · ${esc(lfCampLb(s.campus))} · <span class="mono">${esc(s.sdate||'')} ~ ${esc(s.edate||'')}</span> · ${esc(String(s.status||'').toUpperCase())}`;
+}
+function lfNewIdem(tag){return tag+':'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+function lfNormDate(v){
+  const m=/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/.exec(String(v||'').trim());
+  return m?m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'):'';
+}
+function lfParseCsv(text){
+  const lines=String(text||'').split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  const split=l=>{
+    if(l.indexOf('\t')>=0)return l.split('\t').map(x=>x.trim());
+    const out=[];let cur='',q=false;
+    for(let i=0;i<l.length;i++){const ch=l[i];
+      if(ch==='"'){if(q&&l[i+1]==='"'){cur+='"';i++;}else q=!q;}
+      else if(ch===','&&!q){out.push(cur.trim());cur='';}
+      else cur+=ch;}
+    out.push(cur.trim());return out;
+  };
+  const rows=lines.map((l,i)=>({line:i+1,cells:split(l)}));
+  if(rows.length&&/^(id|no|s_idx|name|이름)/i.test(rows[0].cells[0]||'')&&!/^\d+$/.test(rows[0].cells[0]))rows.shift();   // 머리글 줄
+  return rows.slice(0,200).map(r=>{const c=r.cells;
+    return {line:r.line,id:String(c[0]||'').replace(/[^0-9]/g,''),name:String(c[1]||'').replace(/\|/g,' ').trim(),
+      amount:Number(String(c[2]||'').replace(/[^0-9.\-]/g,'')),date:lfNormDate(c[3]),
+      currency:(String(c[4]||'PHP').trim().toUpperCase()||'PHP'),
+      items:String(c[5]||'').split(/[;/]/).map(x=>x.trim().toUpperCase()).filter(Boolean),memo:String(c[6]||'').trim(),raw:c.join(', ')};});
+}
+function lfPayOpen(tab,pre){
+  if(Number(window.SMEAG_LV||0)<8){toast(T('권한 없음','No permission'),T('납부 입력은 관리자 Lv8 이상만 가능합니다.','Recording payments requires admin Lv8+.'),false);return;}
+  const today=_ymd(new Date());
+  const ov=el('div','modal-ov');ov.id='lfPayOv';
+  ov.innerHTML=`<div class="modal" style="max-width:900px;width:96vw"><div class="modal-h">
+      <b>💵 ${T('현지납부비 납부 입력','Local fee payments')}</b>
+      <span style="display:flex;gap:6px;margin-left:14px">
+        <button class="btn xs" data-lft="one">➕ ${T('납부 입력','Record payment')}</button>
+        <button class="btn xs" data-lft="csv">📋 ${T('CSV 붙여넣기','CSV paste')}</button>
+        <button class="btn xs" data-lft="list">🧾 ${T('납부 기록','Payments')}</button></span>
+      <button class="modal-x" data-x>✕</button></div>
+    <div class="modal-body single" id="lfPayBody" style="max-height:78vh;overflow:auto"></div></div>`;
+  document.body.appendChild(ov);
+  const close=()=>ov.remove();
+  ov.querySelectorAll('[data-x]').forEach(x=>x.onclick=close);
+  ov.onclick=e=>{if(e.target===ov)close();};
+  const body=ov.querySelector('#lfPayBody'), $=id=>body.querySelector('#'+id);
+  const msgHtml=(ok,t)=>`<span style="font-weight:700;color:${ok?'var(--good)':'var(--return)'}">${esc(t)}</span>`;
+  // ── 단건 입력 ─────────────────────────────────────────────
+  let sel=pre||null, idem=lfNewIdem('lfp');
+  function one(){
+    body.innerHTML=`<div style="font-size:12.5px;color:var(--dim);margin-bottom:8px">${T('학생은 명단에서 검색해 고르세요 — 이름을 직접 입력해 저장할 수 없습니다. 연장생은 연장 등록건(ID#)을 고르세요.','Search and pick the student from the roster — typed names cannot be saved. For extensions, pick the extension registration (ID#).')}</div>
+      <div class="filters" style="margin-bottom:6px">
+        <div class="field" style="flex:1"><label>${T('학생 검색 (이름·ID#)','Find student (name · ID#)')}</label><input id="lpQ" placeholder="${T('예: TANG / 99371','e.g. TANG / 99371')}" autocomplete="off"></div>
+        <div class="field"><label>&nbsp;</label><button class="btn" id="lpFind">🔍 ${T('명단 검색','Search roster')}</button></div></div>
+      <div id="lpRes" style="max-height:200px;overflow:auto;font-size:12.5px"></div>
+      <div id="lpSel" style="margin:8px 0;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px"></div>
+      <div class="filters">
+        <div class="field"><label>${T('금액','Amount')}</label><input id="lpAmt" inputmode="decimal" style="width:130px"></div>
+        <div class="field"><label>${T('통화','Currency')}</label><select id="lpCur">${LF_CUR.map(c=>`<option>${c}</option>`).join('')}</select></div>
+        <div class="field"><label>${T('납부일','Paid on')}</label><input id="lpDate" type="date" value="${today}" max="${today}"></div>
+        <div class="field" style="flex:1"><label>${T('메모','Memo')}</label><input id="lpMemo" maxlength="500"></div></div>
+      <div style="font-size:12.5px;margin:6px 0">${T('항목','Items')}: ${LF_PAY_ITEMS.map(it=>`<label class="dl-chk" style="margin-right:8px"><input type="checkbox" class="lpIt" value="${esc(it)}"> ${esc(it)}</label>`).join('')}</div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
+        <button class="btn primary" id="lpSave">💾 ${T('저장','Save')}</button><span id="lpMsg" style="font-size:12.5px"></span></div>`;
+    const drawSel=()=>{$('lpSel').innerHTML=sel?'✅ '+lfStuLine(sel)+` <button class="btn xs" id="lpUnsel">${T('다시 고르기','Change')}</button>`
+        :`<span style="color:var(--return);font-weight:700">${T('선택된 학생 없음 — 위에서 명단 검색 후 고르세요.','No student selected — search the roster above and pick one.')}</span>`;
+      const u=$('lpUnsel');if(u)u.onclick=()=>{sel=null;drawSel();};};
+    drawSel();
+    let found=[];
+    const find=async()=>{const q=$('lpQ').value.trim();if(!q){$('lpRes').innerHTML='';return;}
+      $('lpRes').innerHTML=`<span style="color:var(--dim)">${T('검색 중…','Searching…')}</span>`;
+      try{const j=await lfGet('op=lfroster&q='+encodeURIComponent(q));found=j.rows||[];
+        $('lpRes').innerHTML=found.length?found.map((s,i)=>`<div style="padding:4px 6px;border-bottom:1px solid var(--border);cursor:pointer" data-lps="${i}">${lfStuLine(s)}</div>`).join('')
+          :`<span style="color:var(--return);font-weight:700">${T('명단에 없음 — 저장할 수 없습니다.','Not on the roster — cannot be saved.')}</span>`;
+      }catch(e){$('lpRes').innerHTML=msgHtml(false,String(e.message||e));}};
+    $('lpFind').onclick=find;$('lpQ').addEventListener('keydown',e=>{if(e.key==='Enter')find();});
+    $('lpRes').onclick=e=>{const d=e.target.closest('[data-lps]');if(!d)return;sel=found[+d.dataset.lps];idem=lfNewIdem('lfp');drawSel();};
+    $('lpSave').onclick=async()=>{
+      const b=$('lpSave');if(b._busy)return;                       // 더블서밋 가드
+      const amt=Number(String($('lpAmt').value).replace(/[^0-9.\-]/g,'')), dt=$('lpDate').value;
+      if(!sel){$('lpMsg').innerHTML=msgHtml(false,T('명단에서 학생을 고르세요.','Pick a student from the roster.'));return;}
+      if(!(amt>0)){$('lpMsg').innerHTML=msgHtml(false,T('금액을 입력하세요.','Enter an amount.'));return;}
+      if(!/^\d{4}-\d\d-\d\d$/.test(dt)){$('lpMsg').innerHTML=msgHtml(false,T('납부일을 입력하세요.','Enter the paid date.'));return;}
+      b._busy=1;b.disabled=true;$('lpMsg').innerHTML=`<span style="color:var(--dim)">${T('저장 중…','Saving…')}</span>`;
+      try{
+        const j=await editPost({op:'localfee_pay',idem,sidx:sel.sid,name:sel.e_name||sel.k_name,amount:amt,currency:$('lpCur').value,
+          paid_at:dt,items:[...body.querySelectorAll('.lpIt:checked')].map(x=>x.value),memo:$('lpMemo').value.trim()});
+        if(j&&j.ok){
+          $('lpMsg').innerHTML=msgHtml(true,(j.replay?T('이미 저장된 요청 — 중복 저장 없음','Already saved — no duplicate'):T('저장됨','Saved'))+' · #'+sel.sid+' '+(j.student_name||''));
+          toast(T('현지납부비 납부 저장','Local fee payment saved'),(sel.e_name||sel.k_name)+' · '+amt.toLocaleString()+' '+$('lpCur').value,true);
+          idem=lfNewIdem('lfp');$('lpAmt').value='';$('lpMemo').value='';body.querySelectorAll('.lpIt').forEach(x=>{x.checked=false;});
+          lfAfterSave();
+        }else $('lpMsg').innerHTML=msgHtml(false,(j&&(j.message||j.error))||T('저장 실패','Save failed'));
+      }finally{b._busy=0;b.disabled=false;}
+    };
+  }
+  // ── CSV 붙여넣기 ───────────────────────────────────────────
+  let csvRows=[], csvKey='';
+  function csv(){
+    body.innerHTML=`<div style="font-size:12.5px;color:var(--dim);margin-bottom:6px">${T('한 줄에 한 건: <b class="mono">ID#, 이름, 금액, 납부일(YYYY-MM-DD), 통화(PHP 기본), 항목(;로 구분), 메모</b> — 엑셀에서 복사(탭 구분)도 됩니다. 이름은 필수이고, ID# 가 있으면 ID#·이름이 모두 명단과 맞아야 합니다. 최대 200줄.',
+        'One payment per line: <b class="mono">ID#, NAME, AMOUNT, DATE(YYYY-MM-DD), CURRENCY(PHP default), ITEMS(; separated), MEMO</b> — copying from Excel (tab separated) also works. Name is required; with an ID# both ID# and name must match the roster. Up to 200 lines.')}</div>
+      <textarea id="lcTxt" rows="8" style="width:100%;font:12px ui-monospace,monospace" placeholder="99371, TANG WEI, 7800, 2026-12-20, PHP, SSP;VISA EXT, cash"></textarea>
+      <div style="display:flex;gap:8px;align-items:center;margin:8px 0">
+        <button class="btn" id="lcChk">🔎 ${T('명단 대조','Check against roster')}</button>
+        <button class="btn primary" id="lcSave" disabled>💾 ${T('맞는 줄만 저장','Save matched rows')}</button>
+        <span id="lcMsg" style="font-size:12.5px"></span></div>
+      <div id="lcPrev"></div>`;
+    const txt=$('lcTxt');
+    txt.addEventListener('input',()=>{csvRows=[];$('lcSave').disabled=true;$('lcPrev').innerHTML='';$('lcMsg').textContent='';});
+    const ST={ok:['OK','var(--good)'],saved:[T('저장됨','SAVED'),'var(--good)'],replay:[T('이미 저장됨','ALREADY SAVED'),'var(--good)'],
+      noroster:[T('명단에 없음','NOT ON ROSTER'),'var(--return)'],mismatch:[T('이름 불일치','NAME MISMATCH'),'var(--return)'],
+      noname:[T('이름 없음','NAME REQUIRED'),'var(--return)'],ambig:[T('동명이인 — ID# 필요','SEVERAL MATCHES — add ID#'),'var(--return)'],
+      bad:[T('금액·날짜·통화 오류','BAD AMOUNT / DATE / CURRENCY'),'var(--return)'],err:[T('저장 실패','FAILED'),'var(--return)']};
+    const draw=()=>{
+      const n=csvRows.filter(r=>r.st==='ok').length;
+      $('lcSave').disabled=!n;
+      $('lcMsg').innerHTML=csvRows.length?`${T('맞음','Matched')} <b>${n}</b> / ${csvRows.length} · ${T('저장 제외','excluded')} <b>${csvRows.filter(r=>ST[r.st]&&ST[r.st][1]==='var(--return)').length}</b>`:'';
+      $('lcPrev').innerHTML=csvRows.length?`<table class="grid" style="font-size:12px"><tr><th>#</th><th>${T('입력','Input')}</th><th>${T('명단 학생','Roster student')}</th><th>${T('금액','Amount')}</th><th>${T('납부일','Paid')}</th><th>${T('상태','Status')}</th></tr>`
+        +csvRows.map(r=>`<tr><td class="mono">${r.line}</td><td>${esc(r.raw)}</td><td>${r.stu?lfStuLine(r.stu):'—'}</td><td class="num">${isFinite(r.amount)?r.amount.toLocaleString():''} ${esc(r.currency)}</td><td class="mono">${esc(r.date)}</td>
+          <td style="font-weight:800;color:${(ST[r.st]||ST.err)[1]}">${esc((ST[r.st]||ST.err)[0])}${r.note?`<div style="font-weight:400;font-size:11px">${esc(r.note)}</div>`:''}</td></tr>`).join('')+'</table>':'';
+    };
+    $('lcChk').onclick=async()=>{
+      const b=$('lcChk');if(b._busy)return;
+      const rows=lfParseCsv(txt.value);csvKey=blkHash('lfcsv:'+txt.value);
+      if(!rows.length){$('lcMsg').innerHTML=msgHtml(false,T('붙여넣은 줄이 없습니다.','Nothing pasted.'));return;}
+      b._busy=1;b.disabled=true;$('lcMsg').innerHTML=`<span style="color:var(--dim)">${T('명단 대조 중…','Checking roster…')}</span>`;
+      try{
+        const ids=[...new Set(rows.map(r=>r.id).filter(Boolean))], names=[...new Set(rows.map(r=>r.name).filter(Boolean))];
+        const j=await lfGet('op=lfroster&ids='+encodeURIComponent(ids.join(','))+'&names='+encodeURIComponent(names.join('|')));
+        const K=j.keys||{}, byId={};(j.byId||[]).forEach(s=>{byId[String(s.sid)]=s;});
+        const upcoming=new Set((lfRows()||[]).filter(x=>!x.started).map(x=>x.sid));
+        rows.forEach(r=>{
+          r.stu=null;r.note='';
+          if(!(r.amount>0)||!r.date||r.date>today||LF_CUR.indexOf(r.currency)<0){r.st='bad';return;}
+          if(!r.name){r.st='noname';return;}
+          const k=K[r.name]||'';
+          if(r.id){const s=byId[r.id];
+            if(!s){r.st='noroster';return;}
+            r.stu=s;
+            if(!k||(k!==(K[s.e_name]||'')&&k!==(K[s.k_name]||''))){r.st='mismatch';r.note=T('명단: ','Roster: ')+(s.e_name||s.k_name);return;}
+            r.st='ok';return;}
+          const c=(j.byName||[]).filter(s=>s.k===k);
+          const uniq=[...new Map(c.map(s=>[s.sid,s])).values()];
+          if(!uniq.length){r.st='noroster';return;}
+          if(uniq.length===1){r.stu=uniq[0];r.st='ok';return;}
+          const up=uniq.filter(s=>upcoming.has(Number(s.sid)));   // 동명 등록이 여럿이면 '연장 시작 전' 한 건일 때만 자동 선택
+          if(up.length===1){r.stu=up[0];r.st='ok';r.note=T('연장 시작 전 등록건 자동 선택','auto-picked the upcoming extension');return;}
+          r.st='ambig';r.note=uniq.slice(0,4).map(s=>'#'+s.sid).join(', ');
+        });
+        csvRows=rows;draw();
+      }catch(e){$('lcMsg').innerHTML=msgHtml(false,String(e.message||e));}
+      finally{b._busy=0;b.disabled=false;}
+    };
+    $('lcSave').onclick=async()=>{
+      const b=$('lcSave');if(b._busy)return;
+      const todo=csvRows.filter(r=>r.st==='ok');if(!todo.length)return;
+      if(!confirm(T(`명단과 맞는 ${todo.length}건을 저장합니다. 맞지 않는 줄은 저장하지 않습니다.`,`Save ${todo.length} matched row(s)? Unmatched rows are not saved.`)))return;
+      b._busy=1;b.disabled=true;$('lcChk').disabled=true;let okN=0;
+      try{
+        for(const r of todo){
+          const j=await editPost({op:'localfee_pay',idem:'lfcsv:'+csvKey+':'+r.line,sidx:Number(r.stu.sid),name:r.name,amount:r.amount,
+            currency:r.currency,paid_at:r.date,items:r.items,memo:r.memo,source:'csv'});
+          if(j&&j.ok){r.st=j.replay?'replay':'saved';okN++;}
+          else{r.st=(j&&j.error==='NOT_IN_ROSTER')?'noroster':(j&&j.error==='NAME_MISMATCH')?'mismatch':'err';r.note=(j&&(j.message||j.error))||'';}
+          draw();
+        }
+        toast(T('CSV 납부 저장','CSV payments saved'),okN+' / '+todo.length,okN===todo.length);
+        if(okN)lfAfterSave();
+      }finally{b._busy=0;$('lcChk').disabled=false;draw();$('lcSave').disabled=true;}
+    };
+  }
+  // ── 납부 기록 목록 + 취소(비밀번호 재확인) ─────────────────────
+  async function list(){
+    body.innerHTML=`<div style="color:var(--dim)">${T('불러오는 중…','Loading…')}</div>`;
+    let rows=[];
+    try{rows=(await lfGet('op=lfpays')).rows||[];}catch(e){body.innerHTML=msgHtml(false,String(e.message||e));return;}
+    body.innerHTML=rows.length?`<div style="font-size:12px;color:var(--dim);margin-bottom:6px">${T('최근 300건 · 취소는 삭제가 아니라 기록을 남기고 무효 처리합니다(비밀번호 재확인).','Latest 300 · voiding keeps the record and marks it void (password re-check).')}</div>
+      <table class="grid" style="font-size:12px"><tr><th>${T('납부일','Paid')}</th><th>${T('이름','Name')}</th><th>ID#</th><th>${T('금액','Amount')}</th><th>${T('항목','Items')}</th><th>${T('메모','Memo')}</th><th>${T('입력','By')}</th><th></th></tr>
+      ${rows.map(r=>`<tr style="${r.voided?'opacity:.5;text-decoration:line-through':''}"><td class="mono">${esc(r.paid_at)}</td><td>${esc(r.name)}</td><td class="mono">${r.sid}</td>
+        <td class="num">${Number(r.amount).toLocaleString()} ${esc(r.currency)}</td><td>${esc((r.items||[]).join(', '))}</td><td>${esc(r.memo)}</td>
+        <td>${esc(r.created_by)}<div style="color:var(--dim);font-size:11px">${esc(r.created_at)}${r.source==='csv'?' · CSV':''}</div></td>
+        <td>${r.voided?esc(T('취소됨','VOID')):`<button class="btn xs" data-lfv="${r.id}">${T('취소','Void')}</button>`}</td></tr>`).join('')}</table>`
+      :`<div style="color:var(--dim)">${T('납부 기록이 없습니다.','No payments recorded yet.')}</div>`;
+    body.onclick=async e=>{const v=e.target.closest('[data-lfv]');if(!v||v._busy)return;
+      const r=rows.find(x=>String(x.id)===v.dataset.lfv);if(!r)return;
+      const tok=await askDeletePassword(T('납부 기록 취소','Void payment'),esc(r.name)+' #'+r.sid+' · '+Number(r.amount).toLocaleString()+' '+esc(r.currency)+' ('+esc(r.paid_at)+')');
+      if(!tok)return;
+      v._busy=1;v.disabled=true;
+      const j=await editPost({op:'localfee_pay_delete',id:r.id,reason:'void',confirm:tok,idem:editIdem('lfv'+r.id)});
+      if(j&&j.ok){toast(T('납부 기록 취소','Payment voided'),'#'+r.id,true);lfAfterSave();list();}
+      else{v._busy=0;v.disabled=false;toast(T('취소 실패','Void failed'),(j&&(j.message||j.error))||'',false);}
+    };
+  }
+  const show=t=>{body.onclick=null;ov.querySelectorAll('[data-lft]').forEach(b=>b.classList.toggle('primary',b.dataset.lft===t));
+    if(t==='csv')csv();else if(t==='list')list();else one();
+    if(typeof i18nApply==='function')try{i18nApply(ov);}catch(_){}};
+  ov.querySelectorAll('[data-lft]').forEach(b=>b.onclick=()=>show(b.dataset.lft));
+  show(tab||'one');
+}
 
 // ─── 1.2 MC Report 1 (Course Report1) — student_list3_en1.php ──────────────────
 //  새 코스 시작일 기준(멀티코스 포함): 학생의 코스 구간마다 1행.
@@ -8421,15 +8642,36 @@ const DOC_BANK_INTL=[
     ['BANK NAME','BANCO DE ORO(BDO)'],['SWIFT CODE','BNORPHMM'],
     ['BANK ADDRESS','Cebu-Ayala Business Park Branch, Cebu Tower Mindanao cor Bohol Ave Cebu Business Park, Cebu City, Cebu, Philippines']]}];
 const DOC_DIRECT_PAY_NATS=['sa','rus'];   // 유학원 대신 학교 계좌로 직접 송금하는 경우가 있는 국적 → 학생용 인보이스에도 계좌 표시
-function docBankIntl(){
+function docBankIntl(list){
+  list=list||DOC_BANK_INTL;
   return '<div style="margin:6px 0 4px;font-family:Calibri,Arial,sans-serif;font-size:15px;font-weight:bold">'
     +'<span style="display:inline-block;width:11px;height:11px;background:#7b5ea7;border-radius:2px;margin-right:5px"></span>BANK DETAILS FOR PAYMENT</div>'
-    +DOC_BANK_INTL.map(function(b){
+    +list.map(function(b){
       return '<div style="margin:0 0 14px 16px;font-family:Calibri,Arial,sans-serif">'
-        +'<div style="display:inline-block;background:'+b.bg+';color:#fff;font-size:15px;padding:1px 70px 1px 4px;margin-bottom:8px">'+b.title+'</div>'
+        +'<div style="display:inline-block;background:'+b.bg+';color:#fff;font-size:15px;padding:1px 70px 1px 4px;margin-bottom:8px">'+(list.length===1?String(b.title).replace(/^\d+\.\s*/,''):b.title)+'</div>'
         +'<div style="margin-left:14px;font-size:13px;line-height:1.45;color:#444">'
         +b.rows.map(function(r){return '<b>'+r[0]+(/:$/.test(r[0])?'':':')+'</b> '+r[1];}).join('<br>')+'</div></div>';
     }).join('');
+}
+// 4.K3 인보이스 계좌(2026-12-23) — 화면 보기·PDF 가 같은 함수(docInvoice/docInvoiceEn → docBankFor)를 쓴다.
+//  1) 유학원용: 유학원 회원 설정 계좌(g4_member mb_4 은행명 · mb_5 계좌 + member_edits 오버레이, feebase.agency_bank)가 있으면 그 계좌 하나만
+//  2) 설정이 없으면(폴백): 한국 = 우리은행(secBank, 기존) · 그 외 = 학생 등록 캠퍼스의 SMEAG 계좌 하나(Capital / Encanto)
+//     캠퍼스를 알 수 없으면 기존처럼 두 계좌 모두. 학생용은 기존 규칙(직접 송금 국적만) + 캠퍼스 계좌 하나.
+function docCampusBank(campus){const c=String(campus||'').toUpperCase();
+  if(/ENCANTO|SPARTA/.test(c))return DOC_BANK_INTL.filter(function(b){return /Encanto/.test(b.title);});
+  if(/CAPITAL/.test(c))return DOC_BANK_INTL.filter(function(b){return /Capital/.test(b.title);});
+  return DOC_BANK_INTL;}
+function docAgBank(d,ag){const b=ag&&d&&d.agBank;return b&&String(b.bank||'').trim()&&String(b.account||'').trim()?b:null;}
+function docBankFor(d,ag,secBankKo){
+  if(!ag&&DOC_DIRECT_PAY_NATS.indexOf(d.nat)<0)return '';
+  if(secBankKo&&d.nat==='kor')return secBankKo;            // 한국어 인보이스: secBank 가 유학원 설정 계좌(있으면)를 이미 반영
+  const agB=docAgBank(d,ag);
+  if(agB)return '<div style="margin:6px 0 4px;font-family:Calibri,Arial,sans-serif;font-size:15px;font-weight:bold">'
+    +'<span style="display:inline-block;width:11px;height:11px;background:#7b5ea7;border-radius:2px;margin-right:5px"></span>BANK DETAILS FOR PAYMENT</div>'
+    +'<div style="margin:0 0 14px 16px;font-family:Calibri,Arial,sans-serif">'
+    +'<div style="display:inline-block;background:#000080;color:#fff;font-size:15px;padding:1px 70px 1px 4px;margin-bottom:8px">'+esc(agB.bank)+'</div>'
+    +'<div style="margin-left:14px;font-size:13px;line-height:1.45;color:#444"><b>BANK NAME:</b> '+esc(agB.bank)+'<br><b>ACCOUNT:</b> '+esc(agB.account)+'</div></div><br>';
+  return docBankIntl(docCampusBank(d.campus))+'<br>';
 }
 // 현지납부비용 안내 — 캠퍼스별 동일 문구(레거시 원문 4행)
 const DOC_LOCALFEE=[
@@ -8604,6 +8846,7 @@ function docInvoice(d,kind){
     +r3('기숙사비',d.dormTxt,d.nDorm)
     +(d.disc?r3('할&nbsp;&nbsp;&nbsp;&nbsp;인','DISCOUNT','-'+d.nDisc):'')
     +(d.etc?r3('기타비용','ETC FEE',d.nEtc):'')
+    +(d.resort?r3('리조트비','RESORT FEE (ENCANTO ESL)',d.nResort):'')
     +etRow
     +(d.prePay?r3('선&nbsp;&nbsp;불&nbsp;&nbsp;금','PRE PAY (선납 차감)','-'+d.nPrePay):'')
     +sum(d.nTotal);
@@ -8617,7 +8860,8 @@ function docInvoice(d,kind){
     +'<div class="sec">&nbsp;<div class="hly" style="font-size:15px">등록한 캠퍼스 계좌로 입금 필요</div>&nbsp;&nbsp;'
     +'<div class="chip">&nbsp;&nbsp;'+d.campusTitle+' Campus</div><div class="gap"></div>'
     +'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>학원 주소</b> : DATAG, MARIBAGO, LAPU-LAPU CITY, CEBU, PHILIPPINES, 6016<br>'
-    +'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>은행명 : 우리은행 , 계좌번호 : 1005-404-497278 에스엠이교육</b><br></div><br>';
+    +'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>'+(docAgBank(d,ag)?'은행명 : '+esc(d.agBank.bank)+' , 계좌번호 : '+esc(d.agBank.account)   // 4.K3 유학원 설정 계좌 우선
+      :'은행명 : 우리은행 , 계좌번호 : 1005-404-497278 에스엠이교육')+'</b><br></div><br>';
   const feeLines=DOC_LOCALFEE.map(function(l){return '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'+esc(l);}).join('<br>');
   const secLocal='<div style="height:20px"><img src="'+DOCIMG['invoice1_tit02.gif']+'"></div>'
     +'<div class="sec">&nbsp;<div class="chipg">1. Capital Campus</div><div class="gap"></div>'+feeLines
@@ -8638,7 +8882,7 @@ function docInvoice(d,kind){
     +docInfoBox(rows,80,'tblue','t13',KF)
     +'<div class="gap"></div>'+tbl+'<div class="gap"></div>'
     // 계좌: 한국 유학원 → 우리은행(기존) · 그 외 국적 유학원 → 해외 송금 계좌 · 사우디·러시아 학생용 → 해외 송금 계좌
-    +(ag?(d.nat==='kor'?secBank:docBankIntl()+'<br>'):(DOC_DIRECT_PAY_NATS.indexOf(d.nat)>=0?docBankIntl()+'<br>':''))
+    +docBankFor(d,ag,secBank)
     +secLocal+secRefund
     +'<div class="gap"></div><hr>'
     +'<div style="font-family:Calibri,Arial;font-size:10px;font-weight:bold;padding-left:20px">'+DOC_CAMPUS_TEL+'</div>'
@@ -8673,6 +8917,7 @@ function docInvoiceEn(d,kind){
     +r3('Dormitory Fee',d.dormTxt,d.nDorm)
     +(d.disc?r3('Discount','DISCOUNT','-'+d.nDisc):'')
     +(d.etc?r3('ETC Fee','ETC FEE',d.nEtc):'')
+    +(d.resort?r3('Resort Fee','RESORT FEE (ENCANTO ESL)',d.nResort):'')
     +etRow
     +(d.prePay?r3('Pre Pay','PRE PAY (deducted)','-'+d.nPrePay):'')
     +sum(d.nTotal,'blue');
@@ -8682,7 +8927,7 @@ function docInvoiceEn(d,kind){
     +sum(d.nAgencyNet,'red');
   tbl+='</tbody></table>';
   // 계좌: 영문 유학원용 = 항상 해외 송금 계좌 · 학생용 = 학교 계좌로 직접 송금하는 국적(사우디·러시아)만
-  const bank=(ag||DOC_DIRECT_PAY_NATS.indexOf(d.nat)>=0)?docBankIntl()+'<br>':'';
+  const bank=docBankFor(d,ag,null);   // 4.K3 유학원 설정 계좌 → 없으면 등록 캠퍼스 SMEAG 계좌 하나
   openLegacyDoc('INVOICE ('+(ag?'For agency':'For student')+')',
     '<div class="ldoc">'
     +'<div><img src="'+DOCIMG[ag?'invoice1_top.jpg':'invoice1_top2.jpg']+'" alt="INVOICE"></div>'
@@ -9423,12 +9668,12 @@ async function publishInvoiceNext(btn,o){
   const orig=btn?btn.innerHTML:'';
   if(btn){btn.disabled=true;btn.innerHTML='<span class="spin"></span> '+T('발행 중…','Publishing…');}
   const idem=editIdem('inv:'+key);
-  const snap={total:o.total,com:o.com,net:o.net,unit:o.unit||'$',et:o.et||null,rc:o.rc==null?null:o.rc,rcTxt:o.rcTxt||''};
+  const snap={total:o.total,com:o.com,net:o.net,unit:o.unit||'$',et:o.et||null,rc:o.rc==null?null:o.rc,rcTxt:o.rcTxt||'',resort:o.resort>0?+o.resort:null};
   let out=null;
   try{
     let res=null;
     if(o.sidx&&location.protocol!=='file:'){
-      res=await editPost({op:'invoice',sidx:+o.sidx,idem:idem,detail:{total:o.total,com:o.com,net:o.net,unit:o.unit||'$',name:o.name||'',et:o.et||null,rc:o.rc,rcTxt:o.rcTxt||''}});
+      res=await editPost({op:'invoice',sidx:+o.sidx,idem:idem,detail:{total:o.total,com:o.com,net:o.net,unit:o.unit||'$',name:o.name||'',et:o.et||null,rc:o.rc,rcTxt:o.rcTxt||'',resort:o.resort>0?+o.resort:null}});
       if(!res||res.ok===false){
         msgBox(T('발행 실패','Publish failed'),`<div style="font-size:13.5px">${esc((res&&(res.message||res.error))||'error')}</div>`
           +(res&&res.detail?`<div style="font-size:11.5px;color:var(--dim);margin-top:6px;word-break:break-all">${T('원인','Cause')}: <span class="mono">${esc(String(res.detail))}</span></div>`:''),'bad');return null;}
@@ -10830,6 +11075,8 @@ function openStudentEdit(row,act){
       ${rw('PRE PAY<br><i>('+T('커미션제외','excl. commission')+')</i>',`<input id="smiPrePay" class="smi-i" value="${prePay}"> <span class="smi-cu">${cu}</span> <span style="color:var(--dim);font-size:11px">tuition/dorm ${T('조정분 · 커미션 기준학비에서 차감하지 않음','adjustment · not deducted from the commission base')}</span>
         <div id="smiPpHotelRow" style="display:none;margin-top:4px;font-size:12px">+ HOTEL <input id="smiPpHotel" class="smi-i" style="max-width:110px;background:var(--surface-2)" readonly value="0"> <span class="smi-cu">${cu}</span>
           <span style="color:var(--accent-ink);font-size:11px;font-weight:700">${T('ETC FEE 2 호텔 금액 자동 · TOTAL 에 더함 · 커미션 제외','auto from ETC FEE 2 hotel · added to TOTAL · no commission')}</span></div>`,'TOTAL',`<b id="smiTotal" style="color:var(--accent-ink);font-size:15px">${grand.toLocaleString()} ${cu}</b><div id="smiFeeSrc" style="font-size:11px;color:var(--dim)">${T('등록 비용 불러오는 중…','Loading registered fees…')}</div>`)}
+      <tr id="smiResortRow" style="display:none"><th>RESORT FEE<br><i>(ENCANTO ESL)</i></th><td colspan="3"><input id="smiResort" class="smi-i" style="max-width:110px" value="0" inputmode="decimal"> <span class="smi-cu">${cu}</span>
+        <span style="color:var(--dim);font-size:11px">${T('엔칸토 ESL 만 · 인보이스 별도 행 · TOTAL 에 더함 · 커미션 제외(구전산 "resort fee no commission") — 금액 원천이 구전산에 없어 직접 입력','Encanto ESL only · separate invoice row · added to TOTAL · no commission (legacy "resort fee no commission") — no stored amount in the legacy data, enter it here')}</span></td></tr>
       ${rwW('ETC FEE 2<br><i>HOTEL STAY ('+T('외부호텔 · 1bed 1인 · 주당','external hotel · 1bed · per week')+')</i>',`<div style="font-size:12px;line-height:2">
         <label class="smi-r"><input type="checkbox" id="smiEtNo"> ${T('정상금액','Standard')}</label>
           <input id="smiEtAmt" class="smi-i" style="max-width:90px" value="${nat==='kor'?60000:nat==='jap'?10000:60}">
@@ -10949,10 +11196,18 @@ function openStudentEdit(row,act){
   //  · COMMISSION = (학비 기준 규칙합) + ETC COMMISSION + HOTEL 커미션(w commission 일 때만)
   //    ← PRE PAY·ETC FEE·정상금액 HOTEL 은 커미션에 반영하지 않음(정책)
   //  · HOTEL STAY: 1bed 1인 고정. 정상금액(w/o) ↔ 22,000¥(w) 택1. 22,000¥ 옵션은 엔화 학생(일본)만.
-  let curGrand=grand, curCom=comAmt, curEt=null, disc=0, feeLoaded=false;
+  let curGrand=grand, curCom=comAmt, curEt=null, disc=0, feeLoaded=false, curResort=0;
   {
     const q=s=>ov.querySelector(s);
-    const eEtcFee=q('#smiEtcFee'), ePrePay=q('#smiPrePay'), eEtcCom=q('#smiEtcCom');
+    const eEtcFee=q('#smiEtcFee'), ePrePay=q('#smiPrePay'), eEtcCom=q('#smiEtcCom'), eResort=q('#smiResort');
+    // 4.K4 엔칸토 ESL 판정: 등록 캠퍼스 ENCANTO(레거시 SPARTA)이고 고른 코스 중 ESL 이 있거나, 코스명이 'ENCANTO ESL'
+    const isEncEsl=()=>{
+      const camp=String(row[14]||ov._stuCampus||'').toUpperCase(), enc=/ENCANTO|SPARTA/.test(camp);
+      const names=[String(row[12]||'')].concat([...ov.querySelectorAll('select[id^="smiC"]')].filter(s=>/^smiC\d$/.test(s.id)&&s.value
+          &&(!s.closest('tr')||s.closest('tr').style.display!=='none')).map(s=>s.value))
+        .filter(Boolean).map(c=>String(courseNameOf(c)||c));
+      return names.some(n=>/ENCANTO\s*ESL/i.test(n))||(enc&&names.some(n=>/\bESL\b/i.test(n)));
+    };
     const eEtNo=q('#smiEtNo'), eEtCom=q('#smiEtCom'), eEtAmt=q('#smiEtAmt'), eEtWk=q('#smiEtWk'), eEtCu=q('#smiEtCu');
     let etCuBad=false;
     const num=(el,dflt)=>{const v=parseFloat(String(el&&el.value||'').replace(/[^0-9.\-]/g,''));return isFinite(v)?v:(dflt||0);};
@@ -10983,7 +11238,10 @@ function openStudentEdit(row,act){
                com:0};   // 호텔 추가비용 = PRE PAY 성격(커미션 제외). 22,000¥ 은 대신 기숙사비가 커미션 기준에 포함(commBase)
       }
       const hotel=curEt?curEt.amt:0, hotelCom=curEt?curEt.com:0;
-      curGrand=regist+tuition+dormTot-disc+etcF+hotel-pp;
+      // 4.K4 RESORT FEE — 엔칸토 ESL 일 때만 칸 노출·합산(커미션 제외)
+      { const enc=isEncEsl(), r=q('#smiResortRow'); if(r)r.style.display=enc?'':'none';
+        curResort=enc?Math.max(0,num(eResort,0)):0; }
+      curGrand=regist+tuition+dormTot-disc+etcF+hotel-pp+curResort;
       curCom=_cm.total+etcC+hotelCom;        // commBase(=prePay 차감 전 학비) 기반 — pp 는 여기 들어오지 않는다
       const net=curGrand-curCom, F=n=>Math.round(n).toLocaleString();
       ov.querySelectorAll('.smi-cu').forEach(e=>{e.textContent=cu;});
@@ -11019,6 +11277,7 @@ function openStudentEdit(row,act){
     const UNIT_SYM={yen:'¥',won:'₩','$':'$',dollor:'$',usd:'$'};
     const applyFeeBase=j=>{
       const L={};(j.lines||[]).forEach(l=>{L[l.key]=l;});
+      ov._agBank=j.agency_bank||null; ov._stuCampus=(j.student&&j.student.campus)||'';   // 4.K3 유학원 설정 계좌 · 4.K4 캠퍼스
       if(!L.tuition||!(+L.tuition.registered||+(L.dorm&&L.dorm.registered)))return false;
       cu=UNIT_SYM[String(j.main_unit||'$').toLowerCase()]||'$';
       registReg=regist=+(L.regist&&L.regist.registered)||0; tuitionReg=tuition=+L.tuition.registered||0; dormTot=+(L.dorm&&L.dorm.registered)||0;
@@ -11041,7 +11300,8 @@ function openStudentEdit(row,act){
     // 정상금액(w/o) ↔ 22,000¥(w) 상호 배타
     if(eEtNo&&eEtCom){eEtNo.addEventListener('change',()=>{if(eEtNo.checked)eEtCom.checked=false;});
       eEtCom.addEventListener('change',()=>{if(eEtCom.checked)eEtNo.checked=false;});}
-    [eEtcFee,ePrePay,eEtcCom,eEtAmt,eEtWk].forEach(e=>{if(e)e.addEventListener('input',recalc);});
+    [eEtcFee,ePrePay,eEtcCom,eEtAmt,eEtWk,eResort].forEach(e=>{if(e)e.addEventListener('input',recalc);});
+    ov.querySelectorAll('select[id^="smiC"]').forEach(s=>{if(/^smiC\d$/.test(s.id))s.addEventListener('change',()=>{if(ov._recalc)ov._recalc();});});   // 4.K4 코스 변경 → 리조트비 칸 표시
     [eEtNo,eEtCom,q('#smiEtHotel')].forEach(e=>{if(e)e.addEventListener('change',recalc);});
     if(eUhak)eUhak.addEventListener('input',recalc);
     ov._recalc=recalc;
@@ -11089,6 +11349,7 @@ function openStudentEdit(row,act){
       d.comEx=snap.com==null?null:(rc!=null?snap.com-rc:+snap.com); d.nComEx=dash(d.comEx);
       d.nAgencyNet=snap.com==null?'-':N(rc!=null?snap.total-snap.com:snap.total-regist-snap.com);
       d.et=snap.et||null; d.comm=+snap.com||0;   // 지난 회차는 발행 당시 호텔 내역(없으면 미표시)
+      d.resort=+snap.resort||0; d.nResort=N(d.resort);   // 4.K4 발행 당시 리조트비(없으면 미표시)
       if(snap.unit)d.unit=d.cur=snap.unit;
     }
     return d;
@@ -11131,7 +11392,9 @@ function openStudentEdit(row,act){
       comEx:curCom-_cm.registCom, nComEx:N(curCom-_cm.registCom),             // 입학금 커미션 제외 커미션
       nAgencyNet:N(curGrand-curCom),                                           // 유학원 합계 = 총액 − 커미션(입학금 커미션 포함)
       nRcptTotal:N(tuition+dormTot),
-      et:curEt?Object.assign({},curEt):null                    // 외부호텔 HOTEL STAY(체크 시) — ETC FEE 2 줄
+      et:curEt?Object.assign({},curEt):null,                   // 외부호텔 HOTEL STAY(체크 시) — ETC FEE 2 줄
+      resort:curResort, nResort:N(curResort),                  // 4.K4 엔칸토 ESL 리조트비(별도 행)
+      agBank:ov._agBank||null                                  // 4.K3 유학원 설정 계좌(feebase.agency_bank)
     };
   };
   // ── LIVE FX (Wise 실시간 환율 → 페소) — STAFF COMMENT 옆 ─────────────────────
@@ -11555,7 +11818,7 @@ function openStudentEdit(row,act){
       if(invSidx&&!invHistOk&&!confirm(T('발행 이력을 확인하지 못했습니다. 그래도 새 인보이스를 발행할까요?','Invoice history could not be loaded. Publish a new invoice anyway?')))return;
       if(invHist.length&&!confirm(T(`이미 ${invHist.length}건의 인보이스가 발행되어 있습니다.\n${invHist.length+1}th 인보이스를 추가로 발행할까요?\n(TOTAL ${curGrand.toLocaleString()} · COM ${curCom.toLocaleString()} · NET ${(curGrand-curCom).toLocaleString()})`,
           `${invHist.length} invoice(s) already issued.\nPublish the ${invHist.length+1}th invoice?\n(TOTAL ${curGrand.toLocaleString()} · COM ${curCom.toLocaleString()} · NET ${(curGrand-curCom).toLocaleString()})`)))return;
-      const pub=await publishInvoiceNext(btn,{sidx:invSidx,name:row[2]||row[3]||'',dep:row[7]||'',total:curGrand,com:curCom,net:curGrand-curCom,unit:cu,et:curEt,rc:_cm.registCom,rcTxt:smiRegTxt()});
+      const pub=await publishInvoiceNext(btn,{sidx:invSidx,name:row[2]||row[3]||'',dep:row[7]||'',total:curGrand,com:curCom,net:curGrand-curCom,unit:cu,et:curEt,rc:_cm.registCom,rcTxt:smiRegTxt(),resort:curResort});
       if(pub&&pub.invoice_no){
         invHist.push(pub);renderInvHist();
         newInv.checked=false;                        // 같은 SUBMIT 재클릭으로 의도치 않은 추가 발행 방지
