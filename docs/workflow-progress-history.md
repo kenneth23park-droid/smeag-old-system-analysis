@@ -1300,3 +1300,4 @@
 - 모바일: 센터 목록 로더 + 신규 등록 캠퍼스(활성만)·배치도 센터 필터(전체).
 - integ/1222-top6(다른 세션: 메뉴 권한·통계·인보이스·방막기·캠퍼스별 코스 필터·현지납부비) 병합, 충돌 8곳은 양쪽 합침(방막기 제외 + 새 센터 열, 코스 필터 + centerOpts).
 - 남은 점: 비활성 센터에 구역·방 생성은 서버에서 막지 않음(화면만 숨김) · 새 센터는 코스-캠퍼스 태그가 없어 등록 시 코스가 안 나옴(요구 2 코스 편집 필요) · data.js CL_CAMPUSES·CAP_RE 고정 목록 · 센터 이름 변경 시 과거 학생 s_campus(이름 문자열)와 불일치.
+- 배포: smeag-5h3qmex6j → smeag-bay alias. 라이브 확인: centersadmin·loadCenters(데스크톱)·mvCampusOpts(모바일) 반영, 다른 세션의 COURSE_CAMPUS_FIX·enrolledToday 유지, 비로그인 /api/edit?op=centers 401.
