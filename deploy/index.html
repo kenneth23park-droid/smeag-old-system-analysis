@@ -1005,11 +1005,11 @@ const MENU={
   agency:[
     {k:'agencylist',t:'AGENCY LIST',u:'uhak_agency_list.php',note:'유학원 목록(dict_options)'},
     {k:'agencyaddr',t:'AGENCY ADDR',u:'uhak_agency_list2.php',note:'유학원 주소록(CONTRACTED LIST)'},
-    {k:'commission',t:'COMMISSION',u:'uhak_agency_commission.php',cols:['NO','UHAK','구분','%','금액','담당','확인일','상태','학생']},
+    {k:'commission',lv:10,t:'COMMISSION',u:'uhak_agency_commission.php',cols:['NO','UHAK','구분','%','금액','담당','확인일','상태','학생']},
     {k:'agencyout',t:'AGENCY OUT',u:'uhak_agency_exit_list.php',note:'거래 종료(퇴출) 유학원'},
     {k:'agencystat',t:'BRANCH RECORD',u:'uhak_agency_stat22.php',note:'지사 유학원 통계(캠퍼스별)'},
     {k:'agencystat',t:'GROUP RECORD',u:'uhak_agency_stat33.php',note:'대표 유학원 통계(캠퍼스별)'},
-    {k:'agencystat',t:'EACH NATIONALITY',u:'uhak_agency_stat34.php',note:'유학원별 국적 통계'},
+    {k:'agencystat',lv:10,t:'EACH NATIONALITY',u:'uhak_agency_stat34.php',note:'유학원별 국적 통계'},
     {k:'commrules',t:'COMMISSION RULES (수수료 규칙)',u:'commission_rules',ext:1,note:'나라 정율%·코스 정액·빌딩 정액 (편집가능·합산)'},
   ],
   record:[
@@ -1049,8 +1049,8 @@ const MENU={
   ],
   dorm:[
     {k:'dsearch',t:'DORM SEARCH',u:'room_search2.php',cols:['GROUP','ROOM NUMBER','BED NUMBER','PER/ROOM(인실)','SEX','CENTER'],note:'사용가능 방(빈 침대) 검색 — 레거시 lesson_form 재현'},
-    {k:'roomstat',t:'1.기숙사현황',u:'room_stat3.php'},
-    {k:'spec',t:'1.DORM STATUS',u:'room_stat2.php',note:'배치도 영문판 (MALE/FEMALE/FAMILY)'},
+    {k:'roomstat',lv:7,t:'1.기숙사현황',u:'room_stat3.php'},
+    {k:'spec',lv:7,t:'1.DORM STATUS',u:'room_stat2.php',note:'배치도 영문판 (MALE/FEMALE/FAMILY)'},
     {k:'roommove',t:'2.기숙사이동관리',u:'room_move_list.php',cols:['유학원','국적','이름','나이','성별','출발일','픽업','기간','변경전객실','처리일','변경될객실','상태','상황','상태변경']},
     {k:'roommove',t:'2.ROOM M-LIST',u:'room_move_list2.php',cols:['CAMPUS','AGENCY','NAT','NAME','AGE','SEX','A-DAY','DEPA','PICKUP','PERI','BEFORE','D-DAY','S-DAY','AFTER','COND','ORDER','CHANGE']},
     {k:'moveboard',t:'2.ROOM MOVES (이동관리)',u:'room_move_board',note:'신전산 전용 — 현재/미래 배정 분리, 이동 등록·확정·완료·취소, 충돌 자동검사'},
@@ -1060,7 +1060,7 @@ const MENU={
     {k:'elec',t:'ELEC&WATER',u:'room_elec.php',note:'전기·수도 요금 계산 (search_condition S/C/E)'},
     {k:'spec',t:'VISIT(detail)',u:'uhak_agency_visit.php',cols:['No','AGENCY NAME','VISIT DATE','VISIT TIME','VISITER','PHONE','REQUIREMENT','RESULT'],note:'d_state W=WAIT/Y=COMPLETE/C=CANCEL'},
     {k:'spec',t:'VISIT(calenda)',u:'uhak_agency_schedule_list.php',note:'월 캘린더(SUN~SAT)'},
-    {k:'spec',t:'DORM LIST',u:'room_list.php',tag:'1,127실',cols:['NO','CATEGORY','R-NO','CAPACITY','SEX','KOR','CHI','JAP','TWA','VTN','ETC','CENTER','CHECK']},
+    {k:'spec',lv:10,t:'DORM LIST',u:'room_list.php',tag:'1,127실',cols:['NO','CATEGORY','R-NO','CAPACITY','SEX','KOR','CHI','JAP','TWA','VTN','ETC','CENTER','CHECK']},
     {k:'changelog',t:'BACK-UP LOG',u:'room_change_log.php',tag:'552K'},
     {k:'spec',t:'SME_BOARD',u:'bbs/board.php?bo_table=office_share',cols:['NO','TITLE','WRITER','DATE','VIEW']},
     {k:'admission',t:'Admission Date',u:'smeag_admissiondate.php'},
@@ -4128,7 +4128,7 @@ R.agency=(m)=>{
 
 function wireAgency(root){
   root.querySelectorAll('.ag-tab').forEach(a=>a.onclick=()=>{const t=a.dataset.tab;
-    if(t==='logout'){toast('로그아웃','유학원 포털 데모 — 관리자 화면 유지',true);return;}
+    if(t==='logout'){const lo=document.getElementById('adminAuthLogout');if(isAgencyAcct()&&lo){lo.click();return;}toast('로그아웃','유학원 포털 데모 — 관리자 화면 유지',true);return;}
     agencyState.tab=t;agencyState.page=0;renderMain();});
   const s=agencyState;
   const y=root.querySelector('#agYear');if(y)y.onchange=()=>{s.year=y.value;s.page=0;renderMain();};
@@ -8281,9 +8281,13 @@ function i18nApply(root){
   }).observe(document.body,{childList:true,subtree:true});
 }catch(e){}})();
 // 메뉴별 최소 레벨(m.lv) — 로그인 시 enter()가 window.SMEAG_LV 를 채운다. 서버 API 도 같은 기준으로 막는다.
-function menuAllowed(m){return !m||!m.lv||Number(window.SMEAG_LV||0)>=m.lv;}
+// 유학원 계정(g4_member Lv1~5) = 유학원 포털(AGENCY PAGE · MY PAGE) 전용 — 관리자 메뉴·상단 카테고리 숨김(2026-12-22 2.4)
+function isAgencyAcct(){const lv=Number(window.SMEAG_LV||0);return lv>=1&&lv<=5;}
+function agencyHome(){const m=MENU.student.find(x=>x.k==='agency');if(!m)return;curCat='student';curKey='agency';curMenu=m;}
+function menuAllowed(m){if(isAgencyAcct())return !!m&&m.k==='agency';return !m||!m.lv||Number(window.SMEAG_LV||0)>=m.lv;}
 function renderCats(){const c=document.getElementById('cats');c.innerHTML='';
   const lb=document.getElementById('langBtn');if(lb)lb.textContent=LANG==='en'?'EN':'한';
+  if(isAgencyAcct())return;   // 유학원 계정: 상단 카테고리 없음(MY PAGE 전용)
   CATS.filter(ct=>deptAllows(ct.id)).forEach(ct=>{
     const wrap=el('div','catwrap');
     const b=el('button','cat'+(ct.id===curCat?' active':''),`<span class="ic">${ct.icon}</span>${ct.label}<span class="caret">▾</span>`);
@@ -8304,8 +8308,9 @@ function logRead(menu,cat){
   _rdT=setTimeout(()=>{if(menu===_rdLast)return;_rdLast=menu;
     try{window.adminAuthLog('menu_view',{menu:menu,cat:cat},'read');}catch(e){}},800);
 }
-function renderMain(){const m=document.getElementById('main');seed=(curKey.length*13+7);
-  if(!deptAllows(curCat)){m.innerHTML=`<div class="ph"><h1>${T('접근 권한 없음','Access denied')}</h1></div><div class="card pad" style="color:var(--dim)">${T('현재 부서','Current dept')}: <b>${esc((DEPTS.find(d=>d.id===curDept)||{}).name||curDept)}</b> — ${T('이 메뉴 접근 권한이 없습니다. 권한설정에서 부서 권한을 조정하세요.','No permission for this menu. Adjust department permissions in Settings.')}</div>`;return;}
+function renderMain(){if(isAgencyAcct()&&curKey!=='agency')agencyHome();   // 유학원 계정은 해시·메뉴 이동과 무관하게 MY PAGE 고정
+  const m=document.getElementById('main');seed=(curKey.length*13+7);
+  if(!isAgencyAcct()&&!deptAllows(curCat)){m.innerHTML=`<div class="ph"><h1>${T('접근 권한 없음','Access denied')}</h1></div><div class="card pad" style="color:var(--dim)">${T('현재 부서','Current dept')}: <b>${esc((DEPTS.find(d=>d.id===curDept)||{}).name||curDept)}</b> — ${T('이 메뉴 접근 권한이 없습니다. 권한설정에서 부서 권한을 조정하세요.','No permission for this menu. Adjust department permissions in Settings.')}</div>`;return;}
   if(!menuAllowed(curMenu)){m.innerHTML=`<div class="ph"><h1>${T('접근 권한 없음','Access denied')}</h1></div><div class="card pad" style="color:var(--dim)">${T('이 메뉴는 운영팀(관리자 Lv'+curMenu.lv+' 이상) 전용입니다.','This menu is for the operations team only (admin Lv'+curMenu.lv+'+).')}</div>`;return;}
   const fn=R[curKey]||R.spec;m.innerHTML=fn(curMenu);
   m.classList.toggle('freeze', ['roommove','stdlist','enroll'].includes(curKey));  // 상단 전체 고정 + 행만 스크롤
@@ -11486,6 +11491,10 @@ function liveMonthRefresh(){liveSync({parts:['roomstat'],quiet:true}).then(st=>{
     window.SMEAG_LV = Number(lvl) || 0;   // 메뉴 최소 레벨(m.lv) 판정용
     setSession(uname);
     document.documentElement.classList.toggle("ops-lv10", Number(lvl) >= 10);   // 이관·동기화 = Lv10 전용
+    // 유학원 계정(Lv1~5): 로그인 즉시 유학원 MY PAGE(AGENCY PAGE) — 관리자 메뉴·상단 카테고리 숨김
+    var agOnly = Number(lvl) >= 1 && Number(lvl) <= 5;
+    document.documentElement.classList.toggle("agency-only", agOnly);
+    if (agOnly && typeof agencyHome === "function") { agencyHome(); }
     overlay.classList.add("adminAuth-hidden");
     barWho.textContent = disp + (lvl != null ? (" · Lv" + lvl) : "");
     bar.classList.add("adminAuth-show");
@@ -11581,7 +11590,7 @@ function liveMonthRefresh(){liveSync({parts:['roomstat'],quiet:true}).then(st=>{
       adminLog("logout", {});
       authApi({ action:"logout" })["catch"](function(){});   // 서버 쿠키 파기
       clearSession();
-      document.documentElement.classList.remove("ops-lv10"); window.SMEAG_LV = 0;
+      document.documentElement.classList.remove("ops-lv10"); document.documentElement.classList.remove("agency-only"); window.SMEAG_LV = 0;
       elUser.value = ""; elPass.value = "";
       showLogin();   // 로그인 게이트 복구(2026-12-05) — 로그아웃 후 로그인 화면
     });
@@ -11624,6 +11633,8 @@ function liveMonthRefresh(){liveSync({parts:['roomstat'],quiet:true}).then(st=>{
   /* 이관·동기화 버튼은 Lv10 계정에서만 표시(2026-12-17 요청) */
   #adminAuthBar .opsBarBtn,.adminAuth-ops{display:none!important}
   html.ops-lv10 #adminAuthBar .opsBarBtn{display:inline-block!important}
+  /* 유학원 계정(Lv1~5): 상단 카테고리·부서/캠퍼스 선택 숨김 — MY PAGE 전용(2026-12-22) */
+  html.agency-only #cats,html.agency-only #deptSel,html.agency-only .campus-sel{display:none!important}
   #opsOverlay{position:fixed;inset:0;z-index:2147483200;display:none;align-items:center;justify-content:center;
     background:rgba(15,23,42,.55);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic",sans-serif;}
   #opsOverlay.opsShow{display:flex;}
