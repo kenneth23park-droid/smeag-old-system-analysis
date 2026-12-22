@@ -284,9 +284,14 @@ const MVPARTS_URL={
 const MVPARTS_LG5={
   'student_list_pay.php':['students','agencies'], 'student_list3_en1.php':['students','courses','agencies'],
   'uhak_agency_list2.php':['agencies'], 'uhak_agency_exit_list.php':['agencies'], 'room_list-rey.php':['rooms'],
+  'local_fee_unpaid':['localfee'],   // 4.2 현지납부비 미납(연장 전) — 직원 Lv8+ 전용 조각
 };
 function mvLg5Table(url){
   if(!MVPARTS_LG5[url]||typeof REAL==='undefined'||!REAL)return null;
+  if(url==='local_fee_unpaid'){const lf=REAL.localfee;if(!lf||!lf.rows)return null;
+    // 데스크톱 R.localfee 와 같은 판정 — 연장 시작 전 + 현지납부 기록 없음만(검색창: 이름·ID·유학원·캠퍼스·시작일)
+    return {cols:['EXT START','D-','NAME','ID','AGENCY','CAMPUS','NAT','WEEKS','LOCAL FEE','DEPOSIT'],
+      rows:lf.rows.filter(x=>x.unpaid&&!x.started).map(x=>[x.sdate,x.days==null?'':'D-'+x.days,x.name||x.kor,String(x.sid),x.agency,x.campus,x.nat,x.weeks?x.weeks+'w':'','UNPAID',x.deposit||'—'])};}
   const sf=(REAL.studentsFull&&REAL.studentsFull.rows)||null, ags=REAL.agencies||null;
   const agName={};(ags||[]).forEach(a=>{agName[String(a.id).toLowerCase()]=a.name;});
   const agN=v=>agName[String(v||'').toLowerCase()]||v||'';
@@ -325,6 +330,11 @@ function mvLg5Table(url){
         Number(r[ix('KOR')]).toLocaleString(),Number(r[ix('JAP')]).toLocaleString(),String(r[ix('CHI')]),String(r[ix('TWA')]),String(r[ix('VTN')]),String(r[ix('ETC')]),r[ix('CHECK')]])};}
   return null;
 }
+// 4.2 현지납부비 미납 배지 — 연장 시작 전 + student_payment 현지납부 기록 없음(데스크톱 lfBadgeHtml 과 동일 판정)
+function mvLfBadge(sid){const lf=(typeof REAL!=='undefined'&&REAL&&REAL.localfee&&REAL.localfee.rows)||null;sid=Number(sid||0);
+  const x=lf&&sid?lf.find(y=>y.sid===sid):null;if(!x||!x.unpaid||x.started)return '';
+  return '<div style="margin-top:10px;display:inline-block;padding:3px 10px;border-radius:12px;background:#dc2626;color:#fff;font-weight:800;font-size:12px">'
+    +esc(mvT('현지납부비 미납 · 연장 시작 '+x.sdate,'LOCAL FEE UNPAID · extension starts '+x.sdate))+'</div>';}
 function mvLiveMonth(){if(window.MV_RS_MONTH)return window.MV_RS_MONTH;const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
 function mvLiveTag(state){
   const b=document.getElementById('mvLiveBtn');if(!b)return;
@@ -370,6 +380,7 @@ async function mvLiveSync(it,force){
       if(j.agencies)REAL.agencies=j.agencies;
       if(j.courses)REAL.courses=j.courses;
       if(j.rooms)REAL.rooms=j.rooms;
+      if(j.localfee)REAL.localfee=j.localfee;
       // out.tables = {"<레거시 URL>":{cols,rows}} → 데스크톱과 동일하게 병합(공용 M_table 화면이 이걸 읽는다)
       if(j.tables&&typeof j.tables==='object'){REAL.tables=Object.assign(REAL.tables||{},j.tables);
         const tr=j.truncated||[];Object.keys(j.tables).forEach(u=>{
@@ -902,6 +913,7 @@ const MENU=[
     {k:'table',t:'2.변경환불홀딩',en:'2.Change/Refund/Hold',u:'student_list_change.php'},
     {k:'table',t:'2.CHG-REF-HOLD',u:'student_list_change-back.php'},
     {k:'table',t:'3.수금관리',en:'3.Collection Mgmt',u:'student_list_pay.php'},
+    {k:'table',lv:8,t:'3.1.현지납부비 미납 (연장 전)',en:'3.1.LOCAL FEE UNPAID (before extension)',u:'local_fee_unpaid',ext:1},
     {k:'cash',t:'4.DEPOSIT',u:'student_payment.php'},
     {k:'table',t:'4.1.Deposit(test)',u:'student_payment-2.php'},
     {k:'table',t:'5.FARM & GYM',u:'student_farm.php'},
@@ -997,6 +1009,7 @@ function render(it){
     else if(it.k==='cash') body=win('M_cash')({});
     else if(it.k==='changelog') body=win('M_changelog')({});
     else if(it.k==='admission') body=win('M_admission')({});
+    else if(!itemAllowed(it)) body='<div class="mv-card" style="padding:16px">'+mvT('이 메뉴는 운영팀(관리자 Lv'+it.lv+' 이상) 전용입니다.','This menu is for the operations team only (admin Lv'+it.lv+'+).')+'</div>';   // 4.2 등 lv 표 메뉴
     else body=win('M_table')({url:it.u,title:titleFor(it)});
   }catch(e){body='<div class="mv-empty"><span class="ico">⚠️</span>렌더 오류: '+esc(e.message)+'</div>';console.error(e);}
   const fnName={dash:'M_dash',enroll:'M_students',stdlist:'M_students',roomstat:'M_roomstat',unassigned:'M_unassigned',visaguide:'M_visaguide',pickup:'M_pickup',cash:'M_cash',changelog:'M_changelog',admission:'M_admission'}[it.k]||'M_table';
@@ -1394,6 +1407,7 @@ window.M_students=(function(){
     var g='<div class="mv-dgrid">';
     for(var i=0;i<pairs.length;i++){g+='<div class="mv-dk">'+pairs[i][0]+'</div><div class="mv-dv">'+pairs[i][1]+'</div>';}
     g+='</div>';
+    g+='<div data-mvlf="'+esc(r[18]||'')+'">'+mvLfBadge(r[18])+'</div>';   // 4.2 현지납부비 미납 배지
     if(r[18]){
       g+='<button class="mv-move" data-mvmove="'+esc(r[18])+'" style="margin-top:12px">↔ '+mvT('방이동 · 방배정','Move · assign room')+'</button>';
       g+='<button data-mvinv="'+esc(r[18])+'" style="width:100%;min-height:46px;margin-top:8px;border:1px solid var(--accent);border-radius:var(--r);background:var(--surface);color:var(--accent-ink);font-size:15px;font-weight:700;font-family:inherit;cursor:pointer">🧾 '+mvT('인보이스 발행 · 이력','Invoice publish · history')+'</button>';
@@ -1412,6 +1426,9 @@ window.M_students=(function(){
     var r=rows()[i];if(!r)return;
     var nm=r[2]||r[3]||'학생';
     var sr=openSheet('학생 상세 · '+esc(nm),detailBody(r));
+    // 4.2 연장 학생인데 localfee 조각이 없으면 조용히 받아 배지를 채운다(Lv8+만)
+    if(String(r[11]||'').toLowerCase()==='extend'&&!(REAL&&REAL.localfee)&&mLv()>=8)
+      mvLiveSync({k:'table',u:'local_fee_unpaid'}).then(function(){var b=document.querySelector('[data-mvlf="'+String(r[18]||'')+'"]');if(b)b.innerHTML=mvLfBadge(r[18]);}).catch(function(){});
     if(sr){sr.onclick=function(e){
       var mvb=e.target.closest('[data-mvmove]');
       if(mvb){mvMoveOpen({sid:+mvb.getAttribute('data-mvmove'),name:nm,title:mvT('방이동 · ','Move · ')+nm});return;}
