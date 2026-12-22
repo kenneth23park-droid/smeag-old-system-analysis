@@ -952,9 +952,8 @@ table.grid.mlg-tbl.agl-tbl td.mlg-c{white-space:nowrap}
       <label>캠퍼스</label>
       <select id="campus">
         <option value="all">ALL</option>
-        <option value="1">ENCANTO</option>
-        <option value="4">CLASSIC</option>
-        <option value="5">CAPITAL</option>
+        <option value="ENCANTO">ENCANTO</option>
+        <option value="CAPITAL">CAPITAL</option>
       </select>
     </div>
     <span id="liveTag" class="live-tag live-off" title="">○ DB 대기</span>
@@ -1023,7 +1022,7 @@ const MENU={
   student:[
     {k:'stdlist',t:'STUDENT LIST',u:'student.php'},
     {k:'enroll',t:'1.수강등록관리',u:'student_list.php',tag:'90,533'},
-    {k:'spec',t:'1.1.멀티수강관리',u:'student_list3.php',tag:'8,308',cols:['유학원명','국적','이름(영문)','이름','나이','성별','등록일','출발일','시작일','종료일','기간','상태','코스시작일','연수코스','객실']},
+    {k:'spec',t:'1.1.멀티수강관리',u:'student_list3.php',tag:'8,308',cols:['유학원명','국적','이름(영문)','이름','나이','성별','등록일','출발일','시작일','종료일','기간','CAMPUS','상태','코스시작일','연수코스','객실']},
     {k:'visaguide',lv:8,t:'1.6 비자 안내 (여행·공휴일)',u:'visa_guide',ext:1,note:'신전산 전용 — 4주 학생 입교 전/졸업 후 여행 시 무비자 초과·연장 마감(이민국 휴무 반영)·필리핀 공휴일 겹침 확인, 학생 안내문'},
     {k:'mcreport1',t:'1.2 MC Report 1',u:'student_list3_en1.php'},
     {k:'spec',t:'1.3 MC Report 2',u:'student_list3_en2.php',note:'코스×주차 매트릭스'},
@@ -1470,7 +1469,7 @@ R.dash=()=>`
   <div class="grid2">
     <div class="card pad">
       <div class="h3">캠퍼스별 재실률 <span class="mini">occupancy</span></div>
-      ${[['ENCANTO',94,'var(--c-enc)'],['CLASSIC',88,'var(--c-cla)'],['CAPITAL',91,'var(--c-cap)']].map(([n,v,c])=>`
+      ${[['ENCANTO',94,'var(--c-enc)'],['CLASSIC',88,'var(--c-cla)'],['CAPITAL',91,'var(--c-cap)']].filter(([n])=>centerIsActive(n)).map(([n,v,c])=>`
         <div class="bar-row"><span class="lb">${n}</span><span class="bar-track"><span class="bar-fill" style="width:${v}%;background:${c}"></span></span><span class="vv mono">${v}%</span></div>`).join('')}
       <div class="h3" style="margin-top:18px">국적 분포 <span class="mini">top</span></div>
       ${[['KOR',38,'var(--male)'],['VTN',22,'var(--good)'],['JAP',14,'var(--family)'],['CHI',11,'var(--female)'],['ETC',15,'var(--neutral)']].map(([n,v,c])=>`
@@ -1497,7 +1496,7 @@ function rowsStudents(n){
   <td class="mono">2026-0${1+seed%9}-1${seed%9}</td><td class="mono">2026-1${seed%2}-0${1+seed%8}</td>
   <td>${campusChip(cid)}</td><td><span class="pill ${['good','warn','neutral'][seed%3]}">${['NORMAL','HOLDING','EXTEND'][seed%3]}</span></td></tr>`;seed++;}
   return s;}
-let stdState={page:0,per:50,ag:'',nat:'',cond:'',q:'',from:'2025-01-01',to:'2027-12-31',sex:'',ageFrom:'',ageTo:'',campus:'',course:'',room:''};
+let stdState={page:0,per:50,ag:'',nat:'',cond:'',q:'',from:'2025-01-01',to:(new Date().getFullYear()+2)+'-12-31',sex:'',ageFrom:'',ageTo:'',campus:'',course:'',room:''};
 function stdFiltered(){const src=REAL&&REAL.studentsFull;if(!src)return null;let f=src.rows;const s=stdState;
   // 날짜(등록/출발/시작/종료 중 하나) 범위 — 기본 2025년~현재
   const dts=r=>[r[6],r[7],r[8],r[9]].filter(d=>d&&d.length>=7);
@@ -1732,7 +1731,7 @@ function pendFiltersHtml() {
     <div class="field"><label>${T('누락유형', 'Missing type')}</label><select id="fPendType">`
     + opt('', T('전체', 'All')) + PEND_RULES.map(x => opt(x.id, T(x.ko, x.en))).join('') + `</select></div>
     <div class="field"><label>${T('국적', 'NAT')}</label><select id="fPendNat">${ddOpts(DICT.nation, 'ALL')}</select></div>
-    <div class="field"><label>${T('캠퍼스', 'CAMPUS')}</label><select id="fPendCampus"><option value="">${T('전체', 'All')}</option>${centerOpts({})}</select></div>
+    <div class="field"><label>${T('캠퍼스', 'CAMPUS')}</label><select id="fPendCampus"><option value="">${T('전체', 'All')}</option>${centerOpts({hiddenGroup:true})}</select></div>
     <div class="field"><label>${T('등록일 FROM', 'APPLY from')}</label><input id="fPendFrom" type="date" value="${escA(s.from)}"></div>
     <div class="field"><label>${T('등록일 TO', 'APPLY to')}</label><input id="fPendTo" type="date" value="${escA(s.to)}"></div>
     <div class="field" style="max-width:120px"><label>${T('경과 N일', 'Stale N days')}</label><input id="fPendN" type="number" min="1" max="365" value="${escA(String(s.n))}"></div>
@@ -1841,9 +1840,18 @@ function exportStd(){const f=stdFiltered();if(!f){toast('내보낼 데이터 없
   const redCols=P?[8,9,10]:[];                    // PICKUP·항공정보(현재/변경전) 빨강
   toXls(H,rows,'SMEAG_'+(P?'수강등록관리':'학생명단')+'.xls',redCols);
   toast('엑셀 내보내기 완료',`${rows.length.toLocaleString()}행${f.length>cap?` (상위 ${cap.toLocaleString()}/${f.length.toLocaleString()})`:' (필터 반영)'} · 노란헤더·필터${P?'·픽업/항공정보 빨강':''}`,true);}
+// 캠퍼스·상태 영어[한글] 병기 — 과거 값 정규화 유지(SPARTA·PREMIUM → ENCANTO)
+function campusBi(v){let u=String(v==null?'':v).trim().toUpperCase();if(!u)return '';
+  if(/^SPARTA|^PREMIUM/.test(u))u='ENCANTO';
+  const ko={ENCANTO:'엔칸토',CAPITAL:'캐피탈',CLASSIC:'클래식'}[u];return ko?u+'['+ko+']':u;}
+const COND_BI={normal:'NORMAL[정상]',extend:'EXTEND[연장]',refund:'REFUND[환불]',exchange:'EXCHANGE[변경]',out:'OUT[퇴교]',holding:'HOLDING[홀딩]',
+  holdinguse:'HOLDINGUSE[홀딩사용]',graduated:'GRADUATED[졸업]',cancel:'CANCEL[취소]',paycancel:'PAYCANCEL[납부취소]',waiting:'WAITING[보류]',checking:'CHECKING[관리]',etc:'ETC[기타]'};
+function condBi(v){const k=String(v==null?'':v).trim().toLowerCase();return k?(COND_BI[k]||k.toUpperCase()):'';}
 // 학생 메뉴 컬럼 투영(studentsFull cols: 0AG 1NAT 2EN 3KOR 4AGE 5SEX 6등록 7출발 8시작 9종료 10기간 11상태 12코스 13객실 14CAMPUS)
 const STUPROJ={
- 'student_list3.php':{h:['유학원명','국적','이름(영문)','나이','성별','등록일','출발일','시작일','종료일','기간','상태','연수코스','객실'],i:[0,1,2,4,5,6,7,8,9,10,11,12,13]},
+ // 7.3(12-23) 멀티수강관리: CAMPUS 열 추가 + 캠퍼스·상태 영어[한글] 병기 (f: 출력 열 → 표시 변환)
+ 'student_list3.php':{h:['유학원명','국적','이름(영문)','나이','성별','등록일','출발일','시작일','종료일','기간','CAMPUS','상태','연수코스','객실'],i:[0,1,2,4,5,6,7,8,9,10,14,11,12,13],
+   f:{10:v=>campusBi(v),11:v=>condBi(v)}},
  'student_list2.php':{h:['AGENCY','NAT','NAME','KOR','AGE','SEX','APPLY','DEPA','BEGIN','END','PERI','COND','DORM'],i:[0,1,2,3,4,5,6,7,8,9,10,11,13]},
  'student_history.php':{h:['유학원명','국적','이름','나이','성별','등록일','출발일','시작일','종료일','기간','상태'],i:[0,1,2,4,5,6,7,8,9,10,11]},
  'student_list_pay.php':{h:['유학원','국적','이름','나이','성별','상태','기간','객실'],i:[0,1,2,4,5,11,10,13]},
@@ -1959,7 +1967,7 @@ function specDerived(url){
 const _specCache={};
 function specData(url){if(_specCache[url])return _specCache[url];let d=null;
   if(REAL&&REAL.studentsFull&&STUPROJ[url]){const p=STUPROJ[url],sf=REAL.studentsFull;
-    d={cols:p.h,rows:sf.rows.map(r=>p.i.map(ix=>r[ix]))};
+    d={cols:p.h,rows:sf.rows.map(r=>p.i.map((ix,k)=>(p.f&&p.f[k])?p.f[k](r[ix]):r[ix]))};
     d.stuProj=true; // studentsFull 과 행 순서 1:1 → 이름 클릭으로 상세정보
     d.nameCol=p.h.findIndex(h=>/이름\(영문\)|NAME\(EN\)|^NAME$|영문/i.test(h));
     if(d.nameCol<0)d.nameCol=p.h.findIndex(h=>/이름|name/i.test(h));}
@@ -2009,7 +2017,7 @@ function stdView(cfg){
     <div class="field"><label>GENDER</label><select id="fSex"><option value="">ALL</option><option value="M">남 (M)</option><option value="F">여 (F)</option></select></div>
     <div class="field" style="max-width:110px"><label>AGE FROM</label><input id="fAgeF" type="number" min="0" max="99" placeholder="예 18"></div>
     <div class="field" style="max-width:110px"><label>AGE TO</label><input id="fAgeT" type="number" min="0" max="99" placeholder="예 40"></div>
-    <div class="field"><label>CAMPUS</label><select id="fCampus"><option value="">${T('전체','All')}</option>${centerOpts({cur:stdState.campus})}</select></div>
+    <div class="field"><label>CAMPUS</label><select id="fCampus"><option value="">${T('전체','All')}</option>${centerOpts({hiddenGroup:true,cur:stdState.campus})}</select></div>
     <div class="field"><label>COURSE(연수코스)</label>
       <div class="msel" id="msCourse">
         <button type="button" class="msel-btn" id="fCourseBtn">${T('전체 코스','All courses')}</button>
@@ -2023,7 +2031,7 @@ function stdView(cfg){
     <div class="field grow"><label>이름 검색</label><input id="fq" placeholder="영문/한글 이름"></div>
     <div class="field"><label>&nbsp;</label><button class="btn primary" id="fSearch">검색</button></div>
   </div>
-  <div class="chips"><span class="chip on">캠퍼스: <span id="cf1">ALL</span></span>${src?REALBADGE:''}<span class="chip">${cfg.chip||'2025~2027 · 최근순'}</span><span class="chip"><b>${total.toLocaleString()}</b>명</span></div>
+  <div class="chips"><span class="chip on">캠퍼스: <span id="cf1">ALL</span></span>${src?REALBADGE:''}<span class="chip">${cfg.chip||('2025~'+(new Date().getFullYear()+2)+' · 최근순')}</span><span class="chip"><b>${total.toLocaleString()}</b>명</span></div>
   <div style="height:10px"></div>
   <div id="stdBody"></div>
   ${cfg.pending?`
@@ -2794,7 +2802,7 @@ R.unassigned=(m)=>`
     <span class="actions" style="margin-left:auto"><button class="btn" id="unasReload">${T('↻ 새로고침','↻ Refresh')}</button> <button class="btn primary" id="unasExcel">📊 EXCEL</button></span></div>
   <div class="kpis" id="unasKpis"></div>
   <div class="filters">
-    <div class="field"><label>${T('캠퍼스','CAMPUS')}</label><select id="unCampus"><option value="">${T('전체','All')}</option>${centerOpts({})}</select></div>
+    <div class="field"><label>${T('캠퍼스','CAMPUS')}</label><select id="unCampus"><option value="">${T('전체','All')}</option>${centerOpts({hiddenGroup:true})}</select></div>
     <div class="field"><label>${T('국적','NAT')}</label><select id="unNat">${ddOpts(DICT.nation,'ALL')}</select></div>
     <div class="field"><label>${T('성별','SEX')}</label><select id="unSex"><option value="">${T('전체','All')}</option><option value="M">M</option><option value="F">F</option></select></div>
     <div class="field"><label>${T('검색 (이름·유학원·SID)','Search (name · agency · SID)')}</label><input id="unQ" type="search" placeholder="${escA(T('이름 / 유학원','Name / agency'))}"></div>
@@ -3219,7 +3227,7 @@ R.roomstat=()=>{
     return `<td class="dlane" colspan="${TOTAL}"><span class="dlanein" style="width:${TOTAL*CELLW}px">${out}</span></td>`;
   };
   const colg=`<colgroup>${CW.map(w=>`<col style="width:${w}px">`).join('')}${Array(TOTAL).fill(`<col style="width:${CELLW}px">`).join('')}</colgroup>`;
-  const monRow=months.map(mo=>`<th class="mon${mo.off===0?' mon-cur':''}" colspan="${mo.days}">${mo.y} 년 ${pad(mo.m)} 월</th>`).join('');
+  const monRow=months.map(mo=>`<th class="mon${mo.off===0?' mon-cur':''}" colspan="${mo.days}">${T(mo.y+' 년 '+pad(mo.m)+' 월',monFullEn(mo.m)+' '+mo.y)}</th>`).join('');
   const dayRow=months.map(mo=>Array.from({length:mo.days},(_,i)=>`<th class="dh">${i+1}</th>`).join('')).join('');
   // 열 경계 드래그 핸들: data-rz=대상열 · pair=1 이면 이름열과 폭을 주고받아 전체폭 고정(경계만 이동)
   const rzT=T('드래그로 폭 조절 · 더블클릭 초기화','Drag to resize · double-click to reset');
@@ -3252,7 +3260,7 @@ R.roomstat=()=>{
     });
   });
 
-  const sel=months.map(mo=>`<button class="btn${mo.off===0?' on':''}" data-my="${mo.y}" data-mm="${mo.m}" title="${mo.y}년 ${pad(mo.m)}월">${String(mo.y).slice(2)}.${pad(mo.m)}</button>`).join('');
+  const sel=months.map(mo=>`<button class="btn${mo.off===0?' on':''}" data-my="${mo.y}" data-mm="${mo.m}" title="${T(mo.y+'년 '+pad(mo.m)+'월',monFullEn(mo.m)+' '+mo.y)}">${String(mo.y).slice(2)}.${pad(mo.m)}</button>`).join('');
   // 표시범위 라벨: /api/data 응답은 from/to, 정적 주입본은 meta.window — 없으면 라벨 자체를 생략(undefined 표기 방지)
   const _rw=(REAL&&REAL.roomstat)?(REAL.roomstat.from?[REAL.roomstat.from,REAL.roomstat.to]:((REAL.roomstat.meta&&REAL.roomstat.meta.window)||[])):[];
   const rsRange=(_rw[0]&&_rw[1])?` (${_rw[0]}~${_rw[1]})`:'';
@@ -3285,13 +3293,13 @@ R.roomstat=()=>{
       <span title="${T('이름 색: 남 파랑 · 여 빨강 · 방막기 검정','Name color: male blue · female red · block black')}">${T('이름','Name')}: <b style="color:#1d4ed8">${T('남','M')}</b> <b style="color:#dc2626">${T('여','F')}</b> <b style="color:#000;background:#e5e7eb;padding:0 3px;border-radius:3px">BLOCK</b></span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <select id="rsCenter" class="rs-ctrl" title="${T('센터','Center')}">${[['',T('::센터를 선택하세요::','::Select center::')],['ALL',T('전체 센터','All centers')]].map(([v,l])=>`<option value="${v}" ${roomFilter.center===v?'selected':''}>${l}</option>`).join('')}${centerOpts({hiddenGroup:true,cur:roomFilter.center,val:c=>String(c.name).toUpperCase(),lab:c=>esc(String(c.name).toUpperCase())+' CENTER'+(c.active===false?' ('+T('숨김','hidden')+')':'')})}</select>
-      <select id="rsGender" class="rs-ctrl" title="${T('성별','Gender')}">${[['',T('::성별을 선택하세요::','::Select gender::')],['ALL',T('전체 성별','All gender')],['MALE',T('남 (MALE)','MALE')],['FEMALE',T('여 (FEMALE)','FEMALE')],['FAMILY',T('공용 (FAMILY)','FAMILY')]].map(([v,l])=>`<option value="${v}" ${roomFilter.gender===v?'selected':''}>${l}</option>`).join('')}</select>
-      <select id="rsGroup" class="rs-ctrl" title="${T('방구분(카테고리) — 레거시 room_gubun','Room category (legacy room_gubun)')}"${grpOpts.length?'':' disabled'}><option value="">${T('::방구분을 선택하세요::','::Select room category::')}</option><option value="ALL" ${roomFilter.group==='ALL'?'selected':''}>${T('방구분 전체 (SELECT ALL)','All categories (SELECT ALL)')}</option>${grpOpts.map(b=>`<option value="${esc(b)}" ${roomFilter.group===b?'selected':''}>${esc(grpLabel(b))}</option>`).join('')}</select>
-      <select id="rsPer" class="rs-ctrl" title="${T('인실(정원)','Beds per room')}">${[['',T('::인실을 선택하세요::','::Select beds/room::')],['ALL',T('인실 전체','All bed counts')],['1',T('1인실','1-person')],['2',T('2인실','2-person')],['3',T('3인실','3-person')],['4',T('4인실','4-person')],['5',T('5인실','5-person')],['TEMP',T('임시방(TEMPORARY)','Temporary')]].map(([v,l])=>`<option value="${v}" ${roomFilter.per===v?'selected':''}>${l}</option>`).join('')}</select>
+      <select id="rsCenter" class="rs-ctrl" title="${T('센터','Center')}">${[['',T('::센터를 선택하세요::','::Select center::')],['ALL',T('전체 센터 (All)','All centers')]].map(([v,l])=>`<option value="${v}" ${roomFilter.center===v?'selected':''}>${l}</option>`).join('')}${centerOpts({hiddenGroup:true,cur:roomFilter.center,val:c=>String(c.name).toUpperCase(),lab:c=>esc(String(c.name).toUpperCase())+' CENTER'+(c.active===false?' ('+T('숨김','hidden')+')':'')})}</select>
+      <select id="rsGender" class="rs-ctrl" title="${T('성별','Gender')}">${[['',T('::성별을 선택하세요::','::Select gender::')],['ALL',T('전체 성별 (All)','All genders')],['MALE',T('남 (MALE)','MALE')],['FEMALE',T('여 (FEMALE)','FEMALE')],['FAMILY',T('공용 (FAMILY)','FAMILY')]].map(([v,l])=>`<option value="${v}" ${roomFilter.gender===v?'selected':''}>${l}</option>`).join('')}</select>
+      <select id="rsGroup" class="rs-ctrl" title="${T('방구분(카테고리) — 레거시 room_gubun','Room category (legacy room_gubun)')}"${grpOpts.length?'':' disabled'}><option value="">${T('::방구분을 선택하세요::','::Select room category::')}</option><option value="ALL" ${roomFilter.group==='ALL'?'selected':''}>${T('방구분 전체 (All)','All categories (SELECT ALL)')}</option>${grpOpts.map(b=>`<option value="${esc(b)}" ${roomFilter.group===b?'selected':''}>${esc(grpLabel(b))}</option>`).join('')}</select>
+      <select id="rsPer" class="rs-ctrl" title="${T('인실(정원)','Beds per room')}">${[['',T('::인실을 선택하세요::','::Select beds/room::')],['ALL',T('인실 전체 (All)','All bed counts')],['1',T('1인실','1-person')],['2',T('2인실','2-person')],['3',T('3인실','3-person')],['4',T('4인실','4-person')],['5',T('5인실','5-person')],['TEMP',T('임시방(TEMPORARY)','Temporary')]].map(([v,l])=>`<option value="${v}" ${roomFilter.per===v?'selected':''}>${l}</option>`).join('')}</select>
       <select id="rsSort" class="rs-ctrl" title="${T('인실 정렬','Sort by room type')}"><option value="">${T('인실 정렬','Room-type sort')}</option><option value="asc" ${roomFilter.sortPer==='asc'?'selected':''}>${T('인실 ↑ 적은순','Type ↑ fewest')}</option><option value="desc" ${roomFilter.sortPer==='desc'?'selected':''}>${T('인실 ↓ 많은순','Type ↓ most')}</option></select>
       <select id="rsNameW" class="rs-ctrl" title="${T('이름 컬럼 폭 — 표 머리글의 이름칸 좌/우 경계를 드래그해도 조절됩니다 (더블클릭 초기화)','Name column width — you can also drag the left/right edge of the Name header cell (double-click to reset)')}">${[['160',T('이름 좁게','Name: narrow')],['230',T('이름 보통','Name: normal')],['320',T('이름 넓게','Name: wide')],['460',T('이름 아주넓게','Name: x-wide')]].map(([v,l])=>`<option value="${v}" ${nameW==+v?'selected':''}>${l}</option>`).join('')}</select>
-      <input id="rsMonth" class="rs-ctrl" type="month" value="${roomCenter.y}-${pad(roomCenter.m)}" min="2020-01" max="2032-12" title="${T('연/월 이동(캘린더) — 아무 년/월이나 선택','Year/month picker')}" style="cursor:pointer">
+      <input id="rsMonth" class="rs-ctrl" type="month" value="${roomCenter.y}-${pad(roomCenter.m)}" min="2020-01" max="${new Date().getFullYear()+6}-12" title="${T('연/월 이동(캘린더) — 아무 년/월이나 선택','Year/month picker')}" style="cursor:pointer">
       <span class="rs-search"><input id="rsSearch" class="rs-ctrl" type="search" placeholder="${T('🔍 방번호 · 회원 검색','🔍 Room · member search')}" value="${esc(roomFilter.q||'')}" autocomplete="off" style="min-width:210px"><span id="rsSearchCnt" class="rs-cnt"></span></span>
     </div>
     <div class="month-jump" title="${T('선택월 1일이 고정열 옆으로 정렬됩니다 (±6개월 조회)','Selected month starts next to the frozen columns (±6 months in view)')}">${sel}</div>
@@ -3499,7 +3507,7 @@ R.admission=()=>{
   <div class="chips" style="margin-bottom:12px"><span class="chip on">성별: 남</span><span class="chip">여</span></div>
   <div class="card pad adm"><table class="adm-t">
     <thead><tr><th>캠퍼스</th>${caps.map(c=>`<th>${c}</th>`).join('')}</tr></thead>
-    <tbody>${['ENCANTO','CLASSIC','CAPITAL','CAPITAL(O)'].map(rowFor).join('')}</tbody>
+    <tbody>${centerList({activeOnly:true}).map(c=>String(c.name).toUpperCase()).concat(['CAPITAL(O)']).map(rowFor).join('')}</tbody>
   </table></div>
   <div class="note" style="margin-top:12px">공지: 취소자리 대기 접수 중 · 배정 문의는 담당 매니저</div>`;};
 
@@ -4074,7 +4082,9 @@ function openGroupView(id){
   if(window.adminAuthLog)try{window.adminAuthLog('group_view',{g_id:id,name:g.name},'read');}catch(_){}
 }
 // ─── AGENCY PAGE (레거시 유학원 포털 · agency_page.php) ───
-let agencyState={agency:'',year:'2026',month:'',q:'',tab:'list',page:0};
+let agencyState={agency:'',year:String(new Date().getFullYear()),month:'',q:'',tab:'list',page:0};
+// 3.10(12-23) 시험 성적·출결 연동은 당장 숨김 — 다시 보이려면 true
+const AG_SHOW_SCORE=false;
 function agencyStudents(){
   const SF=(REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[];const s=agencyState;
   let f=SF;
@@ -4111,9 +4121,9 @@ R.agency=(m)=>{
   const pages=Math.max(1,Math.ceil(rowsAll.length/per));if(s.page>=pages)s.page=pages-1;if(s.page<0)s.page=0;
   const pg=rowsAll.slice(s.page*per,s.page*per+per);window._agencyPage=pg;
   const agOpts='<option value="">::UHAK ID (전체)::</option>'+agencyOptsHtml(s.agency);
-  const yrOpts=['2024','2025','2026','2027','2028'].map(y=>`<option ${s.year===y?'selected':''}>${y}</option>`).join('');
-  const moOpts=['<option value="">ALL MONTH</option>'].concat(Array.from({length:12},(_,i)=>{const mm=String(i+1).padStart(2,'0');return `<option value="${mm}" ${s.month===mm?'selected':''}>${i+1}월</option>`;})).join('');
-  const HDR=['NO','NAME','AGE','SEX','CENTER','COURSE','PERIOD','DORM','APPLY DATE','DEPARTURE','PAY DATE','INVOICE','LOA','FILE','PROCESS','Edit','Score'];
+  const yrOpts=yearRange(2024,2).map(y=>`<option ${s.year===y?'selected':''}>${y}</option>`).join('');
+  const moOpts=[`<option value="">${T('전체 월 (ALL MONTH)','ALL MONTHS')}</option>`].concat(Array.from({length:12},(_,i)=>{const mm=String(i+1).padStart(2,'0');return `<option value="${mm}" ${s.month===mm?'selected':''}>${monName(i+1)}</option>`;})).join('');
+  const HDR=['NO','NAME','AGE','SEX','CENTER','COURSE','PERIOD','DORM','APPLY DATE','DEPARTURE','PAY DATE','INVOICE','LOA','FILE','PROCESS','Edit'].concat(AG_SHOW_SCORE?['Score']:[]);
   const listView=`
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
       <b style="color:var(--accent-ink)">👤 STUDENT LIST</b>
@@ -4130,8 +4140,8 @@ R.agency=(m)=>{
     </div>
     <div class="twrap"><table class="grid">
       <thead><tr>${HDR.map(h=>`<th style="${G}">${h}</th>`).join('')}</tr></thead>
-      <tbody>${pg.length?pg.map((r,i)=>{const fw=flightWindow(r);
-        const flBtn=`<button class="btn ag-flight" data-i="${i}" title="${fw.canEdit?'항공/픽업 등록 가능 (마감 '+_ymd(fw.deadline)+')':(fw.reason==='no-depart'?'출발일 미정':'마감: 출발 7일 전 지남')}" style="padding:3px 8px;${fw.canEdit?'background:var(--good);color:#fff;border-color:var(--good)':'opacity:.6'}">✈${r[15]?' ✓':''}</button>`;
+      <tbody>${pg.length?pg.map((r,i)=>{const fw=flightWindow(r);const flRO=isAgencyAcct();
+        const flBtn=flRO?`<button class="btn ag-flight" data-i="${i}" title="${escA(T('항공편 조회 (유학원 계정은 입력 불가)','View flight (agency accounts cannot edit)'))}" style="padding:3px 8px;opacity:.75">✈${r[15]?' ✓':''}</button>`:`<button class="btn ag-flight" data-i="${i}" title="${fw.canEdit?'항공/픽업 등록 가능 (마감 '+_ymd(fw.deadline)+')':(fw.reason==='no-depart'?'출발일 미정':'마감: 출발 7일 전 지남')}" style="padding:3px 8px;${fw.canEdit?'background:var(--good);color:#fff;border-color:var(--good)':'opacity:.6'}">✈${r[15]?' ✓':''}</button>`;
         return `<tr data-i="${i}" class="std-row" title="클릭 → 작업 메뉴(수정·변경·연장·상담·약식)">
         <td class="mono">${s.page*per+i+1}</td>
         <td class="std-name-ag" data-i="${i}"><b>${esc(r[2]||'')}</b>${(r[3]&&r[3]!==r[2])?`<br><span style="color:var(--dim);font-size:11px">${esc(r[3])}</span>`:''}</td>
@@ -4147,9 +4157,9 @@ R.agency=(m)=>{
         <td>—</td><td>—</td>
         <td>${flBtn}</td>
         <td><span class="pill ${condPill(r[11])}">${esc((''+(r[11]||'')).toUpperCase()||'—')}</span></td>
-        <td><button class="btn ag-edit" data-i="${i}">Edit</button></td>
-        <td><button class="btn ag-score" data-i="${i}">Score</button></td></tr>`;}).join('')
-        :`<tr><td colspan="17" style="text-align:center;color:var(--dim);padding:22px;font-weight:700">NO DATA</td></tr>`}</tbody></table></div>
+        <td><button class="btn ag-edit" data-i="${i}">Edit</button></td>${AG_SHOW_SCORE?`
+        <td><button class="btn ag-score" data-i="${i}">Score</button></td>`:''}</tr>`;}).join('')
+        :`<tr><td colspan="${HDR.length}" style="text-align:center;color:var(--dim);padding:22px;font-weight:700">NO DATA</td></tr>`}</tbody></table></div>
     <div class="pager"><button class="btn" id="agFirst" ${s.page<=0?'disabled':''}>«</button><button class="btn" id="agPrev" ${s.page<=0?'disabled':''}>◀</button>
       <span class="pginfo">페이지 <b>${s.page+1}</b> / ${pages.toLocaleString()} · 전체 <b>${rowsAll.length.toLocaleString()}</b>명</span>
       <button class="btn" id="agNext" ${s.page>=pages-1?'disabled':''}>▶</button><button class="btn" id="agLast" ${s.page>=pages-1?'disabled':''}>»</button></div>`;
@@ -4194,9 +4204,8 @@ R.agency=(m)=>{
   <div class="agency-hero">
     <div class="top"><span class="logo">S</span><h2>AGENCY PAGE</h2><span style="margin-left:auto;color:var(--dim);font-size:12px">SMEAG GLOBAL EDUCATION · 유학원 포털</span></div>
     <div class="campuses">
-      <div class="camp">CLASSIC CAMPUS<small>기숙형 캠퍼스</small></div>
-      <div class="camp">CAPITAL CAMPUS<small>시내 캠퍼스</small></div>
-      <div class="camp">SPARTA (ENCANTO) CAMPUS<small>스파르타 캠퍼스</small></div>
+      ${centerList({activeOnly:true}).map(c=>{const n=String(c.name).toUpperCase();const sub={CAPITAL:T('시내 캠퍼스','City campus'),ENCANTO:T('스파르타 캠퍼스','Sparta campus')}[n]||'';
+        return `<div class="camp">${esc(n)} CAMPUS${sub?`<small>${sub}</small>`:''}</div>`;}).join('')}
     </div>
   </div>
   <div class="agency-wrap">
@@ -4316,14 +4325,17 @@ function sessionUser(){try{return (JSON.parse(sessionStorage.getItem('smeag_admi
 function openFlightReg(row){
   const fw=flightWindow(row);const name=row[2]||row[3]||'';
   const depStr=fw.depStr||'미정';const dlStr=_ymd(fw.deadline)||'—';
-  const cur=(''+(row[15]||''));const dis=fw.canEdit?'':'disabled';
+  // 3.K4(12-23) 유학원 계정(Lv1~5)은 항공편 조회만 — 입력·저장 불가(서버 /api/edit 쓰기도 Lv8 미만 거부)
+  const ro=(typeof isAgencyAcct==='function'&&isAgencyAcct());
+  const cur=(''+(row[15]||''));const dis=(fw.canEdit&&!ro)?'':'disabled';
   // 기존값 파싱(항공편 / 도착 / 픽업)
   const mArr=cur.match(/(\d{1,2}:\d{2})/);const mPk=cur.match(/PICKUP\s+(\d{1,2}:\d{2})/i);
   const curCode=cur.replace(/PICKUP\s+\d{1,2}:\d{2}/i,'').replace(/\d{1,2}:\d{2}/,'').trim();
   const okMsg=`<div style="background:var(--accent-weak);color:var(--accent-ink);border:1px solid var(--accent);border-radius:8px;padding:9px 12px;font-size:12.5px;font-weight:700">✅ 등록 가능 — 마감일 <b>${dlStr}</b> (출발일 ${esc(depStr)}의 <b>7일 전</b>)까지 항공/픽업 정보를 등록·수정할 수 있습니다.</div>`;
   const noDep=`<div style="background:var(--surface-2);color:var(--dim);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:12.5px;font-weight:700">출발일이 미정이라 항공/픽업 등록을 진행할 수 없습니다. 출발일 확정 후 등록하세요.</div>`;
   const closed=`<div style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;border-radius:8px;padding:10px 12px;font-size:13px;font-weight:800">⚠ 등록은 출발일 기준 일주일 전입니다.<div style="font-weight:500;margin-top:4px">마감일 <b>${dlStr}</b> 이(가) 지나 항공/픽업 정보 <b>등록·수정이 불가</b>합니다. 변경이 필요하면 담당 매니저에게 문의하세요.</div></div>`;
-  const banner=fw.canEdit?okMsg:(fw.reason==='no-depart'?noDep:closed);
+  const roMsg=`<div style="background:var(--surface-2);color:var(--dim);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:12.5px;font-weight:700">🔒 ${T('유학원 계정은 항공편을 조회만 할 수 있습니다. 항공편 입력·변경은 담당 매니저에게 요청하세요.','Agency accounts can only view flight info. Please ask your SMEAG manager to enter or change the flight.')}</div>`;
+  const banner=ro?roMsg:(fw.canEdit?okMsg:(fw.reason==='no-depart'?noDep:closed));
   const ov=el('div','modal-ov');ov.id='flightModal';
   ov.innerHTML=`<div class="modal" style="max-width:440px">
     <div class="modal-h"><b>✈ 항공/픽업 등록 · ${esc(name)}</b><button class="modal-x" id="flX">✕</button></div>
@@ -4336,13 +4348,13 @@ function openFlightReg(row){
       <div class="field"><label>픽업 시간</label><input id="flPickup" type="time" value="${esc(mPk?mPk[1]:'')}" ${dis}></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
         <button class="btn" id="flCancel">닫기</button>
-        <button class="btn primary" id="flSave" ${dis}>저장</button></div>
+        ${ro?'':`<button class="btn primary" id="flSave" ${dis}>저장</button>`}</div>
     </div></div>`;
   document.body.appendChild(ov);
   const close=()=>ov.remove();
   ov.querySelector('#flX').onclick=close;ov.querySelector('#flCancel').onclick=close;ov.onclick=(e)=>{if(e.target===ov)close();};
   const save=ov.querySelector('#flSave');
-  if(save&&fw.canEdit)save.onclick=()=>{
+  if(save&&fw.canEdit&&!ro)save.onclick=()=>{
     const code=(ov.querySelector('#flCode').value||'').trim();
     const arr=ov.querySelector('#flArrive').value||'';const pk=ov.querySelector('#flPickup').value||'';
     if(!code){toast('입력 필요','항공편(항공사/편명)을 입력하세요',false);return;}
@@ -4351,7 +4363,7 @@ function openFlightReg(row){
     close();renderMain();toast('항공/픽업 등록 완료',`${name} · ${code}${pk?' · 픽업 '+pk:''}`,true);
   };
   // 마감 지난 경우 안내메세지 토스트도 발송
-  if(!fw.canEdit&&fw.reason!=='no-depart')toast('등록 마감','등록은 출발일 기준 일주일 전입니다.',false);
+  if(!ro&&!fw.canEdit&&fw.reason!=='no-depart')toast('등록 마감','등록은 출발일 기준 일주일 전입니다.',false);
 }
 
 function openGroupEdit(id){
@@ -7177,10 +7189,9 @@ R.elec = function (m) {
     + '<option value="m3">' + T('최근 3개월', 'Last 3 months') + '</option></select></div>'
     + '<div class="field"><label>' + T('구분 (CONDITION)', 'Condition') + '</label><select id="elCampus">'
     + opt('', T('전체 기숙사 (ALL DORM)', 'ALL DORM'), elecState.campus)
-    + opt('S', 'ENCANTO', elecState.campus) + opt('C', 'CLASSIC', elecState.campus) + opt('E', 'CAPITAL', elecState.campus)
-    // 레거시 셀렉트는 ''/S/C/E 4개뿐이지만 bldg_type 실측값은 F(SPARTA)·P(PREMIUM)도 있고
-    // 활성 836방 중 F 가 205방이라 legacy 그대로면 4분의 1을 걸러낼 수 없다 → 2개만 추가.
-    + opt('F', 'SPARTA', elecState.campus) + opt('P', 'PREMIUM', elecState.campus)
+    // 1.6(12-23) 센터 목록(app.centers) 기반 — 값=bldg_type 코드(E/S/C/F/P…). 숨긴 센터(CLASSIC·SPARTA(F)·PREMIUM)는
+    //   과거 검침 조회용으로 '숨긴 센터' 그룹에 남긴다(F 205방 등 실데이터가 있어 필터는 유지).
+    + centerOpts({ hiddenGroup: true, cur: elecState.campus, val: function (c) { return String(c.code).toUpperCase(); } })
     + '</select></div>'
     + '<div class="field"><label>' + T('방구분', 'Category') + '</label><select id="elGrp">' + opt('', T('전체', 'ALL'), elecState.grp)
     + grps.map(function (g) { return opt(g, g, elecState.grp); }).join('') + '</select></div>'
@@ -7793,7 +7804,7 @@ R.mcreport1=function(m){
   <div class="filters">
     <div class="field"><label>${T('코스 시작일','Course start')}</label><input id="mc1From" type="date" value="${esc(q.from)}"></div>
     <div class="field"><label>~</label><input id="mc1To" type="date" value="${esc(q.to)}"></div>
-    <div class="field"><label>Campus</label><select id="mc1Campus"><option value="">:: All Campus ::</option>${centerOpts({cur:q.campus})}</select></div>
+    <div class="field"><label>Campus</label><select id="mc1Campus"><option value="">:: All Campus ::</option>${centerOpts({hiddenGroup:true,cur:q.campus})}</select></div>
     <div class="field"><label>COURSE</label><select id="mc1Course"><option value="">::All COURSE::</option>${codes.map(c=>`<option value="${esc(c)}"${q.course===c?' selected':''}>${esc(courseNameOf(c))}</option>`).join('')}</select></div>
     <div class="field"><label>&nbsp;</label><label class="dl-chk"><input type="checkbox" id="mc1Multi"${q.multi?' checked':''}> ${T('멀티코스 학생만','Multi-course only')}</label></div>
     <div class="field"><label>&nbsp;</label><button class="btn primary" id="mc1Go">SEARCH</button></div>
@@ -7959,7 +7970,7 @@ R.roomprice=function(m){
   <div id="rpPrice"><span class="spin"></span> ${T('방값 불러오는 중…','Loading prices…')}</div>
   <h2 style="margin:22px 0 8px;font-size:17px">View All Room Details</h2>
   <div class="mlg-top"><a class="mlg-first" id="rpFirst">FIRST</a><span class="mlg-cnt" id="rpCnt"></span>
-    <span class="mlg-search">CENTER <select id="rpCenter"><option value="">ALL</option>${centerOpts({cur:RP_ST.center,val:c=>String(c.name).toUpperCase()})}</select>
+    <span class="mlg-search">CENTER <select id="rpCenter"><option value="">ALL</option>${centerOpts({hiddenGroup:true,cur:RP_ST.center,val:c=>String(c.name).toUpperCase()})}</select>
       <select id="rpCap"><option value="">CAPACITY</option>${[1,2,3,4,5,6,8,10].map(c=>`<option${String(RP_ST.cap)===String(c)?' selected':''}>${c}</option>`).join('')}</select>
       ${T('방번호','ROOM NUMBER')} : <input id="rpQ" autocomplete="off" value="${esc(RP_ST.q)}" style="width:110px">
       <label class="dl-chk"><input type="checkbox" id="rpDiff"${RP_ST.diff?' checked':''}> ${T('학비표와 다른 방만','Differs from price list')}</label>
@@ -8718,19 +8729,25 @@ function openPdf(title,bodyHtml){
 // ─── 런타임 번역 계층 — 렌더된 화면의 한글 UI 문구를 영어로 치환(LANG='en') ───
 //   · 정확일치 사전(I18N_EN) + 동적 패턴 규칙. 학생명 등 데이터는 사전에 없어 그대로 유지.
 const I18N_EN=/*__I18N__*/{"(FROM 변경 시 TO 자동) · legacy": "(FROM change auto-updates TO) · legacy", "(출발 4일전)에 마감 → 그 시점 데이터로 날짜·시간 자동 정렬 · 신입(In) 빨강 강조.": "Closes at (4 days before Departure) → data at that point auto-sorts by date/time · New arrivals (In) highlighted in red.", "/ 1 · 전체": "/ 1 · All", "/ 149 · 전체": "/ 149 · All", "/ 177 · 전체": "/ 177 · All", "/ 200 · 전체": "/ 200 · All", "/ 23 · 결과": "/ 23 · Results", "/ 23 · 전체": "/ 23 · All", "/ 243 · 결과": "/ 243 · Results", "/ 243 · 전체": "/ 243 · All", "/ 42 · 전체": "/ 42 · All", "/ 56 · 전체": "/ 56 · All", "/ 6 · 전체": "/ 6 · All", "2025~2027 · 최근순": "2025~2027 · Latest first", "2인실 룸메이트 배정": "2-person room roommate assignment", "552,177건 · 감사로그": "552,177 records · audit log", "5일 표시 (선택 기간)": "Show 5 days (selected period)", "6주 남자1인실 외부기숙사": "6-week Male 1-person room External dormitory", "7/21 대기": "7/21 Waiting", "7/22 대기": "7/22 Waiting", "7/23 대기": "7/23 Waiting", "7/24 대기": "7/24 Waiting", "7/26 대기": "7/26 Waiting", "7/27 대기": "7/27 Waiting", "::UHAK ID (전체)::": "::UHAK ID (All)::", "=미납 ·": "=UNPAID ·", "=반환 — 기존 문서의 “X=예외”는 정정됨": "=RETURN — the existing doc's \"X=exception\" has been corrected", "=분납(INSTALL) ·": "=INSTALL ·", "=완납 ·": "=PAID ·", "APPLICATION(등록신청)": "APPLICATION(Registration)", "Admission Date (입학가능일)": "Admission Date (earliest available date)", "BACK-UP LOG (방변경 audit)": "BACK-UP LOG (Room change audit)", "CHI[중국]": "CHI[China]", "COURSE(연수코스)": "COURSE(Training Course)", "D-4 이후 신규 도착": "New arrivals after D-4", "E203 → E205 이동": "E203 → E205 Move", "ETC[기타]": "ETC[Other]", "EXCHANGE[변경]": "EXCHANGE[Move]", "EXTEND[연장]": "EXTEND[Extend]", "GRADUATED[졸업]": "GRADUATED[Graduated]", "HOLDINGUSE[홀딩사용]": "HOLDINGUSE[Holding Use]", "HOLDING[홀딩]": "HOLDING[Holding]", "In 신입": "In New", "JAP[일본]": "JAP[Japan]", "KOR[한국]": "KOR[Korea]", "MGL[몽고]": "MGL[Mongolia]", "MySQL 비교검증": "MySQL comparison verification", "MySQL 비교검증용": "For MySQL comparison verification", "NORMAL[정상]": "NORMAL[Normal]", "OM[오만]": "OM[Oman]", "OUT[퇴교]": "OUT[Withdrawal]", "REFUND[환불]": "REFUND[Refund]", "RUS[러시아]": "RUS[Russia]", "Record · 종합 현황": "Record · Overview", "SMEAG GLOBAL EDUCATION · 유학원 포털": "SMEAG GLOBAL EDUCATION · Agency Portal", "THA[태국]": "THA[Thailand]", "TWA[대만]": "TWA[Taiwan]", "VTN[베트남]": "VTN[Vietnam]", "· 기간 기본": "· Period default", "· 유학원(UHAK ID)·연도·월·이름 검색 · 실 MySQL": "· Agency(UHAK ID)·Year·Month·Name search · Real MySQL", "— 그룹결제·엑셀·그룹편집(EDIT)·학생명단(View)": "— Group payment·Excel·Group edit(EDIT)·Student list(View)", "“이미 실행 중입니다”": "\"Already running\"", "● 실데이터(MySQL)": "● Real data(MySQL)", "가동률": "Occupancy rate", "객실": "Room", "검색": "Search", "결제상태": "Payment status", "결제상태 코드 실측:": "Payment status code (actual):", "공지: 취소자리 대기 접수 중 · 배정 문의는 담당 매니저": "Notice: Accepting waitlist for cancelled slots · Contact your manager for assignment inquiries", "관리": "Manage", "구분": "Type", "국적": "Nationality", "국적 분포": "Nationality distribution", "국적×캠퍼스(ENCANTO/CLASSIC/CAPITAL/TOTAL) 교차표": "Nationality×Campus(ENCANTO/CLASSIC/CAPITAL/TOTAL) cross table", "규모 1,127실": "Scale 1,127 rooms", "규모 8,308": "Scale 8,308", "규모 90,533": "Scale 90,533", "그룹": "Group", "금": "Fri", "기간": "Period", "기간 FROM (목)": "Period FROM (Thu)", "기간 TO (수)": "Period TO (Wed)", "기간 기본값:": "Period default:", "기간 시작(등록/출발)": "Period start(Apply/Departure)", "기간 시작(목)": "Period start(Thu)", "기간 신규입실": "Period New check-in", "기간 종료": "Period end", "기간 종료(다음주 수)": "Period end(next Wed)", "기간 퇴실": "Period check-out", "기본(직접선택)": "Default(manual selection)", "기숙사 이동 관리 · 방변경(ROOM MOVE LIST)": "Dormitory move management · Room change(ROOM MOVE LIST)", "기숙사 재실": "Dormitory stay", "기숙형 캠퍼스": "Residential campus", "기타": "Other", "나이": "Age", "남": "Male", "남 (M)": "Male (M)", "납부취소": "Payment Cancel", "누적": "Cumulative", "대시보드": "Dashboard", "데이터": "Data", "데이터 컬럼 (크롤 실측)": "Data Columns (Crawled/Actual)", "도착 일수": "Days to Arrival", "등록/수강 · 목→다음주 수 · 최근순": "Registration/Enrollment · Thu→Next Wed · Latest first", "등록신청(APPLICATION)": "Registration Application(APPLICATION)", "등록월": "Registration Month", "등록일": "Apply Date", "등록조회(STUDENT LIST)": "Registration Lookup(STUDENT LIST)", "레거시": "Legacy", "레거시 URL": "Legacy URL", "로 차단하고, 멱등키로 중복 레코드 생성을 막습니다.": "blocks with this, and the idempotency key prevents duplicate record creation.", "리스트 프리셋": "List Preset", "만 1": "Age 1", "만 10": "Age 10", "만 11": "Age 11", "만 12": "Age 12", "만 13": "Age 13", "만 15": "Age 15", "만 16": "Age 16", "만 17": "Age 17", "만 19": "Age 19", "만 20": "Age 20", "만 21": "Age 21", "만 22": "Age 22", "만 23": "Age 23", "만 26": "Age 26", "만 28": "Age 28", "만 30": "Age 30", "만 31": "Age 31", "만 35": "Age 35", "만 37": "Age 37", "만 39": "Age 39", "만 4": "Age 4", "만 40": "Age 40", "만 41": "Age 41", "만 42": "Age 42", "만 43": "Age 43", "만 44": "Age 44", "만 46": "Age 46", "만 47": "Age 47", "만 5": "Age 5", "만 51": "Age 51", "만 56": "Age 56", "만 6": "Age 6", "만 7": "Age 7", "만 8": "Age 8", "만 9": "Age 9", "매니저": "Manager", "매니저 FEI": "Manager FEI", "매니저 휴무 월/주/일 캘린더": "Manager Off-Duty Monthly/Weekly/Daily Calendar", "목": "Thu", "목 3 · 금 3 · 토 44": "Thu 3 · Fri 3 · Sat 44", "미납(N)": "UNPAID(N)", "미납(UNPAID)": "UNPAID(UNPAID)", "미성년(만 10세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 10 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 11세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 11 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 12세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 12 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 13세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 13 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 15세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 15 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 16세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 16 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 17세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 17 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 1세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 1 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 4세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 4 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 5세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 5 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 6세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 6 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 7세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 7 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 8세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 8 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "미성년(만 9세 · 출발일·오늘 중 나중 기준) — 유학 보호자 확인 필요": "Minor(age 9 · based on later of Departure/Today) — Study-abroad guardian confirmation required", "반환(RETURN)": "RETURN(RETURN)", "방문건수": "Visit Count", "방번호": "Room Number", "방번호(ROOM)": "Room Number(ROOM)", "변경": "Move", "변경/환불/홀딩 워크플로 — INVOICE 발행 포함": "Move/Refund/Hold Workflow — includes INVOICE Publish", "변경될객실": "Room After Move", "변경전객실": "Room Before Move", "변경환불홀딩 영문 변형": "Move/Refund/Hold — English Variant", "보류": "Hold", "분납(INSTALL)": "INSTALL(INSTALL)", "분납(X) 342 · 반환(R) 12": "INSTALL(X) 342 · RETURN(R) 12", "상담": "Consult", "상세": "Details", "상태": "Status", "상태(condition)": "Status(condition)", "성별": "Gender", "성별: 남": "Gender: Male", "수강 등록 관리 · STUDENT MANAGEMENT": "Course Registration Management · STUDENT MANAGEMENT", "수강등록관리": "Course Registration", "수강등록관리 — 학생별": "Course Registration — by Student", "수정": "Edit", "수정/변경/연장/상담/약식": "Edit/Move/Extend/Consult/Brief", "순증": "Net Increase", "스파르타 캠퍼스": "Sparta Campus", "시내 캠퍼스": "Downtown Campus", "시작일": "Start Date", "신규 승격 화면": "New Promotion Screen", "신규 입실 C-Hotel 3F": "New Check-in C-Hotel 3F", "신규등록": "New Registration", "신규등록 통계(fsearch)": "New Registration Stats(fsearch)", "신규입실": "New Check-in", "신입 In": "New In", "신입(In)만": "New(In) Only", "실 MySQL": "Real MySQL", "실데이터": "Real Data", "약식": "Brief", "에이전시 항공편 등록은": "Agency flight registration is", "에이전시(샘플)": "Agency (sample)", "여": "F", "여 (F)": "Female (F)", "여권 생년월일 미입력 — 저장 나이 기준 추정": "Passport date of birth not entered — estimated based on saved age", "연수코스": "Course", "연장": "Extend", "영문/한글 이름": "English/Korean name", "예 18": "e.g. 18", "예 40": "e.g. 40", "예 519 / E218": "e.g. 519 / E218", "예 ESL / IELTS": "e.g. ESL / IELTS", "예치금 관리": "Deposit management", "오늘 신규": "Today's new", "오늘 입/퇴실": "Today's CHECK-IN/CHECK-OUT", "완납(PAID)": "PAID(PAID)", "요일": "Day of week", "월 캘린더(SUN~SAT)": "Monthly calendar (SUN~SAT)", "유학원": "Agency", "유학원 포털 재현 — 학생": "Agency portal reproduction — Student", "유학원명": "Agency name", "이동": "Move", "이름": "Name", "이름 검색": "Search name", "이름(영문)": "Name (English)", "이번주 목→다음주 수": "This week Thu → Next week Wed", "이번주 목요일 → 다음주 수요일": "This week Thursday → Next week Wednesday", "인구통계 변형뷰": "Demographics variant view", "인보이스 발행 (중복방지 데모)": "Invoice publish (duplicate prevention demo)", "인실": "Room Type", "일별 입실·퇴실 집계 (reserve_info)": "Daily CHECK-IN·CHECK-OUT aggregate (reserve_info)", "일별 입퇴실 영문 매트릭스": "Daily check-in/check-out English matrix", "자동 설정 · 페이지네이션 · MySQL 비교검증용 실데이터": "Auto config · pagination · real data for MySQL comparison validation", "재실 변동": "STAY changes", "재학생": "Current student", "재현(임베드 실데이터)": "Reproduction (embedded real data)", "전기·수도 요금 계산 (search_condition S/C/E)": "Electricity·water fee calculation (search_condition S/C/E)", "전역(campus_id) 적용": "Global (campus_id) applied", "전체": "All", "전체 학생 명단": "Full student list", "종료일": "End date", "주간 픽업 리스트": "Weekly pickup list", "즉시": "Immediately", "처리일": "Processed date", "처리일자": "Processing date", "체크아웃": "Check-out", "총 도착": "Total arrivals", "최근 방변경 로그": "Recent room change log", "출발일": "Departure", "취소": "Cancel", "캠퍼스": "Campus", "캠퍼스 필터": "Campus filter", "캠퍼스:": "Campus:", "캠퍼스×성별×인실": "Campus × Gender × Room Type", "캠퍼스별 재실률": "STAY rate by campus", "코스×주차 매트릭스": "Course × Week Matrix", "클릭 → 작업 메뉴(수정·변경·연장·상담·약식)": "Click → Task menu (Edit·Move·Extend·Consult·Brief)", "토": "Sat", "통계/매트릭스·캘린더·배치도형 화면 — 표준 테이블 아님.": "Statistics/matrix·calendar·batch(room layout)-type screen — not a standard table.", "퇴실": "CHECK-OUT", "퇴실 처리": "Check-out processing", "페이지": "Page", "표시": "Display", "픽업": "Pickup", "픽업 주간 시작(목)": "Pickup week start (Thu)", "픽업 주간 종료(수)": "Pickup week end (Wed)", "학생 ID#": "Student ID#", "학생 배정": "Student assignment", "한 번 발행하면 처리 중 재클릭은": "Once published, re-clicking while processing is", "합계": "Total", "항공 도착 · 날짜/시간순 자동 정렬": "Flight arrivals · auto-sorted by date/time", "항공/픽업 등록 가능 (마감 2026-12-07)": "Flight/pickup registration available (deadline 2026-12-07)", "항공/픽업 등록 가능 (마감 2026-12-12)": "Flight/pickup registration available (deadline 2026-12-12)", "항공/픽업 등록 가능 (마감 2026-12-13)": "Flight/pickup registration available (deadline 2026-12-13)", "항공/픽업 등록 가능 (마감 2026-12-14)": "Flight/pickup registration available (deadline 2026-12-14)", "항공/픽업 등록 가능 (마감 2026-12-20)": "Flight/pickup registration available (deadline 2026-12-20)", "현금 입출금 (cash_payments)": "Cash in/out (cash_payments)", "홀딩사용 6": "HOLDING use 6", "홀딩사용 입실": "HOLDING use CHECK-IN", "화면 명세 (전체 골격)": "Screen spec (full skeleton)", "💾 저장": "💾 Save", "📅 2026-01-01 (목) · 3명 도착": "📅 2026-01-01 (Thu) · 3 arrivals", "📅 2026-01-02 (금) · 3명 도착": "📅 2026-01-02 (Fri) · 3 arrivals", "📅 2026-01-03 (토) · 44명 도착": "📅 2026-01-03 (Sat) · 44 arrivals", "📊 엑셀로 export": "📊 Export to Excel", "🛬 픽업 주간 (목→다음주 수)": "🛬 Pickup week (Thu→Next week Wed)", "🧾 INVOICE 발행": "🧾 INVOICE publish", "🧾 신규 등록 신청": "🧾 New registration application", "🧾 인보이스 발행": "🧾 Invoice publish"};
-const MON_EN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MON_EN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];   // 좁은 표 머리 등 약어용
+// 1.4(12-23) 월 이름 — 영어 모드는 January~December 전체 이름, 한국어는 'N월'
+function monFullEn(m){return ['January','February','March','April','May','June','July','August','September','October','November','December'][(+m||0)-1]||'';}
+function monName(m){m=+m;return T(m+'월',monFullEn(m)||(m+'월'));}
+// 연도 선택지 — 하드코딩 없이 올해 기준 자동(1.3): from(기본 2024) ~ 올해+ahead(기본 2)
+function yearRange(from,ahead){const y=new Date().getFullYear(),a=[];for(let v=Math.min(from||2024,y);v<=y+(ahead==null?2:ahead);v++)a.push(String(v));return a;}
 const I18N_RULES=[
   [/^\/\s*([\d,]+)\s*·\s*전체$/,'/ $1 · All'],
   [/^\/\s*([\d,]+)\s*·\s*결과$/,'/ $1 · Results'],
-  [/^(\d{4})\s*년\s*(\d{1,2})\s*월$/,'$1-$2'],
+  [/^(\d{4})\s*년\s*(\d{1,2})\s*월$/,(m,y,mo)=>(monFullEn(mo)?monFullEn(mo)+' '+y:y+'-'+mo)],
   [/^페이지\s*([\d,]+)\s*\/\s*([\d,]+)$/,'Page $1 / $2'],
+  [/^(\d{4})~(\d{4})\s*·\s*최근순$/,'$1~$2 · Latest first'],
   [/^전체\s*([\d,]+)\s*건$/,'Total $1'],
   [/^([\d,]+)\s*건$/,'$1'],
   [/^([\d,]+)\s*명$/,'$1'],
   [/^(\d+)\s*인실$/,'$1-person'],
   [/^(\d+)\s*주$/,'$1 wk'],
   [/^(\d+)일\s*표시(.*)$/,'$1 days shown$2'],
-  [/^(\d{1,2})월$/,(m,a)=>MON_EN[+a-1]||m],
+  [/^(\d{1,2})월$/,(m,a)=>monFullEn(a)||m],
   [/^전체$/,'All'],[/^결과$/,'Results'],[/^표시$/,'Show'],[/^이동$/,'Go'],
   // 숫자와 분리된 단위 텍스트 노드(예: <b>12,150</b>건)
   [/^건$/,' records'],[/^명$/,' persons'],[/^실$/,' rooms'],[/^개월$/,' months'],[/^주$/,' wk'],[/^일$/,' days'],
@@ -8800,7 +8817,7 @@ function logRead(menu,cat){
   _rdT=setTimeout(()=>{if(menu===_rdLast)return;_rdLast=menu;
     try{window.adminAuthLog('menu_view',{menu:menu,cat:cat},'read');}catch(e){}},800);
 }
-function renderMain(){if(isAgencyAcct()&&curKey!=='agency')agencyHome();   // 유학원 계정은 해시·메뉴 이동과 무관하게 MY PAGE 고정
+function renderMain(){if(isAgencyAcct()&&curKey!=='agency')agencyHome();try{if(typeof fillTopCampus==='function')fillTopCampus();}catch(_){}   // 유학원 계정은 해시·메뉴 이동과 무관하게 MY PAGE 고정
   const m=document.getElementById('main');seed=(curKey.length*13+7);
   if(!isAgencyAcct()&&!deptAllows(curCat)){m.innerHTML=`<div class="ph"><h1>${T('접근 권한 없음','Access denied')}</h1></div><div class="card pad" style="color:var(--dim)">${T('현재 부서','Current dept')}: <b>${esc((DEPTS.find(d=>d.id===curDept)||{}).name||curDept)}</b> — ${T('이 메뉴 접근 권한이 없습니다. 권한설정에서 부서 권한을 조정하세요.','No permission for this menu. Adjust department permissions in Settings.')}</div>`;return;}
   if(!menuAllowed(curMenu)){m.innerHTML=`<div class="ph"><h1>${T('접근 권한 없음','Access denied')}</h1></div><div class="card pad" style="color:var(--dim)">${T('이 메뉴는 운영팀(관리자 Lv'+curMenu.lv+' 이상) 전용입니다.','This menu is for the operations team only (admin Lv'+curMenu.lv+'+).')}</div>`;return;}
@@ -9876,6 +9893,11 @@ function toast(title,msg,ok){const t=document.getElementById('toasts');const d=e
   t.appendChild(d);setTimeout(()=>{d.style.opacity=0;setTimeout(()=>d.remove(),300);},ok?2600:3400);}
 
 // 캠퍼스 필터 → 칩 갱신
+// 1.6(12-23) 상단 캠퍼스 선택 = 활성 센터(app.centers) — CLASSIC 등 숨긴 센터는 안 보임. 센터 목록이 늦게 와도 다음 렌더 때 다시 채움
+function fillTopCampus(){const s=document.getElementById('campus');if(!s||typeof centerList!=='function')return;
+  const cur=s.value;const html='<option value="all">ALL</option>'+centerList({activeOnly:true}).map(c=>{const n=String(c.name).toUpperCase();return `<option value="${escA(n)}">${esc(n)}</option>`;}).join('');
+  if(s.dataset.k!==html){s.dataset.k=html;s.innerHTML=html;if([...s.options].some(o=>o.value===cur))s.value=cur;}}
+fillTopCampus();
 document.getElementById('campus').addEventListener('change',()=>{const cf=document.getElementById('cf1');if(cf)cf.textContent=document.getElementById('campus').selectedOptions[0].text;});
 // 테마 토글
 document.getElementById('themeBtn').addEventListener('click',()=>{
@@ -10803,7 +10825,7 @@ function openStudentEdit(row,act){
       ${rw('Apply Date<br><i>주의! 꼭 필요시만 수정</i>',ipt(g(6),'date'),'Group/University',sel(['Select a Group','Manage Group'],'')+' <button class="btn xs">Manage Group</button>')}
       ${rw('BIRTHDAY (여권 생년월일)<br><i>(citizen number) ※Enter the required · 출발일 기준 만나이 자동계산</i>',`<input id="smiBirth" class="smi-i" type="date" value="${g(17)}"><span id="smiAge" class="smi-chk"></span>`,'PASSPORT NUMBER',`<input id="smiPass" class="smi-i" value="0" autocomplete="off"><span id="smiPassChk" class="smi-chk"></span>`)}
       ${rw('AGE<br><i>생년월일 등록시 자동계산(수정불가)</i>',`<input id="smiAgeInput" class="smi-i" style="max-width:90px" value="${g(4)}"> age`,'SEX',`${radio('smiSex','MALE',!sexF)} &nbsp;${radio('smiSex','FEMALE',sexF)}`)}
-      ${rw('DEPARTURE DATE',ipt(g(7),'date')+' <button class="btn xs">PERIOD CALC</button>','PICKUP SCHEDULE<br><i>(AIRLINE INFO)</i>',`<div class="smi-fl"><input id="smiFlight" class="smi-i smi-pick" placeholder="예 PR489 01:15am(8day) — 등록 가능" value="${esc(flight)}"><button class="btn xs" id="smiFlightLive" title="편명 실시간 조회">🔄 실시간</button></div>${flightPrev?`<div class="smi-prev">변경전: <b>${esc(flightPrev)}</b></div>`:''}<div id="smiFlightMsg" class="smi-flmsg"></div>`)}
+      ${rw('DEPARTURE DATE',ipt(g(7),'date')+' <button class="btn xs">PERIOD CALC</button>','PICKUP SCHEDULE<br><i>(AIRLINE INFO)</i>',`<div class="smi-fl"><input id="smiFlight" class="smi-i smi-pick" placeholder="예 PR489 01:15am(8day) — 등록 가능" value="${esc(flight)}"${isAgencyAcct()?` readonly disabled title="${escA(T('유학원 계정은 항공편 조회만 가능 (3.K4)','Agency accounts can view flights only'))}"`:''}><button class="btn xs" id="smiFlightLive" title="편명 실시간 조회">🔄 실시간</button></div>${flightPrev?`<div class="smi-prev">변경전: <b>${esc(flightPrev)}</b></div>`:''}<div id="smiFlightMsg" class="smi-flmsg"></div>`)}
       ${rw('PERIOD<br><i>입/퇴실일 변경시 기숙사 재설정 필수</i>',`<input id="smiSd" class="smi-i" type=date value="${g(8)}"> ~ <input id="smiEd" class="smi-i" type=date value="${g(9)}"> &nbsp;(<select id="smiWk" class="smi-i" style="width:76px;display:inline-block">${Array.from({length:52},(_,i)=>`<option value="${i+1}"${i+1===wk?' selected':''}>${i+1}</option>`).join('')}</select> weeks)`,'PICKUP DATE<br><i>(픽업일)</i>',`<input class="smi-i smi-pick" type=date value="${esc(pick)}">`)}
       ${rw('Medical History<br><i>(건강상태)</i>',`${radio('smiMed','없음',true)} ${radio('smiMed','있음',false)} <span style="color:var(--dim);font-size:11px">Medical Condition: not specified</span>`,'Parents Agreement<br><i>(부모님 동의서)</i>','<span style="color:var(--dim)">not specified</span>')}
       ${rw('AGENCY COMMENT',`<textarea class="smi-ta" rows=2></textarea>`,null)}

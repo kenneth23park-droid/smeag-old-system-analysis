@@ -289,6 +289,7 @@ const MVPARTS_LG5={
   // 재학생 통계 6종(2026-12-22) — 데스크톱 enrolledToday 와 같은 기준(오늘 기준 재학 + NORMAL·EXTEND·HOLDING·HOLDINGUSE)
   'student_population.php':['students'], 'student_population2.php':['students'], 'student_present2.php':['students'],
   'student_present2-rey.php':['students'], 'student_present2-sparta.php':['students'], 'student_present2-capital.php':['students'],
+  'student_list3.php':['students'],   // 7.3(12-23) 멀티수강관리 — studentsFull 투영 + CAMPUS 열·영어[한글] 병기(데스크톱 STUPROJ 와 동일)
   'local_fee_unpaid':['localfee'],   // 4.2 현지납부비 미납(연장 전) — 직원 Lv8+ 전용 조각
 };
 // 방막기용 가짜 학생 판별(데스크톱 isRoomBlocker 와 같은 규칙) — 통계 제외·이름 검정
@@ -318,8 +319,16 @@ function mvStatTable(url,sf){
   return {cols:['NAME','CAMPUS','NAT','KOR','SEX','START','END','WEEK','STATUS','AGENCY','ROOM'],
     rows:L.map(r=>[r[2]||r[3],mvCampNorm(r[14]),String(r[1]||'').toUpperCase(),r[3],r[5],r[8],r[9],r[10]?r[10]+'w':'',String(r[11]||'').toUpperCase(),r[0],r[13]||'']),
     basis:mvStatBasis()+' · '+mvT('재학생 ','Enrolled ')+L.length};}
+function mvCampusBi(v){var u=String(v==null?'':v).trim().toUpperCase();if(!u)return '';if(/^SPARTA|^PREMIUM/.test(u))u='ENCANTO';
+  var ko={ENCANTO:'엔칸토',CAPITAL:'캐피탈',CLASSIC:'클래식'}[u];return ko?u+'['+ko+']':u;}
+const MV_COND_BI={normal:'NORMAL[정상]',extend:'EXTEND[연장]',refund:'REFUND[환불]',exchange:'EXCHANGE[변경]',out:'OUT[퇴교]',holding:'HOLDING[홀딩]',
+  holdinguse:'HOLDINGUSE[홀딩사용]',graduated:'GRADUATED[졸업]',cancel:'CANCEL[취소]',paycancel:'PAYCANCEL[납부취소]',waiting:'WAITING[보류]',checking:'CHECKING[관리]',etc:'ETC[기타]'};
+function mvCondBi(v){var k=String(v==null?'':v).trim().toLowerCase();return k?(MV_COND_BI[k]||k.toUpperCase()):'';}
 function mvLg5Table(url){
   if(!MVPARTS_LG5[url]||typeof REAL==='undefined'||!REAL)return null;
+  if(url==='student_list3.php'){const sf3=(REAL.studentsFull&&REAL.studentsFull.rows)||null;if(!sf3)return null;
+    return {cols:['NAME','AGENCY','NAT','AGE','SEX','APPLY','DEPART','START','END','WEEKS','CAMPUS','STATUS','COURSE','ROOM'],
+      rows:sf3.map(r=>[r[2]||r[3]||'',r[0]||'',String(r[1]||'').toUpperCase(),r[4]==null?'':String(r[4]),r[5]||'',r[6]||'',r[7]||'',r[8]||'',r[9]||'',r[10]?r[10]+'w':'',mvCampusBi(r[14]),mvCondBi(r[11]),r[12]||'',r[13]||''])};}
   if(url==='local_fee_unpaid'){const lf=REAL.localfee;if(!lf||!lf.rows)return null;
     // 데스크톱 R.localfee 와 같은 판정 — 연장 시작 전 + 현지납부 기록 없음만(검색창: 이름·ID·유학원·캠퍼스·시작일)
     return {cols:['EXT START','D-','NAME','ID','AGENCY','CAMPUS','NAT','WEEKS','LOCAL FEE','DEPOSIT'],
@@ -1344,7 +1353,7 @@ document.getElementById('mvMenuBtn').addEventListener('click',openMenuSheet);
     var cp=oc.perCampus;
     var camp = '<section class="mv-card"><div class="mv-h">캠퍼스별 재실률 <span class="mv-h-sub">Occupancy</span></div>'
       + bar(chipCampus('ENCANTO'), cp.ENCANTO.o, cp.ENCANTO.t, 'var(--c-enc)', true)
-      + bar(chipCampus('CLASSIC'), cp.CLASSIC.o, cp.CLASSIC.t, 'var(--c-cla)', true)
+      + (mvCenters().some(function(c){return c.code==='C'&&c.active;})?bar(chipCampus('CLASSIC'), cp.CLASSIC.o, cp.CLASSIC.t, 'var(--c-cla)', true):'')
       + bar(chipCampus('CAPITAL'), cp.CAPITAL.o, cp.CAPITAL.t, 'var(--c-cap)', true)
       + (oc.sample?'<div class="mv-note">샘플 데이터 (roomstat 미제공)</div>':'')
       + '</section>';
@@ -2067,7 +2076,7 @@ window.M_unassigned=(function(){
 
 /* ===== M_roomstat ===== */
 (function(){
-  var state = { center:'', gender:'', group:'', per:'', month:'2026-07', limit:25 };
+  var state = { center:'', gender:'', group:'', per:'', month:(typeof mvLiveMonth==='function'?mvLiveMonth():new Date().toISOString().slice(0,7)), limit:25 };
   // ❄ 도미토리 프리즈 — 데스크톱 배치도와 같은 원장(/api/blocks, reason=FREEZE)
   var frz = { on:false, a:null };                 // a = IN 으로 탭한 방의 BX 키
   var MVBLK = { list:[], loaded:false, loading:false };
@@ -2425,7 +2434,7 @@ window.M_unassigned=(function(){
   }
 
   function controls(){
-    var perOpts='<option value="">인실</option><option value="all"'+(state.per==='all'?' selected':'')+'>전체</option>';
+    var perOpts='<option value="">인실</option><option value="all"'+(state.per==='all'?' selected':'')+'>'+mvT('전체 (All)','All')+'</option>';
     ['1인실','2인실','3인실','4인실','5인실'].forEach(function(p){
       perOpts+='<option value="'+p+'"'+(state.per===p?' selected':'')+'>'+p+'</option>';
     });
@@ -2434,12 +2443,12 @@ window.M_unassigned=(function(){
     return '<div class="mv-ctl">'
       +'<select class="mv-sel" data-ctl="center">'
         +'<option value="">센터</option>'
-        +'<option value="ALL"'+(state.center==='ALL'?' selected':'')+'>전체 센터</option>'
+        +'<option value="ALL"'+(state.center==='ALL'?' selected':'')+'>'+mvT('전체 센터 (All)','All centers')+'</option>'
         +centerOpts().map(function(o){ return '<option value="'+esc2(o.v)+'"'+(state.center===o.v?' selected':'')+'>'+esc2(o.t)+'</option>'; }).join('')
       +'</select>'
       +'<select class="mv-sel" data-ctl="gender">'
         +'<option value="">성별</option>'
-        +'<option value="all"'+(state.gender==='all'?' selected':'')+'>전체</option>'
+        +'<option value="all"'+(state.gender==='all'?' selected':'')+'>'+mvT('전체 (All)','All')+'</option>'
         +'<option value="m"'+(state.gender==='m'?' selected':'')+'>남</option>'
         +'<option value="f"'+(state.gender==='f'?' selected':'')+'>여</option>'
         +'<option value="fam"'+(state.gender==='fam'?' selected':'')+'>공용</option>'

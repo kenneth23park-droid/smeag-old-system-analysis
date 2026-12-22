@@ -202,7 +202,8 @@ const mon=s=>['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV',
 
 let ME=null,V='weekly',DATA=null,LOADING=false,ERR='',LAST=null,DIFF=null,LIVEERR='';
 let CAMPUS=(function(){try{return localStorage.getItem('smeag-ops-campus')||'CAPITAL';}catch(e){return 'CAPITAL';}})();
-const CAMPS=[['CAPITAL','CAPITAL'],['ENCANTO','ENCANTO'],['CLASSIC','CLASSIC'],['ALL','ALL']];
+// 1.6(12-23) 폐지 캠퍼스 CLASSIC 은 선택지에서 뺌(이미 CLASSIC 으로 저장돼 있던 사용자만 그대로 보임). 서버(/api/watch)는 CAPITAL·ENCANTO·CLASSIC 만 지원
+const CAMPS=[['CAPITAL','CAPITAL'],['ENCANTO','ENCANTO']].concat(CAMPUS==='CLASSIC'?[['CLASSIC','CLASSIC']]:[]).concat([['ALL','ALL']]);
 const campOf=x=>String((x&&x.campus)||(CAMPUS==='ALL'?'':CAMPUS)||'').replace(/^SPARTA$/i,'ENCANTO').toUpperCase();
 let [FROM,TO]=weekOf(ph());
 // 12-21 기간 고정: 켜면 직접 정한 기간을 저장 → 새로고침·토요일 자동 전환에도 그대로
