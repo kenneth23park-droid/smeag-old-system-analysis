@@ -1330,3 +1330,14 @@
 - 구전산에 남은 것: E407 방막기 "홍길동테스트_triple use", 302호 연장 "홍길동2", 테스트 유학원 계정 test777. 사용자 결정 "직원 처리용 목록만" → docs/TEST_DATA_CLEANUP_2026-12-23.md (원본 불가침 유지).
 - 신전산: 사용자 결정 "통계·목록에서만 제외". 데이터는 그대로 두고 isTestRow(테스트 유학원 14개·#900000001/002/004·홍길동/gil dong)와 isStatExcluded 로 학생 수·통계·미배정 팝업에서 뺌. 학생 목록에는 TEST 표시. 데스크톱·모바일 모두.
 - 라이브 확인: 테스트 행 13건(정상·연장 9건)이 제외되고 오늘 재학생이 185 → 183명. 페이지 오류 0건. 완료보고서 페이지 갱신(48/75).
+
+### 2026-12-23 룸 가격(요구 5) + 커미션 규칙 DB 공유 저장 — 병렬 구현
+- 룸 가격 DB(라이브 적용, migration/schema/room_price_apply_20261223.sql): app.room_price_apply(year, actor, idem, dry) — 기숙사 단가표를 모든 방(YES/NO 무관)에 한 트랜잭션으로 적용, 결과 {total, changed, unchanged, missing 목록, beds}.
+  과거 방은 app.room_info_ovr/room_list_ovr 금액 칸, 신규 방은 app 테이블. v_room_info/v_room_list 가 금액 덮어쓰기 반영. 롤백 시험: 1,127실 중 변경 44 · 같음 1,076 · 누락 7(8인실 VIP 3 등 단가표 없음), 재실행 변경 0.
+- 새해 자동 적용(migration/schema/room_price_newyear_cron_20261223.sql): pg_cron 'smeag-room-price-newyear' 매년 12/31 16:05 UTC(마닐라 1/1 00:05) app.room_price_newyear() — 그해 단가표 없으면 건너뜀 기록.
+- API: POST op=room_price_apply(Lv9, dry 는 멱등키 없어도 됨). 지난 연도 잠금 PAST_YEAR_LOCKED(price_save·price_copy·course_save 단가) — Lv10 + unlock_past 만 허용. GET prices 에 locked_before·can_unlock.
+- 데스크톱 Update Rooms: 1~6인실 행 항상, [모든 방에 적용] → 미리보기(변경·같음·누락 목록) → [적용 실행] → 결과 패널 + 방 목록 새로고침. 다음 해는 비활성 + '1월 1일부터 자동 적용' 안내. 지난 연도 🔒 배지·읽기 전용(룸·학비표·코스 관리 단가), Lv10 [잠금 해제].
+- 커미션 규칙 DB(라이브 적용, migration/schema/commission_rules_20261223.sql): app.commission_rules(id=1, rules, version) + log + app.commission_rules_save(버전 충돌 VERSION_CONFLICT). 시드 = v4 교육 문서 기준.
+  API GET op=commrules(Lv7+), POST commrules_save(Lv10, version 필수). 프런트: 로그인 시 loadCommRules → 모든 직원 같은 규칙, 실패 시 브라우저 사본→기본값. 규칙 화면 '공유 규칙 v·저장자·시각', 충돌 시 [새로 불러오기].
+  worktree 브랜치(feat/1223-commrules-r)에서 구현·검토 후 main 병합(fd00fc9), 충돌 7곳 양쪽 합침.
+- 남은 점: 유학원(Lv1~5)은 공유 규칙 조회 불가(계약대로 403) — 유학원 화면 커미션 표시가 필요하면 정책 결정 · 8인실 단가 미입력 · 연도별 학비표 화면 기본 연도는 최신 연도.
