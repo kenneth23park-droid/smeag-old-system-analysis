@@ -794,10 +794,12 @@ function mvOpenStudentNew(){
        'PICKUP DATE<i>'+T('(픽업일)','(pickup day)')+'</i>','<input id="snPickDt" class="sn-i sn-pick" type="date" disabled>')
    +rw('Medical History<i>'+T('(건강상태)','(health)')+'</i>',rad('snMedR',[['N',T('없음','None')],['Y',T('있음','Yes')]])+'<input id="snHealthTx" class="sn-i" style="margin-top:4px" placeholder="Medical Condition"><input type="hidden" id="snHealth">',
        'Parents Agreement<i>'+T('(부모님 동의서)','(parental consent)')+'</i>','<span style="color:var(--dim)">not specified</span>')
+   +rw('HEALTH FILE<i>(Google Drive link)</i>',ipt('snDocH','https://drive.google.com/...','url'),'SCORE REPORT<i>(Google Drive link)</i>',ipt('snDocS','https://drive.google.com/...','url')
+       +'<div class="sn-sm">Upload to Google Drive and paste the share link</div>')
    +r1('AGENCY COMMENT','<textarea id="snInfo" class="sn-i"></textarea>')
    +rw('PHONE<i>'+T('(학생 연락처)','(student phone)')+'</i>',ipt('snTel','','tel'),'ADDRESS',ipt('snAddr'))
    +sec('COURSE / DORMITORY')
-   +rw('ROOM',sel('snRLimit','<option value="">::per/room::</option>'+[1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+'room</option>').join('')),
+   +rw('ROOM'+rq,sel('snRLimit','<option value="">::per/room::</option>'+[1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+'room</option>').join('')),
        'PRE PAY<i>'+T('(선불금)','(prepaid)')+'</i>',sel('snPrePay','<option value="">'+T('::PRE PAY(입교전 납부내역)::','::PRE PAY(paid before arrival)::')+'</option>'+['SSP','SSP+VISA','SSP+VISA+Icard','VISA','VISA+Icard','Icard','ETC COMMENT'].map((t,i)=>opt(i+1,t)).join('')))
    +rw('DORMITORY','<span style="color:var(--dim);font-size:12px">'+T('배정 전 — 등록 후 배치도에서 배정','Not assigned — assign on the room board after registration')+'</span>','DORMITORY FEE','<span style="color:var(--dim)">—</span>')
    +rw('CAMPUS CHOICE'+rq,sel('snCampus','<option value="">::CAMPUS::</option>'+CAMP)+sel('snRCampus','<option value="">::DORM CAMPUS::</option>'+CAMP,'margin-top:6px;background:#fff59d;color:#222'),
@@ -962,8 +964,11 @@ function mvOpenStudentNew(){
     if(!d.e_name)miss.push(T('영문 이름','English name'));if(!d.s_gender)miss.push(T('성별','Gender'));
     if(!d.s_campus)miss.push(T('캠퍼스','Campus'));if(courseMissing())miss.push('COURSE CHOICE ('+T('코스·주 수','course · weeks')+')');
     if(!d.s_sdate)miss.push(T('시작일','Start date'));if(!d.s_edate)miss.push(T('종료일','End date'));
+    if(!d.r_limit)miss.push('ROOM ('+T('기숙사 타입·인실','dorm type')+')');   // 3.4 기본값 없음 · 미선택 제출 불가
     if(miss.length){msg(T('필수 칸을 채워 주세요: ','Please fill in: ')+esc(miss.join(', ')),true);return;}
     if(d.s_edate<d.s_sdate){msg(T('종료일이 시작일보다 빠릅니다.','End date is before start date.'),true);return;}
+    const docs=[{kind:'health',url:$('snDocH').value.trim()},{kind:'score',url:$('snDocS').value.trim()}].filter(x=>x.url);   // 3.5
+    if(docs.some(x=>!/^https:\/\/(drive|docs)\.google\.com\//i.test(x.url))){msg(T('서류 링크는 구글 드라이브 공유 링크만 가능합니다 (drive.google.com / docs.google.com).','Document links must be Google Drive share links (drive.google.com / docs.google.com).'),true);return;}
     {const nat=(d.s_nation||'').toLowerCase();d.fee_regist1=String($('snRet').checked?0:(REGF[nat]||100));if(NATFX[nat])d.exchange_rate=String(NATFX[nat].rate);
      if($('snRet').checked&&!(d.comment||'').includes('RE-REGISTRATION'))d.comment=(d.comment?d.comment+'\n':'')+'RE-REGISTRATION'+(ret&&ret.idx?' (prev #'+ret.idx+')':'')+': registration fee waived';}
     busy=true;const b=$('snSave'),orig=b.innerHTML;b.disabled=true;b.style.opacity='.6';b.textContent=T('저장 중…','Saving…');
@@ -976,6 +981,10 @@ function mvOpenStudentNew(){
     }catch(e){r={ok:false,error:'network',message:String((e&&e.message)||e)};}
     busy=false;b.disabled=false;b.style.opacity='';b.innerHTML=orig;
     if(r&&r.ok){try{localStorage.removeItem(MV_STU_DRAFT);}catch(e){}closeSheet();
+      if(docs.length){   // 3.5 서류 링크 — 등록 멱등키에서 파생
+        let dr;try{const res2=await fetch('/api/edit',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({op:'student_docs',sidx:r.s_idx,docs,idem:idem+':docs'})});dr=await res2.json().catch(()=>null);}catch(e){dr=null;}
+        if(!dr||!dr.ok)toast(T('서류 링크 저장 실패','Document links not saved'),T('학생은 등록됐습니다. PC 수정 화면에서 링크를 다시 넣어 주세요.','The student was registered. Re-enter the links in the desktop edit screen.'),false);}
       toast(T('학생 등록 완료','Student registered'),' #'+r.s_idx+' '+(r.e_name||'')+T(' — 목록은 새로고침하면 보입니다.',' — refresh the list to see it.'),true);return;}
     if(r&&r.error==='need_confirm'){
       const list=(r.dups||[]).map(x=>'#'+x.s_idx+' '+esc(x.e_name||'')+(x.k_name?' ('+esc(x.k_name)+')':'')+' · '+esc(x.uhak_id||'-')+' · '+esc(x.s_campus||'')+' · '+esc(x.now_status||'')).join('<br>');
@@ -1539,6 +1548,7 @@ window.M_students=(function(){
     for(var i=0;i<pairs.length;i++){g+='<div class="mv-dk">'+pairs[i][0]+'</div><div class="mv-dv">'+pairs[i][1]+'</div>';}
     g+='</div>';
     g+='<div data-mvlf="'+esc(r[18]||'')+'">'+mvLfBadge(r[18])+'</div>';   // 4.2 현지납부비 미납 배지
+    if(r[18]&&mLv()>=8)g+='<div data-mvdocs="'+esc(r[18])+'" style="margin-top:10px;font-size:13px;color:var(--dim)"></div>';   // 3.5·3.K2 서류 링크·여권(조회)
     if(r[18]){
       g+='<button class="mv-move" data-mvmove="'+esc(r[18])+'" style="margin-top:12px">↔ '+mvT('방이동 · 방배정','Move · assign room')+'</button>';
       g+='<button data-mvinv="'+esc(r[18])+'" style="width:100%;min-height:46px;margin-top:8px;border:1px solid var(--accent);border-radius:var(--r);background:var(--surface);color:var(--accent-ink);font-size:15px;font-weight:700;font-family:inherit;cursor:pointer">🧾 '+mvT('인보이스 발행 · 이력','Invoice publish · history')+'</button>';
@@ -1557,6 +1567,12 @@ window.M_students=(function(){
     var r=rows()[i];if(!r)return;
     var nm=r[2]||r[3]||'학생';
     var sr=openSheet('학생 상세 · '+esc(nm),detailBody(r));
+    if(r[18]&&mLv()>=8)fetch('/api/edit?op=stuextra&sidx='+encodeURIComponent(r[18]),{credentials:'same-origin'}).then(function(x){return x.json();}).then(function(j){
+      var b=document.querySelector('[data-mvdocs="'+String(r[18])+'"]');if(!b||!j||!j.ok)return;
+      var KN={health:mvT('건강상태','HEALTH'),score:mvT('공인성적표','SCORE REPORT')};
+      b.innerHTML='<div><b style="color:var(--text)">PASSPORT</b> '+(j.passport?esc(j.passport):'—')+'</div>'
+        +'<div style="margin-top:4px"><b style="color:var(--text)">DOCUMENTS</b> '+(j.docs&&j.docs.length?j.docs.map(function(d){return '<div><a href="'+esc(d.url)+'" target="_blank" rel="noopener noreferrer">'+esc(KN[d.kind]||d.kind)+'</a> <span>'+esc(String(d.created_at||'').slice(0,10))+'</span></div>';}).join(''):'—')+'</div>';
+    }).catch(function(){});
     // 4.2 연장 학생인데 localfee 조각이 없으면 조용히 받아 배지를 채운다(Lv8+만)
     if(String(r[11]||'').toLowerCase()==='extend'&&!(REAL&&REAL.localfee)&&mLv()>=8)
       mvLiveSync({k:'table',u:'local_fee_unpaid'}).then(function(){var b=document.querySelector('[data-mvlf="'+String(r[18]||'')+'"]');if(b)b.innerHTML=mvLfBadge(r[18]);}).catch(function(){});

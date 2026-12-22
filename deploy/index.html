@@ -4074,12 +4074,12 @@ function openGroupView(id){
   if(window.adminAuthLog)try{window.adminAuthLog('group_view',{g_id:id,name:g.name},'read');}catch(_){}
 }
 // ─── AGENCY PAGE (레거시 유학원 포털 · agency_page.php) ───
-let agencyState={agency:'',year:'2026',month:'',q:'',tab:'list',page:0};
+let agencyState={agency:'',year:'2026',month:'',q:'',tab:'list',page:0,basis:'reg'};   // basis: reg=Registration date · start=Start date (3.K3)
 function agencyStudents(){
   const SF=(REAL&&REAL.studentsFull&&REAL.studentsFull.rows)||[];const s=agencyState;
   let f=SF;
   if(s.agency)f=f.filter(r=>r[0]===s.agency);
-  const dOf=r=>((r[6]||r[7]||'')+'');
+  const dOf=s.basis==='start'?(r=>((r[8]||'')+'')):(r=>((r[6]||r[7]||'')+''));   // 3.K3 기준: 등록일(없으면 출발일) / 시작일
   if(s.year)f=f.filter(r=>dOf(r).slice(0,4)===s.year);
   if(s.month)f=f.filter(r=>dOf(r).slice(5,7)===s.month);
   if(s.q){const q=s.q.toLowerCase();f=f.filter(r=>(''+(r[2]||'')).toLowerCase().includes(q)||(''+(r[3]||'')).includes(s.q));}
@@ -4120,6 +4120,7 @@ R.agency=(m)=>{
       <span style="color:var(--dim);font-size:12.5px">(STUDENTS : <b>${rowsAll.length.toLocaleString()}</b> peoples)</span>
       <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <span style="font-size:11px;color:var(--dim)">SEARCH (${esc(s.year)})</span>
+        <select id="agBasis" class="rs-ctrl" title="${esc(T('검색 기준 날짜','Search by date'))}"><option value="reg" ${s.basis!=='start'?'selected':''}>${T('등록일 기준','Registration date')}</option><option value="start" ${s.basis==='start'?'selected':''}>${T('시작일 기준','Start date')}</option></select>
         <select id="agYear" class="rs-ctrl">${yrOpts}</select>
         <select id="agMonth" class="rs-ctrl">${moOpts}</select>
         <select id="agUhak" class="rs-ctrl" style="max-width:190px">${agOpts}</select>
@@ -4172,10 +4173,15 @@ R.agency=(m)=>{
         ${F('기간(주)',inp('apWeek','예: 4','number'))}
         ${F('시작일',inp('apStart','','date'))}
         ${F('출발일(DEPARTURE)',inp('apDepart','','date')+'<div id="apDepNote" class="note" style="margin-top:5px;font-size:10.5px;line-height:1.45">'+T('출발일 등록은 출발일 일주일전 금요일까지오니 필히 등록바랍니다.','Departure date must be registered by the Friday one week before departure. Please be sure to register.')+'</div>')}
-        ${F('희망 객실(DORM)',inp('apDorm','예: 3인실'))}
+        ${F(T('기숙사 타입(DORM)','DORM TYPE')+' <span style="color:var(--female)">★</span>',`<select id="apDorm" class="rs-ctrl" style="width:100%"><option value="">::per/room::</option>${[1,2,3,4,5].map(n=>`<option value="${n}room">${n}room</option>`).join('')}</select>`)}
       </div>
       <div style="margin-top:12px">${F(T('코멘트(COMMENT)','COMMENT'),`<textarea id="apComment" class="rs-ctrl" rows="2" style="width:100%"></textarea>`)}
         <div id="apMultiNote" class="note" style="margin-top:5px;font-size:11px;line-height:1.45">${T('여러 캠퍼스에 등록하는 경우 캠퍼스별 코스·기간을 코멘트에 적어 주세요.','If registering for more than one campus, please write each campus with its course and period in the comment.')}</div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
+        ${F(T('건강상태 파일 (구글 드라이브 링크)','HEALTH CONDITION FILE (Google Drive link)'),inp('apDocHealth','https://drive.google.com/...','url'))}
+        ${F(T('공인성적표 (구글 드라이브 링크)','OFFICIAL SCORE REPORT (Google Drive link)'),inp('apDocScore','https://drive.google.com/...','url'))}
+      </div>
+      <div class="note" style="margin-top:5px;font-size:11px;line-height:1.45">${T('구글 드라이브에 올린 뒤 공유 링크를 붙여 넣으세요 (drive.google.com / docs.google.com).','Upload to Google Drive and paste the share link (drive.google.com / docs.google.com).')}</div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
         <button class="btn" id="agApplyReset">초기화</button>
         <button class="btn primary" id="agApplySubmit">＋ 등록신청</button>
@@ -4205,9 +4211,10 @@ R.agency=(m)=>{
       ${tab('myinfo','MY INFORMATION')}
       ${tab('list','STUDENT LIST')}
       ${tab('apply','APPLICATION(등록신청)')}
+      ${tab('howto','How to Register Students')}
       <a class="ag-tab" data-tab="logout" style="color:var(--female)">LOG OUT</a>
     </div>
-    <div class="agency-main">${s.tab==='apply'?applyView:(s.tab==='myinfo'?myInfo:listView)}</div>
+    <div class="agency-main">${s.tab==='apply'?applyView:(s.tab==='myinfo'?myInfo:(s.tab==='howto'?agencyHowTo():listView))}</div>
   </div>
   <div class="note" style="margin-top:12px">${REAL&&REAL.studentsFull?REALBADGE+' ':''}레거시 <span class="mono">agency_page.php</span> 유학원 포털 재현 — 학생 <b>등록조회(STUDENT LIST)</b> · <b>등록신청(APPLICATION)</b> · 유학원(UHAK ID)·연도·월·이름 검색 · 실 MySQL <span class="mono">student_info.uhak_id</span> 기준.</div>`;};
 
@@ -4217,6 +4224,7 @@ function wireAgency(root){
     agencyState.tab=t;agencyState.page=0;renderMain();});
   const s=agencyState;
   const y=root.querySelector('#agYear');if(y)y.onchange=()=>{s.year=y.value;s.page=0;renderMain();};
+  const bs=root.querySelector('#agBasis');if(bs)bs.onchange=()=>{s.basis=bs.value==='start'?'start':'reg';s.page=0;renderMain();};
   const mo=root.querySelector('#agMonth');if(mo)mo.onchange=()=>{s.month=mo.value;s.page=0;renderMain();};
   const ua=root.querySelector('#agUhak');if(ua)ua.onchange=()=>{s.agency=ua.value;s.page=0;renderMain();};
   const nm=root.querySelector('#agName');const run=()=>{if(nm){s.q=nm.value;s.page=0;renderMain();}};
@@ -4281,6 +4289,11 @@ function wireAgency(root){
     if(!depart){toast('입력 필요','출발일을 입력하세요',false);return;}
     if(!campus){toast(T('입력 필요','Required'),T('캠퍼스를 고르세요','Select a campus'),false);return;}
     if(!course){toast(T('입력 필요','Required'),T('연수코스를 고르세요','Select a course'),false);return;}
+    if(!dorm){toast(T('입력 필요','Required'),T('기숙사 타입(인실)을 고르세요','Select a dorm type (persons per room)'),false);const de=root.querySelector('#apDorm');if(de)de.focus();return;}
+    // 3.5 서류 링크(선택) — 구글 드라이브 공유 링크만
+    const docH=val('apDocHealth'),docS=val('apDocScore');
+    for(const [u,lb] of [[docH,T('건강상태 파일','Health condition file')],[docS,T('공인성적표','Official score report')]])
+      if(u&&!isDriveUrl(u)){toast(T('링크 확인','Check the link'),lb+': '+T('구글 드라이브 공유 링크만 가능합니다 (drive.google.com / docs.google.com).','Google Drive share links only (drive.google.com / docs.google.com).'),false);return;}
     const courseNm=(apCourse&&apCourse.selectedOptions[0]&&apCourse.selectedOptions[0].textContent)||course;
     const box=root.querySelector('#apConfirm');
     box.innerHTML=`<div style="background:var(--accent-weak);border:1px solid var(--accent);border-radius:8px;padding:11px 13px;font-size:13px">
@@ -4288,7 +4301,16 @@ function wireAgency(root){
       <span style="color:var(--dim);font-size:12px">신청 시 <b>승인 대기(waiting)</b> 상태로 STUDENT LIST에 즉시 등재됩니다.</span>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:9px"><button class="btn" id="apNo">취소</button><button class="btn primary" id="apYes">확인·등록</button></div></div>`;
     box.querySelector('#apNo').onclick=()=>{box.innerHTML='';};
-    box.querySelector('#apYes').onclick=()=>{
+    const docIdem=editIdem('apdocs');   // 이 확인창 1회 = 멱등키 1개(더블클릭·재전송 중복 방지)
+    box.querySelector('#apYes').onclick=async(ev)=>{
+      const yb=ev.currentTarget;if(yb.disabled)return;yb.disabled=true;
+      if(docH||docS){   // 서류 링크 먼저 저장(실패하면 신청 진행 안 함 → 다시 확인 가능)
+        yb.innerHTML='<span class="spin"></span> '+T('저장 중…','Saving…');
+        const r=await editPost({op:'student_docs',sidx:null,ref:uhak+' · '+en+' · '+depart,
+          docs:[{kind:'health',url:docH},{kind:'score',url:docS}].filter(d=>d.url),idem:docIdem});
+        if(!r||!r.ok){yb.disabled=false;yb.innerHTML=T('확인·등록','Confirm');
+          toast(T('서류 링크 저장 실패','Document links not saved'),esc((r&&r.message)||T('알 수 없는 오류','Unknown error')),false);return;}
+      }
       // 종료일 = 시작일 + 기간(주)*7 - 1일
       let end='';const wk=parseInt(week)||0;
       if(/^\d{4}-\d\d-\d\d$/.test(start)&&wk>0){const d=new Date(start+'T00:00:00');d.setDate(d.getDate()+wk*7-1);end=_ymd(d);}
@@ -4310,6 +4332,25 @@ function wireAgency(root){
     if(apCourse)apCourseFill();
     const apNote=root.querySelector('#apDepNote');if(apNote){apNote.textContent=T('출발일 등록은 출발일 일주일전 금요일까지오니 필히 등록바랍니다.','Departure date must be registered by the Friday one week before departure. Please be sure to register.');apNote.style.color='';apNote.style.fontWeight='';}};
 }
+function isDriveUrl(u){return /^https:\/\/(drive|docs)\.google\.com\//i.test(String(u||'').trim());}   // 3.5 서류 링크 허용 도메인(서버 DRIVE_RE 와 동일)
+// 3.8/3.9 유학원 포털 'How to Register Students' — 최신 영어 안내 한 페이지(2012 PDF·한국어판·PDF 프린터 링크 없음)
+function agencyHowTo(){
+  const st=(n,t,b)=>`<li style="margin:0 0 12px"><b style="color:var(--accent-ink)">${n}. ${t}</b><div style="margin-top:3px;line-height:1.55">${b}</div></li>`;
+  return `<div class="card pad"><b style="color:var(--accent-ink)">📘 How to Register Students</b>
+    <div style="color:var(--dim);font-size:12px;margin-top:4px">SMEAG Agency Portal · registration guide (latest English edition)</div>
+    <ol style="margin:14px 0 0;padding-left:20px;font-size:13px">
+      ${st(1,'Log in','Log in to the SMEAG agency portal with the agency ID and password issued by SMEAG. Your page opens at <b>MY PAGE</b>.')}
+      ${st(2,'Open APPLICATION','Click <b>APPLICATION</b> in the left menu to open the registration form.')}
+      ${st(3,'Fill in the required fields',`Student English name (as in the passport), sex, passport birth date and nationality, then:<ul style="margin:6px 0 0;padding-left:18px">
+        <li><b>Campus first, then course</b> — the course list shows only the courses offered at the selected campus.</li>
+        <li><b>Dorm type</b> (persons per room) — there is no default; you must choose one.</li>
+        <li><b>Start date and period</b> (weeks), and the <b>departure date</b>. The departure date must be registered by the Friday one week before departure.</li></ul>`)}
+      ${st(4,'More than one campus?','Register the first campus in the form and write the other campus(es) with course and period in the <b>COMMENT</b> box.')}
+      ${st(5,'Health condition file & official score report','Upload the files to <b>Google Drive</b>, set sharing to “Anyone with the link”, and paste the share links (drive.google.com / docs.google.com) into the two link fields.')}
+      ${st(6,'Submit and check the invoice','Press the <b>＋ Apply (등록신청)</b> button and confirm. The student appears in <b>STUDENT LIST</b> as waiting for approval. Check the invoice once SMEAG has confirmed the registration.')}
+      ${st(7,'Flight information','Flight and pick-up details are entered by <b>SMEAG</b>. Send the student’s flight details to your SMEAG manager.')}
+    </ol>
+    <div class="note" style="margin-top:6px">Questions: contact your SMEAG agency manager.</div></div>`;}
 function sessionUser(){try{return (JSON.parse(sessionStorage.getItem('smeag_admin_session')||'null')||{}).username;}catch(e){return null;}}
 
 // 항공정보·픽업시간 등록(출발일 7일 전까지) — 마감 지나면 비활성 + 안내메세지
@@ -9578,10 +9619,12 @@ function openStudentNew(){
        'PICKUP DATE<br><i>(픽업일)</i>','<input id="snPickDt" class="smi-i smi-pick smi-locked" type="date" disabled title="'+esc(T('출발일과 같음','Same as departure'))+'">')
    +rw('Medical History<br><i>(건강상태)</i>',rad('snMedR',[['N','없음'],['Y','있음']])+' <input id="snHealthTx" class="smi-i" style="margin-top:4px" placeholder="Medical Condition">'
        +'<input type="hidden" id="snHealth">','Parents Agreement<br><i>(부모님 동의서)</i>','<span style="color:var(--dim)">not specified</span>')
+   +rw('HEALTH FILE<br><i>(Google Drive link)</i>',ipt('snDocH','https://drive.google.com/...','url'),'SCORE REPORT<br><i>(Google Drive link)</i>',ipt('snDocS','https://drive.google.com/...','url')
+       +'<div style="font-size:11px;color:var(--dim);margin-top:3px">Upload to Google Drive and paste the share link</div>')
    +rw('AGENCY COMMENT','<textarea id="snInfo" class="smi-ta" rows=2></textarea>',null)
    +rw('PHONE<br><i>(학생 연락처)</i>',ipt('snTel'),'ADDRESS',ipt('snAddr'))
    +sec('COURSE / DORMITORY')
-   +rw('ROOM',sel('snRLimit','<option value="">::per/room::</option>'+[1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+'room</option>').join('')),
+   +rw('ROOM'+rq,sel('snRLimit','<option value="">::per/room::</option>'+[1,2,3,4,5].map(n=>'<option value="'+n+'">'+n+'room</option>').join('')),
        'PRE PAY<br><i>(선불금)</i>',sel('snPrePay','<option value="">::PRE PAY(입교전 납부내역)::</option><option value="1">SSP</option><option value="2">SSP+VISA</option><option value="3">SSP+VISA+Icard</option><option value="4">VISA</option><option value="5">VISA+Icard</option><option value="6">Icard</option><option value="7">ETC COMMENT</option>'))
    +rw('DORMITORY','<span style="color:var(--dim)">'+T('배정 전 — 등록 후 배치도에서 배정','Not assigned — assign on the room board after registration')+'</span>','DORMITORY FEE','<span id="snDormFee" style="color:var(--dim)">—</span>')
    +rw('CAMPUS CHOICE'+rq,'<div class="smi-fl">'+sel('snCampus','<option value="">::CAMPUS::</option>'+snCampusOpts())
@@ -9823,8 +9866,11 @@ function openStudentNew(){
     const d=read();
     const miss=[];if(!d.e_name)miss.push(T('영문 이름','English name'));if(!d.s_gender)miss.push(T('성별','Gender'));
     if(!d.s_campus)miss.push(T('캠퍼스','Campus'));if(courseMissing())miss.push('COURSE CHOICE ('+T('코스·주 수','course · weeks')+')');if(!d.s_sdate)miss.push(T('시작일','Start date'));if(!d.s_edate)miss.push(T('종료일','End date'));
+    if(!d.r_limit)miss.push('ROOM ('+T('기숙사 타입·인실','dorm type')+')');   // 3.4 기본값 없음 · 미선택 제출 불가
     if(miss.length){msg(T('필수 칸을 채워 주세요: ','Please fill in: ')+esc(miss.join(', ')),true);return;}
     if(d.s_edate<d.s_sdate){msg(T('종료일이 시작일보다 빠릅니다.','End date is before start date.'),true);return;}
+    const docs=[{kind:'health',url:$('snDocH').value.trim()},{kind:'score',url:$('snDocS').value.trim()}].filter(x=>x.url);   // 3.5
+    if(docs.some(x=>!isDriveUrl(x.url))){msg(T('서류 링크는 구글 드라이브 공유 링크만 가능합니다 (drive.google.com / docs.google.com).','Document links must be Google Drive share links (drive.google.com / docs.google.com).'),true);return;}
     // 자동 계산된 조건을 함께 저장(입학금·수업료·기숙사비·센터납부 환율·재등록 표시)
     if(lastEst){d.fee_regist1=String(lastEst.reg);if(lastEst.tuiOk)d.fee_class1=String(lastEst.tui);if(lastEst.dormOk)d.fee_dorm1=String(lastEst.dorm);
       if(lastEst.fx)d.exchange_rate=String(lastEst.fx.rate);}
@@ -9842,6 +9888,9 @@ function openStudentNew(){
       const row=[d.uhak_id||'',(d.s_nation||'').toLowerCase(),r.e_name||d.e_name,d.k_name||'',d.s_age||'',d.s_gender,today,d.s_departure||'',
         d.s_sdate,d.s_edate,d.course_info_week||'','normal',d.course_info||'','',(d.s_campus||'').toUpperCase(),d.s_flight||'','',d.s_jumin||'',r.s_idx];
       stuPin(row);
+      if(docs.length){   // 3.5 서류 링크 — 등록 멱등키에서 파생(같은 등록 재전송 = 같은 키)
+        const dr=await editPost({op:'student_docs',sidx:r.s_idx,docs,idem:idem+':docs'});
+        if(!dr||!dr.ok)toast(T('서류 링크 저장 실패','Document links not saved'),T('학생은 등록됐습니다. 수정 화면에서 링크를 다시 넣어 주세요.','The student was registered. Re-enter the links in the edit screen.')+' '+esc((dr&&dr.message)||''),false);}
       const SFr=REAL&&REAL.studentsFull&&REAL.studentsFull.rows;
       if(SFr&&!SFr.some(x=>''+x[18]===''+r.s_idx))SFr.unshift(row);
       if(document.getElementById('stdBody')){stdState.page=0;paintStd();const tw=document.querySelector('#stdBody .twrap');if(tw)tw.scrollTop=0;}
@@ -10806,6 +10855,9 @@ function openStudentEdit(row,act){
       ${rw('DEPARTURE DATE',ipt(g(7),'date')+' <button class="btn xs">PERIOD CALC</button>','PICKUP SCHEDULE<br><i>(AIRLINE INFO)</i>',`<div class="smi-fl"><input id="smiFlight" class="smi-i smi-pick" placeholder="예 PR489 01:15am(8day) — 등록 가능" value="${esc(flight)}"><button class="btn xs" id="smiFlightLive" title="편명 실시간 조회">🔄 실시간</button></div>${flightPrev?`<div class="smi-prev">변경전: <b>${esc(flightPrev)}</b></div>`:''}<div id="smiFlightMsg" class="smi-flmsg"></div>`)}
       ${rw('PERIOD<br><i>입/퇴실일 변경시 기숙사 재설정 필수</i>',`<input id="smiSd" class="smi-i" type=date value="${g(8)}"> ~ <input id="smiEd" class="smi-i" type=date value="${g(9)}"> &nbsp;(<select id="smiWk" class="smi-i" style="width:76px;display:inline-block">${Array.from({length:52},(_,i)=>`<option value="${i+1}"${i+1===wk?' selected':''}>${i+1}</option>`).join('')}</select> weeks)`,'PICKUP DATE<br><i>(픽업일)</i>',`<input class="smi-i smi-pick" type=date value="${esc(pick)}">`)}
       ${rw('Medical History<br><i>(건강상태)</i>',`${radio('smiMed','없음',true)} ${radio('smiMed','있음',false)} <span style="color:var(--dim);font-size:11px">Medical Condition: not specified</span>`,'Parents Agreement<br><i>(부모님 동의서)</i>','<span style="color:var(--dim)">not specified</span>')}
+      ${rwW('DOCUMENTS<br><i>(Google Drive links)</i>',`<div id="smiDocs" style="font-size:12px;margin-bottom:5px;color:var(--dim)">—</div>
+        <div class="smi-fl"><input id="smiDocH" class="smi-i" type="url" placeholder="HEALTH FILE — https://drive.google.com/..." autocomplete="off"><input id="smiDocS" class="smi-i" type="url" placeholder="SCORE REPORT — https://drive.google.com/..." autocomplete="off"></div>
+        <div style="font-size:11px;color:var(--dim);margin-top:3px">Upload to Google Drive and paste the share link</div>`)}
       ${rw('AGENCY COMMENT',`<textarea class="smi-ta" rows=2></textarea>`,null)}
       ${sec('COURSE / DORMITORY')}
       ${rw('ROOM',sel(['1room','2room','3room','4room'],'2room','smiRoomType'),'PRE PAY<br><i>(선불금)</i>',sel(['::PRE PAY(입교전 납부내역)::'],''))}
@@ -11522,6 +11574,22 @@ function openStudentEdit(row,act){
   const passEl=ov.querySelector('#smiPass'),passChk=ov.querySelector('#smiPassChk');
   const chkPass=()=>{const r=validatePassport(passEl.value);passChk.textContent=(r.ok?'✓ ':'✗ ')+r.msg;passChk.className='smi-chk '+(r.ok?'ok':'bad');};
   if(passEl){passEl.addEventListener('input',chkPass);chkPass();}
+  // 3.K2·3.5 여권번호(오버레이 우선)·서류 링크 불러오기 — 직원 전용(유학원 계정은 조회 안 함)
+  const xSidx=/^\d+$/.test(String(row[18]||'').trim())?String(row[18]).trim():'';
+  ov._passOrig=passEl?passEl.value:'';
+  const docsPaint=(list,err)=>{const b=ov.querySelector('#smiDocs');if(!b)return;
+    if(err){b.textContent=err;return;}
+    if(!list||!list.length){b.textContent=T('등록된 서류 링크 없음','No document links yet');return;}
+    const KN={health:T('건강상태','HEALTH'),score:T('공인성적표','SCORE REPORT')};
+    b.innerHTML=list.map(d=>'<div><b>'+esc(KN[d.kind]||d.kind)+'</b> · <a href="'+esc(d.url)+'" target="_blank" rel="noopener noreferrer">'+esc(String(d.url).slice(0,70))+(String(d.url).length>70?'…':'')+'</a>'
+      +' <span style="color:var(--dim)">'+esc(String(d.created_at||'').slice(0,10))+(d.created_by?' · '+esc(d.created_by):'')+'</span></div>').join('');};
+  if(xSidx&&!isAgencyAcct())fetch('/api/edit?op=stuextra&sidx='+encodeURIComponent(xSidx),{credentials:'same-origin'}).then(r=>r.json()).then(j=>{
+    if(!j||!j.ok||!document.body.contains(ov)){docsPaint(null,'—');return;}
+    const touched=passEl&&passEl.value!==ov._passOrig;   // 불러오기 전에 직원이 이미 고쳤으면 입력값 유지
+    if(passEl&&j.passport&&!touched){passEl.value=j.passport;chkPass();}
+    ov._passOrig=j.passport||'';
+    docsPaint(j.docs);}).catch(()=>docsPaint(null,'—'));
+  else docsPaint(null,xSidx?'—':T('학생 번호 없음 — 저장 후 표시','No student number — shown after saving'));
   // 항공정보 실시간 조회(온디맨드 스캐폴드 — 무료 API 키 설정 시 실제 조회)
   const liveBtn=ov.querySelector('#smiFlightLive'),flMsg=ov.querySelector('#smiFlightMsg');
   if(liveBtn)liveBtn.onclick=()=>{const fl=(ov.querySelector('#smiFlight').value||'').trim();
@@ -11579,6 +11647,32 @@ function openStudentEdit(row,act){
       row[8]=sd.value;row[9]=ed.value;row[10]=wkS.value;ov._perOrig=perNow;ov._perIdem=null;   // 목록 행도 즉시 반영
       if(document.getElementById('stdBody')&&typeof paintStd==='function')try{paintStd();}catch(_){}
       perMsg=' · PERIOD '+sd.value+' ~ '+ed.value+' ('+wkS.value+'w)'+(r.dates_changed?T(' — ⚠ 기숙사 재설정 필요',' — ⚠ dorm reassignment needed'):'');}
+    // 3.K2 여권번호 — 바뀐 경우에만 /api/edit op:'student_passport'(app.student_passport 오버레이, 멱등·감사로그)
+    // 3.5 서류 링크 — 입력한 경우에만 op:'student_docs'. 유학원 계정은 저장 권한 없음(직원 전용).
+    if(!isAgencyAcct()){
+      const pv=passEl?passEl.value.trim().toUpperCase():'';const pNow=(pv==='0'?'':pv);const pOrig=(ov._passOrig==='0'?'':String(ov._passOrig||'').toUpperCase());
+      const dH=(ov.querySelector('#smiDocH')||{}).value||'',dS=(ov.querySelector('#smiDocS')||{}).value||'';
+      const docs=[{kind:'health',url:dH.trim()},{kind:'score',url:dS.trim()}].filter(x=>x.url);
+      const passChanged=pNow!==pOrig;
+      if(passChanged&&pNow&&!validatePassport(pNow).ok){toast(T('저장 안 됨','Not saved'),T('여권번호 형식을 확인하세요 (영문·숫자 6~9자).','Check the passport number (6–9 letters/digits).'),false);return;}
+      if(docs.some(x=>!isDriveUrl(x.url))){toast(T('저장 안 됨','Not saved'),T('서류 링크는 구글 드라이브 공유 링크만 가능합니다.','Document links must be Google Drive share links.'),false);return;}
+      if((passChanged||docs.length)&&!invSidx){toast(T('저장 안 됨','Not saved'),T('학생 번호(s_idx)를 찾지 못해 여권번호·서류 링크를 저장할 수 없습니다.','Student number (s_idx) not found — passport / document links cannot be saved.'),false);return;}
+      if(passChanged||docs.length){
+        if(ov._xBusy)return;
+        const btn=ov.querySelector('#smiSave'),orig=btn.innerHTML;ov._xBusy=true;   // await 뒤라 ev.currentTarget 은 nullbtn.disabled=true;btn.innerHTML='<span class="spin"></span> '+T('저장 중…','Saving…');
+        const xKey=pNow+'|'+docs.map(x=>x.kind+'='+x.url).join('|');
+        if(!ov._xIdem||ov._xIdemFor!==xKey){ov._xIdem=editIdem('stux');ov._xIdemFor=xKey;}   // 같은 값 재클릭 = 같은 키
+        let err='';
+        if(passChanged){const r=await editPost({op:'student_passport',sidx:+invSidx,passport:pNow,idem:ov._xIdem+':pp'});
+          if(!r||!r.ok)err=T('여권번호','Passport')+': '+((r&&r.message)||T('알 수 없는 오류','Unknown error'));
+          else{ov._passOrig=pNow;perMsg+=' · PASSPORT '+(pNow||T('(삭제)','(cleared)'));}}
+        if(!err&&docs.length){const r=await editPost({op:'student_docs',sidx:+invSidx,docs,idem:ov._xIdem+':docs'});
+          if(!r||!r.ok)err=T('서류 링크','Document links')+': '+((r&&r.message)||T('알 수 없는 오류','Unknown error'));
+          else{perMsg+=' · DOCS +'+(r.added!=null?r.added:docs.length);['#smiDocH','#smiDocS'].forEach(q=>{const e2=ov.querySelector(q);if(e2)e2.value='';});}}
+        ov._xBusy=false;btn.disabled=false;btn.innerHTML=orig;
+        if(err){toast(T('저장 실패','Save failed'),esc(err),false);return;}
+        ov._xIdem=null;}
+    }
     if(window.adminAuthLog)try{window.adminAuthLog('student_'+act+'_save',{name:row[2]||row[3],room:row[13]},'update');}catch(_){}
     toast(`${actLbl} 저장 완료`,`${row[2]||row[3]||'학생'} · ${row[13]||''}${perMsg}`,true);close();};
 }
