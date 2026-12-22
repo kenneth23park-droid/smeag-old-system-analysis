@@ -284,7 +284,32 @@ const MVPARTS_URL={
 const MVPARTS_LG5={
   'student_list_pay.php':['students','agencies'], 'student_list3_en1.php':['students','courses','agencies'],
   'uhak_agency_list2.php':['agencies'], 'uhak_agency_exit_list.php':['agencies'], 'room_list-rey.php':['rooms'],
+  // 재학생 통계 6종(2026-12-22) — 데스크톱 enrolledToday 와 같은 기준(오늘 기준 재학 + NORMAL·EXTEND·HOLDING·HOLDINGUSE)
+  'student_population.php':['students'], 'student_population2.php':['students'], 'student_present2.php':['students'],
+  'student_present2-rey.php':['students'], 'student_present2-sparta.php':['students'], 'student_present2-capital.php':['students'],
 };
+const MV_STAT_ACTIVE=['normal','extend','holding','holdinguse'];
+function mvStatToday(){return new Date(Date.now()+8*3600e3).toISOString().slice(0,10);} // Asia/Manila
+function mvCampNorm(c){c=String(c||'').toUpperCase();
+  return (c.indexOf('ENCANTO')>=0||c.indexOf('SPARTA')>=0)?'ENCANTO':c.indexOf('CLASSIC')>=0?'CLASSIC':c.indexOf('CAPITAL')>=0?'CAPITAL':'기타';}
+function mvEnrolledToday(sf,campus){const t=mvStatToday(),ok=d=>/^\d{4}-\d\d-\d\d$/.test(d||'');
+  return (sf||[]).filter(r=>{if(MV_STAT_ACTIVE.indexOf(String(r[11]||'').toLowerCase())<0)return false;
+    if(!ok(r[8])||!ok(r[9])||r[8]>t||r[9]<t)return false;return !campus||mvCampNorm(r[14])===campus;});}
+function mvStatBasis(){const t=mvStatToday();return mvT('집계 기준: '+t+' 기준 재학(시작일 ≤ 오늘 ≤ 종료일) · NORMAL·EXTEND·HOLDING·HOLDINGUSE · 현재 캠퍼스',
+  'Basis: enrolled as of '+t+' (start ≤ today ≤ end) · NORMAL·EXTEND·HOLDING·HOLDINGUSE · current campus');}
+function mvStatTable(url,sf){
+  const L=mvEnrolledToday(sf,{'student_present2-sparta.php':'ENCANTO','student_present2-capital.php':'CAPITAL'}[url]||'');
+  if(url==='student_population.php'||url==='student_population2.php'||url==='student_present2.php'){
+    const NATS=['KOR','CHI','JAP','TWA','VTN','THA','RUS','MGL','OM','ETC'],C=['ENCANTO','CLASSIC','CAPITAL','기타'],M={};
+    NATS.forEach(n=>{M[n]={};C.forEach(c=>M[n][c]=0);});
+    L.forEach(r=>{let n=String(r[1]||'').toUpperCase();if(NATS.indexOf(n)<0)n='ETC';M[n][mvCampNorm(r[14])]++;});
+    const rows=NATS.map(n=>[n].concat(C.map(c=>M[n][c])).concat([C.reduce((x,c)=>x+M[n][c],0)]));
+    const tot=['TOTAL'];for(let i=1;i<=C.length+1;i++)tot.push(rows.reduce((x,r)=>x+r[i],0));rows.push(tot);
+    return {cols:['NAT'].concat(C.map(c=>c==='기타'?'ETC':c)).concat(['TOTAL']),rows:rows.map(r=>r.map(String)),basis:mvStatBasis()};}
+  L.sort((a,b)=>(mvCampNorm(a[14])+(a[1]||'')+(a[2]||'')).localeCompare(mvCampNorm(b[14])+(b[1]||'')+(b[2]||'')));
+  return {cols:['NAME','CAMPUS','NAT','KOR','SEX','START','END','WEEK','STATUS','AGENCY','ROOM'],
+    rows:L.map(r=>[r[2]||r[3],mvCampNorm(r[14]),String(r[1]||'').toUpperCase(),r[3],r[5],r[8],r[9],r[10]?r[10]+'w':'',String(r[11]||'').toUpperCase(),r[0],r[13]||'']),
+    basis:mvStatBasis()+' · '+mvT('재학생 ','Enrolled ')+L.length};}
 function mvLg5Table(url){
   if(!MVPARTS_LG5[url]||typeof REAL==='undefined'||!REAL)return null;
   const sf=(REAL.studentsFull&&REAL.studentsFull.rows)||null, ags=REAL.agencies||null;
@@ -292,6 +317,7 @@ function mvLg5Table(url){
   const agN=v=>agName[String(v||'').toLowerCase()]||v||'';
   const cName={};((REAL.courses&&REAL.courses.rows)||[]).forEach(r=>{cName[String(r.idx)]=r.en||r.ko||('#'+r.idx);});
   const cN=c=>cName[String(c)]||c;
+  if(/^student_population2?\.php$|^student_present2(-rey|-sparta|-capital)?\.php$/.test(url))return sf?mvStatTable(url,sf):null;
   const PAY={Y:'PAID',N:'NOT PAID',X:'INSTALL',R:'RETURN'},CH={account:'ACCOUNT',center:'CENTER'};
   const ymd=s=>/^\d{4}-\d\d-\d\d$/.test(String(s||''));
   const addD=(s,n)=>{const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
@@ -912,7 +938,6 @@ const MENU=[
     {k:'table',t:'STDNT STATUS',u:'student_present2.php'},
     {k:'table',t:'STDNT Fullsize',u:'student_present2-rey.php'},
     {k:'table',t:'STDNT Encanto',u:'student_present2-sparta.php'},
-    {k:'table',t:'STDNT Classic',u:'student_present2-classic.php'},
     {k:'table',t:'STDNT Capital',u:'student_present2-capital.php'},
     {k:'table',t:'REGISTER STATS',u:'student_register.php'},
     {k:'table',t:'GAC BOARD',u:'bbs/board.php?bo_table=office_GAC'},
@@ -2792,6 +2817,7 @@ window.M_table = (function(){
         '<div class="mv-tbl-title">'+esc(S.title)+'</div>'+
         '<div class="mv-tbl-sub"><b class="mv-tbl-count">'+S.rows.length.toLocaleString()+'</b> rows · '+
           S.cols.length+' cols · <span style="opacity:.75">'+esc(S.url)+'</span></div>'+
+        (tbl.basis?'<div class="mv-tbl-sub" style="font-size:11px">'+esc(tbl.basis)+'</div>':'')+
       '</div>'+
       '<div class="mv-tbl-search"><input type="search" data-q inputmode="search" '+
         'placeholder="검색 (모든 컬럼 · search all columns)" autocomplete="off" autocapitalize="off" spellcheck="false">'+
