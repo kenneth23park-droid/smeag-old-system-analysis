@@ -1314,3 +1314,12 @@
 - 속도: roomstat 예약 구간을 MV(app.mv_room_reserve_seg)로, index.html 의 1.1MB REAL 스냅샷 제거. 아카데믹 팀 조사 결과는 docs/ACADEMIC_TEAM_PAGES_2026-12-23.md (Lv6 계정은 jeff 하나, 2023-07 이후 로그인 없음).
 - 라이브 검증(Playwright): master·admin1·subadmin·manager 계정으로 허용 메뉴(81/77/77/75)를 전부 열어 봄. 렌더 오류·페이지 오류 0건, 모바일 오류 0건, Lv8 이상은 로그인 시 미배정 학생 팝업이 뜸.
   - Lv7 manager 는 학생 데이터 권한이 없어 팝업이 뜨지 않음.
+
+### 2026-12-23 코스 관리(요구 2·3·6) + 커미션 교육 문서 기준 — 병렬 구현
+- DB(라이브 적용, migration/schema/courses_app_20261223.sql): app.course_info(신규 900,000,001~)·course_info_ovr(과거 코스 이름·순서·YES/NO 덮어쓰기)·합친 뷰 app.v_course_info,
+  app.course_centers(코스↔센터 N:M, 시드 = legacy s_campus + 12-22 보정 6건; 코스 글자 C=CAPITAL ≠ 센터 코드 C=CLASSIC 주의), RPC app.course_save(생성·수정·캠퍼스·연도별 국가 단가, YES/NO 는 학비표 active 동기화).
+- API: GET op=courses_admin(Lv8), POST op=course_save(Lv9). data.js legacy.course_info → app.v_course_info, courses 행에 centers 배열, 스키마 :s9. price_save 는 빠진 키를 현재 값으로 채움(일괄 단가가 다른 칸·active 를 덮지 않게).
+- 데스크톱: COURSE LIST = 관리 화면(＋코스 추가·수정 폼, 캠퍼스 체크, YES/NO 토글, 순서 ▲▼, 국가별 1주 단가, 일괄 % 인상/더하기/맞춤 → price_save 1회, NO 코스 기본 숨김). 등록·수정·변경환불 코스 선택에서 NO 숨김, 학생 기존 코스는 이름으로 표시. 캠퍼스별 코스 필터 = course_centers 기준(없으면 COURSE_CAMPUS_FIX 폴백).
+- 모바일: 신규 등록 코스 필터 centers 기준·NO 숨김·옛 폴백 목록 정리.
+- 커미션(사용자 결정 12-23): COMM_DEFAULT v4 = 나라 정율 30% · 입학금 한국 100%/그 외 30% · 기준액 수업료+기숙사비(호텔 10,000¥ 커미션 없음은 기숙사 제외). 계약율 35%·정액·SME 0 유지. 저장본은 v4 로 일괄 교체.
+- 남은 점: 커미션 규칙 DB 저장(현재 브라우저별) · 학비표 화면 active 와 코스 YES/NO 수동 불일치 가능 · ▲▼ 순서 교환은 2회 저장(비트랜잭션).
