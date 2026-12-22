@@ -235,27 +235,45 @@ async function loadRoomstat(q, month) {
   // 같은 커넥션이라 순차 실행(pg 클라이언트는 동시 쿼리 미지원)
   const cats = await q(`select g_idx, coalesce(g_name,'') g_name, coalesce(g_type,'C') g_type, coalesce(bldg_type,'') bldg_type
          from app.v_room_category where g_display='Y' order by coalesce(g_order,9999), g_idx`);
-  const beds = await q(`select ri.g_idx, ri.i_idx, coalesce(ri.i_name,'') i_name, coalesce(ri.i_limit,0) i_limit,
+  // 1.2 속도: v_room_* 는 legacy∪app UNION 뷰라 플래너가 행수를 2로 오추정 → 중첩루프(89만 행 비교, 96ms).
+  //   각 뷰를 먼저 MATERIALIZED 로 잘라 해시조인시키면 같은 결과가 4ms.
+  const beds = await q(`with ri as materialized (select i_idx, g_idx, i_name, i_limit from app.v_room_info where i_state = 'Y'),
+              rl as materialized (select i_idx, r_idx, r_num from app.v_room_list where r_state = 'Y'),
+              rc as materialized (select g_idx, g_order from app.v_room_category where g_display = 'Y')
+       select ri.g_idx, ri.i_idx, coalesce(ri.i_name,'') i_name, coalesce(ri.i_limit,0) i_limit,
               rl.r_idx, coalesce(rl.r_num,0) r_num
-         from app.v_room_info ri
-         join app.v_room_list rl on rl.i_idx = ri.i_idx and rl.r_state = 'Y'
-         join app.v_room_category rc on rc.g_idx = ri.g_idx and rc.g_display = 'Y'
-        where ri.i_state = 'Y'
+         from ri
+         join rl on rl.i_idx = ri.i_idx
+         join rc on rc.g_idx = ri.g_idx
         order by coalesce(rc.g_order,9999), ri.i_idx, rl.r_num, rl.r_idx`);
-  // 예약: 일자행(room_reserve)을 예약단위(ri_idx)로 압축 → 구간 세그먼트. 이름은 별도 조회로 매핑.
-  const segs = await q(`select rr.r_idx, rr.s_idx,
+  // 예약: 일자행(room_reserve)을 예약단위(ri_idx)로 압축 → 구간 세그먼트 + 학생 이름(한 번의 왕복).
+  //   1.2 속도: app.roomstat_segments() = 사전집계 MV(app.mv_room_reserve_seg) + 창 경계만 레거시에서 재절단.
+  //   레거시 사본이 재적재돼 MV 가 낡으면 함수 안에서 실시간 집계로 폴백(결과 동일, 420ms → 60ms).
+  //   함수가 아직 없는 환경(마이그레이션 미적용)에서는 기존 실시간 집계 + 별도 이름 조회로 그린다.
+  let segs, names;
+  try {
+    const r = await q(`with sg as materialized (select * from app.roomstat_segments($1, $2))
+         select sg.r_idx, sg.s_idx, sg.s, sg.e, sg.st, sg.et,
+                coalesce(nullif(si.e_name,''), si.k_name, '') nm, lower(coalesce(si.now_status,'')) status,
+                upper(left(coalesce(si.s_gender,''),1)) sx, coalesce(si.uhak_id,'') ag, coalesce(si.k_name,'') kn
+           from sg left join app.v_student_info si on si.s_idx = sg.s_idx`, [from, to]);
+    segs = r;
+    names = r;                                            // 같은 행에 이름 칸이 붙어 있다(s_idx 별 동일값)
+  } catch (_) {
+    segs = await q(`select rr.r_idx, rr.s_idx,
               min(rr.rr_date) s, max(rr.rr_date) e,
               (array_agg(rr.rr_type order by rr.rr_date))[1]       st,
               (array_agg(rr.rr_type order by rr.rr_date desc))[1]  et
          from legacy.room_reserve rr
         where rr.rr_date between $1 and $2
         group by rr.r_idx, rr.ri_idx, rr.s_idx`, [from, to]);
-  const sidxs = [...new Set(segs.rows.map((r) => r.s_idx).filter((v) => v != null))];
-  const names = sidxs.length
-    ? await q(`select s_idx, coalesce(nullif(e_name,''), k_name, '') nm, lower(coalesce(now_status,'')) status,
-                      upper(left(coalesce(s_gender,''),1)) sx, coalesce(uhak_id,'') ag, coalesce(k_name,'') kn
-                 from app.v_student_info where s_idx = any($1)`, [sidxs])
-    : { rows: [] };
+    const sidxs = [...new Set(segs.rows.map((r) => r.s_idx).filter((v) => v != null))];
+    names = sidxs.length
+      ? await q(`select s_idx, coalesce(nullif(e_name,''), k_name, '') nm, lower(coalesce(now_status,'')) status,
+                        upper(left(coalesce(s_gender,''),1)) sx, coalesce(uhak_id,'') ag, coalesce(k_name,'') kn
+                   from app.v_student_info where s_idx = any($1)`, [sidxs])
+      : { rows: [] };
+  }
   const nameById = new Map(names.rows.map((r) => [r.s_idx, r]));
   const segByBed = new Map();
   for (const s of segs.rows) {
