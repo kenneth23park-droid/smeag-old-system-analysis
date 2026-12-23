@@ -4112,7 +4112,7 @@ async function blkSetMemo(ids,memo,reason){
   finally{BLK.flight=false;}
 }
 // 용도 인원 선택지(2인실용/3인실용) — 방막기 입력 공통
-const blkUseOpts=v=>[['',T('— 지정 안 함 —','— None —')],['2',T('2인실용 (BLOCK 2P)','2-person use (BLOCK 2P)')],['3',T('3인실용 (BLOCK 3P)','3-person use (BLOCK 3P)')]]
+const blkUseOpts=v=>[['',T('— 지정 안 함 —','— None —')],['1',T('1인실용 (BLOCK 1P)','Single use (BLOCK 1P)')],['2',T('2인실용 (BLOCK 2P)','2-person use (BLOCK 2P)')],['3',T('3인실용 (BLOCK 3P)','3-person use (BLOCK 3P)')]]
   .map(o=>`<option value="${o[0]}"${String(v||'')===o[0]?' selected':''}>${o[1]}</option>`).join('');
 // 날짜축 가로 드래그로 고른 기간 → 사유/범위 확인 후 차단 생성
 function blkPeriodDialog(tb,bed,from,to){
@@ -11423,7 +11423,7 @@ function rsRealAction(word,c){
       [{id:'rsFrom',label:T('시작','From'),type:'date',value:day},
        {id:'rsTo',label:T('종료','To'),type:'date',value:rsAddDays(day,13)},
        {id:'rsScope',label:T('범위','Scope'),type:'select',value:'bed',options:[['bed',T('이 침대만','This bed only')],['room',T('방 전체','Whole room')]]},
-       {id:'rsUse',label:T('용도 인원','Use as'),type:'select',value:'',options:[['',T('— 지정 안 함 —','— None —')],['2',T('2인실용 (BLOCK 2P)','2-person use (BLOCK 2P)')],['3',T('3인실용 (BLOCK 3P)','3-person use (BLOCK 3P)')]]},
+       {id:'rsUse',label:T('용도 인원','Use as'),type:'select',value:'',options:[['',T('— 지정 안 함 —','— None —')],['1',T('1인실용 (BLOCK 1P)','Single use (BLOCK 1P)')],['2',T('2인실용 (BLOCK 2P)','2-person use (BLOCK 2P)')],['3',T('3인실용 (BLOCK 3P)','3-person use (BLOCK 3P)')]]},
        {id:'rsMemo',label:T('메모(선택)','Memo (optional)'),type:'text',value:occ?String(occ.nm||'')+' '+T('홀딩','hold'):''}],
       T('홀딩 저장','Save hold'),
       async v=>{
