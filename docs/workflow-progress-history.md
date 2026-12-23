@@ -1384,3 +1384,4 @@
 - CSS 3줄(`.gantt.rs-dlab .dbar/.dcap`), 재렌더 없음. 모바일 /m/ 은 이 토글이 없어 해당 없음.
 - 배포: smeag-gb3tmispc → smeag-bay alias. 라이브 소스에 `rs-dlab .dcap{color:transparent}` 확인(화면 클릭 확인은 안 함).
 - 배포 유의: Vercel CLI 54.x 는 deploy 결과를 JSON 으로 출력(`tail -1` = `}`) → 주소는 message 줄에서 읽기. 반드시 deploy/ 안에서 실행.
+- 12-23 후속: 퇴실(연보라 #CC99FF) 칸 X 글자 흰색 → 진한 보라 #3b0764(막대·범례). 이름·기간 ON 시 X 숨김은 유지. 배포 smeag-mdqggbb80 → smeag-bay alias, 라이브 확인.

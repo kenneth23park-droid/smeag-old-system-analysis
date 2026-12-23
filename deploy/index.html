@@ -522,7 +522,7 @@
   .gantt .dcap{position:absolute;top:0;bottom:0;text-align:center;font-size:10.5px;font-weight:800;
     line-height:21px;color:#fff}
   .gantt .dcap.bin{background:#FF0000}    /* 입실(S) */
-  .gantt .dcap.bout{background:#CC99FF}   /* 퇴실(E) */
+  .gantt .dcap.bout{background:#CC99FF;color:#3b0764}   /* 퇴실(E) */
   .gantt .dcap.brsv{background:#008000}     /* 예약(R) */
   .gantt .dcap.bhold{background:color-mix(in srgb,var(--return) 60%,var(--surface))}
   /* 같은 날 퇴실+입실 → 좌상단 퇴실 / 우하단 입실 대각선 분할 */
@@ -3638,7 +3638,7 @@ R.roomstat=()=>{
   </div>
   ${rsReady?`<div class="state-legend" style="margin-bottom:12px">
     <span><i style="background:#FF0000">X</i> ${T('입실 (CHECK-IN)','CHECK-IN')}</span>
-    <span><i style="background:#CC99FF">X</i> ${T('퇴실 (CHECK-OUT)','CHECK-OUT')}</span>
+    <span><i style="background:#CC99FF;color:#3b0764">X</i> ${T('퇴실 (CHECK-OUT)','CHECK-OUT')}</span>
     <span><i style="background:#008000">X</i> ${T('방변경 (ROOM-CHANGE)','ROOM-CHANGE')}</span>
     <span><i style="background:var(--surface-2);color:var(--faint);border:1px solid var(--border)">X</i> ${T('재실 (STAY)','STAY')}</span>
     <span><i style="background:var(--surface);border:1px solid var(--border)"></i> ${T('빈방 (VACANT)','VACANT')}</span>
