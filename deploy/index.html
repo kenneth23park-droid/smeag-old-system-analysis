@@ -522,9 +522,10 @@
   .gantt td.dlane .dlanein::after{content:'';position:absolute;inset:0;z-index:3;pointer-events:none;background:var(--monln,none)}
   .gantt thead th.ms{box-shadow:inset 2px 0 0 var(--monc)}
   .gantt .dbar{position:absolute;top:0;bottom:0;background-color:var(--surface);
-    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='19' height='21'><text x='9.5' y='15.2' font-family='Helvetica,Arial' font-size='12' font-weight='900' fill='%23666' text-anchor='middle'>X</text><path d='M18.5 0 L18.5 21' stroke='%23d9dee5' stroke-width='1'/></svg>");
-    background-repeat:repeat-x}
-  .gantt .dcap{position:absolute;top:0;bottom:0;text-align:center;font-size:10.5px;font-weight:800;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='19' height='21'><text x='9.5' y='15.2' font-family='Helvetica,Arial' font-size='12' font-weight='900' fill='%23666' text-anchor='middle'>X</text></svg>"),
+      repeating-linear-gradient(90deg,transparent 0 18px,#d9dee5 18px 19px);
+    background-repeat:repeat-x,repeat;background-position:0 50%,0 0}   /* 두 줄 높이 행에서도 X 세로 가운데 */
+  .gantt .dcap{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;text-transform:uppercase;text-align:center;font-family:Helvetica,Arial,sans-serif;font-size:12px;font-weight:900;
     line-height:21px;color:#fff}
   .gantt .dcap.bin{background:#FF0000}    /* 입실(S) */
   .gantt .dcap.bout{background:#CC99FF;color:#3b0764}   /* 퇴실(E) */
@@ -534,7 +535,7 @@
   .gantt .dcap.boutin{background:linear-gradient(to bottom right,#CC99FF 0 49%,
     color-mix(in srgb,var(--surface) 85%,transparent) 49% 51%,#FF0000 51% 100%)}
   /* ── 방 셀 위 학생이름·기간 오버레이(반투명, 투명도 조절) ── */
-  .gantt .dlab{position:absolute;top:0;bottom:0;display:none;padding:0 3px;font-size:10px;line-height:21px;
+  .gantt .dlab{position:absolute;top:50%;height:21px;transform:translateY(-50%);display:none;padding:0 3px;font-size:10px;line-height:21px;
     font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);
     opacity:var(--dlabop,.5);pointer-events:none;
     text-shadow:0 0 2px var(--surface),0 0 2px var(--surface)}   /* X 무늬 위에서도 읽히도록 얇은 배경 후광 */
@@ -557,6 +558,9 @@
     box-shadow:inset 0 0 0 2px var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent)}
   .gantt tr.rs-hl-row td.c3,.gantt tr.rs-hl-row td.c2,.gantt tr.rs-hl-row td.c1{background:var(--accent-weak)}
   .gantt tbody.room-block.rs-hl-block>tr:first-child>td.c1{box-shadow:inset 3px 0 0 var(--accent)}
+  /* 휠클릭 방 선택: 행 전체 위아래 테두리 + 날짜칸 옅은 강조 */
+  .gantt tr.rs-mpick>td{box-shadow:inset 0 2px 0 var(--accent),inset 0 -2px 0 var(--accent)}
+  .gantt tr.rs-mpick>td.dlane{background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
   .gantt .rs-nameseg.on{background:var(--accent);color:#fff;padding:0 3px}
   /* 룰러가 지나가는 셀의 점유자 = 이름칸에서 그 이름만 임시 강조(클릭 강조 .on 과 별개) */
   .gantt .rs-nameseg.hov{background:var(--accent-weak);box-shadow:inset 0 0 0 1px var(--accent);border-radius:3px}
@@ -1420,7 +1424,7 @@ async function goMenu(o){
 }
 const campusChipName=(n)=>({ENCANTO:'<span class="cch enc">ENCANTO</span>',CLASSIC:'<span class="cch cla">CLASSIC</span>',CAPITAL:'<span class="cch cap">CAPITAL</span>'}[(n||'').toUpperCase()]||(n||'—'));
 const condPill=(c)=>({normal:'good',holding:'warn',holdinguse:'warn',extend:'install',refund:'return',exchange:'install',out:'neutral',graduated:'neutral'}[(c||'').toLowerCase()]||'neutral');
-// 만나이(출발일 기준) — 여권 생년월일(studentsFull col17) 있으면 정확, 없으면 저장나이(col4) 근사. 18미만=미성년.
+// 만나이(오늘 기준) — 여권 생년월일(studentsFull col17) 있으면 정확, 없으면 저장나이(col4)+등록 후 경과연수 근사.
 const MINOR_AGE=15; // 만 14세 이하(=<15) 빨강 표시
 function fullYears(dobStr,refStr){
   const dob=/^\d{4}-\d\d-\d\d$/.test(dobStr||'')?new Date(dobStr+'T00:00:00'):null;
@@ -1429,14 +1433,16 @@ function fullYears(dobStr,refStr){
   let a=ref.getFullYear()-dob.getFullYear();const m=ref.getMonth()-dob.getMonth();
   if(m<0||(m===0&&ref.getDate()<dob.getDate()))a--;
   return a;}
-// 나이 기준일 = 출발일과 오늘 중 나중(출발일이 지났으면 오늘로 계산 → 생일 지났으면 +1)
-function ageRef(dep){const today=_ymd(new Date());
-  if(!/^\d{4}-\d\d-\d\d$/.test(dep||''))return today;
-  return dep>=today?dep:today;}
+// 나이 기준일 = 항상 오늘(만나이, 2026-12-23 결정). 출발일·시작일과 무관하게 열 때마다 오늘 날짜로 다시 계산.
+function ageRef(){return _ymd(new Date());}
 function manAge(row){                       // row: studentsFull 형식(0..17), col8=시작일(BEGIN), col17=여권생일
-  const ex=fullYears(row[17],ageRef(row[8]));   // 시작일 기준 만나이(시작일 지났으면 오늘)
+  const today=ageRef();
+  const ex=fullYears(row[17],today);            // 오늘 기준 만나이
   if(ex!=null&&ex>=0&&ex<120)return {age:ex,exact:true};
-  const a=parseInt(row[4])||0;return (a>0&&a<120)?{age:a,exact:false}:null;}
+  // 생년월일 없음 → 저장나이(등록 당시 값)에 등록일 이후 지난 햇수를 더해 오늘 기준으로 근사
+  let a=parseInt(row[4])||0;const gone=fullYears(String(row[6]||'').slice(0,10),today);
+  if(a>0&&gone!=null&&gone>0)a+=gone;
+  return (a>0&&a<120)?{age:a,exact:false}:null;}
 // 리스트 날짜 축약: 2026-07-02 → 26-07-02 (전체 날짜는 셀 title 툴팁)
 function d8(s){s=(''+(s||'')).trim();return /^\d{4}-\d\d-\d\d/.test(s)?esc(s.slice(2,10)):(esc(s)||'—');}
 // ── 레거시(student.php) 표기 헬퍼 ───────────────────────────────────────────
@@ -1456,8 +1462,8 @@ function manAgeCell(row,hideDob){
   const m=manAge(row);if(!m)return '—';
   const dob=row[17];
   const dobHtml=(!hideDob&&dob&&/^\d{4}-\d\d-\d\d$/.test(dob))?`<span class="age-dob" title="여권 생년월일">${esc(dob)}</span>`:'';
-  const ap=m.exact?'':'<span class="age-approx" title="여권 생년월일 미입력 — 저장 나이 기준 추정">≈</span>';
-  const num=(m.age<MINOR_AGE)?`<span class="age-minor" title="만 ${m.age}세(시작일 기준) · 만14세 이하">${m.age}${ap}</span>`:`${m.age}${ap}`;
+  const ap=m.exact?'':'<span class="age-approx" title="여권 생년월일 미입력 — 저장 나이+등록 후 경과연수로 추정">≈</span>';
+  const num=(m.age<MINOR_AGE)?`<span class="age-minor" title="만 ${m.age}세(오늘 기준) · 만14세 이하">${m.age}${ap}</span>`:`${m.age}${ap}`;
   return dobHtml?`${num}${dobHtml}`:num;}
 const depStatus=(s)=>({N:['미납','warn'],Y:['완납','good'],X:['분납','install'],R:['반환','return']}[(s||'').toUpperCase()]||['-','neutral']);
 const REALBADGE=`<span class="chip on" style="background:var(--good);color:#fff;border:0">● 실데이터(MySQL)</span>`;
@@ -1525,8 +1531,8 @@ function stdFiltered(){const src=REAL&&REAL.studentsFull;if(!src)return null;let
   if(s.nat)f=f.filter(r=>(r[1]||'').toLowerCase()===s.nat.toLowerCase());
   if(s.cond)f=f.filter(r=>(r[11]||'')===s.cond);
   if(s.sex)f=f.filter(r=>(r[5]||'').toUpperCase()===s.sex);
-  if(s.ageFrom)f=f.filter(r=>(+r[4]||0)>=+s.ageFrom);
-  if(s.ageTo)f=f.filter(r=>(+r[4]||0)<=+s.ageTo);
+  if(s.ageFrom)f=f.filter(r=>((manAge(r)||{age:0}).age)>=+s.ageFrom);
+  if(s.ageTo)f=f.filter(r=>((manAge(r)||{age:0}).age)<=+s.ageTo);
   if(s.campus)f=f.filter(r=>(r[14]||'').toUpperCase().includes(s.campus.toUpperCase()));
   if(s.courses&&s.courses.length){f=f.filter(r=>s.courses.indexOf((r[12]||'').trim())>-1);}
   if(s.room){const rq=s.room.toLowerCase();f=f.filter(r=>stuRoom(r).toLowerCase().includes(rq));}
@@ -1913,7 +1919,7 @@ function exportStd(){const f=stdFiltered();if(!f){toast('내보낼 데이터 없
   const P=stdState.pickup;                       // 수강등록관리: PICKUP + 항공정보(현재/변경전) 포함
   const H=['AGENCY','NAT','NAME','KOR','BIRTH','AGE','SEX','APPLY','DEPA',...(P?['PICKUP','PICKUP SCHEDULE','PICKUP(변경전)']:[]),'BEGIN','END','PERI','COURSE','DORM','CAMPUS','COND'];
   const cap=20000,fs=f.length>cap?f.slice(0,cap):f;
-  const rows=fs.map(r=>[r[0],r[1],r[2],r[3],r[17]||'',r[4],r[5],r[6],r[7],...(P?[r[7],r[15]||'',r[16]||'']:[]),r[8],r[9],periW(r[10]),r[12]?courseNameOf(r[12]):'',dormLegacy(stuRoom(r)),r[14],condLegacy(r[11])]);
+  const rows=fs.map(r=>[r[0],r[1],r[2],r[3],r[17]||'',(manAge(r)||{age:''}).age,r[5],r[6],r[7],...(P?[r[7],r[15]||'',r[16]||'']:[]),r[8],r[9],periW(r[10]),r[12]?courseNameOf(r[12]):'',dormLegacy(stuRoom(r)),r[14],condLegacy(r[11])]);
   const redCols=P?[8,9,10]:[];                    // PICKUP·항공정보(현재/변경전) 빨강
   toXls(H,rows,'SMEAG_'+(P?'수강등록관리':'학생명단')+'.xls',redCols);
   toast('엑셀 내보내기 완료',`${rows.length.toLocaleString()}행${f.length>cap?` (상위 ${cap.toLocaleString()}/${f.length.toLocaleString()})`:' (필터 반영)'} · 노란헤더·필터${P?'·픽업/항공정보 빨강':''}`,true);}
@@ -3658,6 +3664,15 @@ R.roomstat=()=>{
     <span><i style="background:transparent;box-shadow:inset 0 0 0 2px #ca8a04"></i> →IN ${T('미확정','unconfirmed')}</span>
     <span><i style="background:var(--return);color:#fff">↗</i> →OUT ${T('이 방에서 나갈 예정','leaving')}</span>
   </div>
+  <div class="state-legend" style="margin:-4px 0 12px" title="${T('방막기(🔒 BLOCK) 막대 색 = 사유 · 막대 클릭 → 상세/해제','Block (🔒) bar color = reason · click a bar for details/release')}">
+    <b style="font-size:11px;color:var(--muted)">🔒 BLOCK ${T('색상','colors')}:</b>
+    <span><i style="background:#e11d48"></i> ${T('공사 (MAINTENANCE)','Maintenance')}</span>
+    <span><i style="background:#0284c7"></i> ${T('청소 (CLEANING)','Cleaning')}</span>
+    <span><i style="background:#ca8a04"></i> ${T('보류 (HOLD)','Hold')}</span>
+    <span><i style="background:#ea580c"></i> ${T('격리 (ISOLATION)','Isolation')}</span>
+    <span><i style="background:#64748b"></i> ${T('기타 (OTHER)','Other')}</span>
+    ${window.SMEAG_FREEZE?`<span><i style="background:#0891b2">❄</i> ${T('프리즈 (FREEZE)','Freeze')}</span>`:''}
+  </div>
   <div class="twrap dorm-scroll" data-mstart="${centerStart}" data-mwidth="${centerWidth}" data-infow="${INFOW}" data-cellw="${CELLW}"><table class="gantt${dlab.on?' rs-dlab':''}" style="width:${INFOW+TOTAL*CELLW}px;--dlabop:${dlab.op/100};--monln:${monLn};${CW.map((w,i)=>`--w${i}:${w}px`).join(';')}" data-gridw="${TOTAL*CELLW}">${colg}${head}${body}</table><div class="rs-botpad" aria-hidden="true"></div></div>`
   :`<div class="rs-placeholder"><div class="rs-ph-ico">🏠</div><b>${T('센터 · 성별 · 그룹을 선택하세요','Select Center · Gender · Group')}</b><div class="rs-ph-sub">${T('상단에서 <b>센터</b>('+esc(centerList({activeOnly:true}).map(c=>c.name).join('·'))+') · <b>성별</b> · <b>그룹</b> <b>3가지를 모두 선택</b>하면 배치도가 표시됩니다.<br>그룹은 <b>Select group</b>에서 특정 그룹 또는 <b>전체 그룹(SELECT ALL)</b> 선택 · 방구분(인실)은 선택적 추가필터 · 초기엔 전체를 불러오지 않아 빠릅니다 · 연월/검색 병행.','Select all <b>3</b> — <b>Center</b>('+esc(centerList({activeOnly:true}).map(c=>c.name).join('·'))+') · <b>Gender</b> · <b>Group</b> — to show the batch calendar.<br>Group: pick a specific one or <b>All groups (SELECT ALL)</b> · Room type is an optional filter · nothing loaded initially for speed · year-month & search supported.')}</div></div>`}
   <div class="note" style="margin-top:12px">${REAL&&REAL.roomstat?REALBADGE+' ':''}${T('레거시 <span class="mono">room_stat3.php</span> 방×일자 배치 캘린더 — <b>선택월 ±6개월(13개월)</b> 표시, 월 클릭 시 <b>그 달 1일이 좌측 고정열 바로 옆으로</b> 정렬 · 좌우 스크롤 · <b>틀 고정</b> · <b>셀 클릭→입/퇴실·방배정·방변경</b>.','Legacy <span class="mono">room_stat3.php</span> room×date calendar — shows <b>±6 months</b> around selected month, click a month to align its <b>1st day next to the frozen columns</b> · horizontal scroll · <b>frozen header</b> · <b>cell click → check-in/out·assign·move</b>.')} ${REAL&&REAL.roomstat?T(`<b>실 MySQL 예약데이터</b>${rsRange}`,`<b>Real MySQL reservations</b>${rsRange}`):T('가상 샘플','sample data')}.</div>`;};
@@ -4657,7 +4672,7 @@ function wireAgency(root){
   const sb=root.querySelector('#agSearch');if(sb)sb.onclick=run;if(nm)nm.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();run();}});
   const ex=root.querySelector('#agExcel');if(ex)ex.onclick=()=>{const rows=agencyStudents();
     toXls(['NO','NAME','KOR','AGE','SEX','CENTER','COURSE','PERIOD','DORM','APPLY DATE','DEPARTURE','PROCESS','UHAK ID'],
-      rows.map((r,i)=>[i+1,r[2],r[3],r[4],r[5],r[14],r[12],r[10],r[13],r[6],r[7],r[11],r[0]]),'SMEAG_AGENCY_STUDENTS.xls',[]);
+      rows.map((r,i)=>[i+1,r[2],r[3],(manAge(r)||{age:''}).age,r[5],r[14],r[12],r[10],r[13],r[6],r[7],r[11],r[0]]),'SMEAG_AGENCY_STUDENTS.xls',[]);
     toast('엑셀 내보내기 완료',rows.length.toLocaleString()+'명',true);};
   const pg=(d)=>{const per=30,tot=agencyStudents().length,pages=Math.max(1,Math.ceil(tot/per));s.page=Math.min(Math.max(0,s.page+d),pages-1);renderMain();};
   const setpg=(v)=>{s.page=v;renderMain();};
@@ -4670,11 +4685,11 @@ function wireAgency(root){
   root.querySelectorAll('.ag-flight').forEach(b=>b.onclick=()=>{const row=(window._agencyPage||[])[+b.dataset.i];if(row)openFlightReg(row);});
   // 이름 클릭 → 상세정보 화면(오른쪽 Edit/Score/✈ 버튼은 그대로)
   root.querySelectorAll('.std-name-ag').forEach(el=>el.onclick=()=>{const row=(window._agencyPage||[])[+el.dataset.i];if(row)openStudentEdit(row,'edit');});
-  // 등록신청 폼: 여권 생년월일 → 나이 자동계산·잠금(출발일 기준, 없으면 오늘 기준)
+  // 등록신청 폼: 여권 생년월일 → 오늘 기준 만나이 자동계산·잠금
   const apDob=root.querySelector('#apDob'),apAge=root.querySelector('#apAge'),apDep=root.querySelector('#apDepart');
   function apAgeCalc(){if(!apDob||!apAge)return;const dob=apDob.value;
     const dep=apDep&&apDep.value;const aRef=fullYears(dob,ageRef(dep)),aToday=fullYears(dob,_ymd(new Date()));
-    if(dob&&(aRef!=null||aToday!=null)){apAge.value=(aRef!=null?aRef:aToday);apAge.disabled=true;apAge.classList.add('smi-locked');apAge.title=`적용 만 ${aRef!=null?aRef:'-'}세 (출발일·오늘 중 나중) / 오늘 만 ${aToday!=null?aToday:'-'}세`;}
+    if(dob&&(aRef!=null||aToday!=null)){apAge.value=(aRef!=null?aRef:aToday);apAge.disabled=true;apAge.classList.add('smi-locked');apAge.title=`오늘 기준 만 ${aToday!=null?aToday:'-'}세`;}
     else{apAge.disabled=false;apAge.classList.remove('smi-locked');apAge.title='';}}
   if(apDob){apDob.addEventListener('input',apAgeCalc);}
   if(apDep){apDep.addEventListener('input',apAgeCalc);}
@@ -4741,8 +4756,8 @@ function wireAgency(root){
       let end='';const wk=parseInt(week)||0;
       if(/^\d{4}-\d\d-\d\d$/.test(start)&&wk>0){const d=new Date(start+'T00:00:00');d.setDate(d.getDate()+wk*7-1);end=_ymd(d);}
       const today=_ymd(new Date());
-      // 여권 생년월일 있으면 출발일 기준 만나이로 저장나이 보정
-      let age4=age; const byDob=fullYears(dob,depart); if(byDob!=null&&byDob>=0)age4=String(byDob);
+      // 여권 생년월일 있으면 오늘 기준 만나이로 저장나이 보정
+      let age4=age; const byDob=fullYears(dob,ageRef()); if(byDob!=null&&byDob>=0)age4=String(byDob);
       // studentsFull 스키마: 0 AGENCY,1 NAT,2 EN,3 KOR,4 AGE,5 SEX,6 등록일,7 출발일,8 시작일,9 종료일,10 기간,11 상태,12 코스,13 객실,14 CAMPUS,15 항공,16 항공PREV,17 여권생일
       const row=[uhak,(nat||'').toLowerCase(),en,kor||en,age4,sex||'M',today,depart,start,end,week,'waiting',course,dorm,(campus||'').toUpperCase(),'','',dob];
       if(REAL&&REAL.studentsFull&&REAL.studentsFull.rows)REAL.studentsFull.rows.unshift(row);
@@ -10972,7 +10987,7 @@ function openStudentNew(){
        +'<div id="snRetInfo" style="font-size:11.5px;color:var(--dim);margin-top:3px">'+T('이름을 넣으면 지난 등록을 자동으로 찾습니다.','Past registrations are looked up automatically from the name.')+'</div>',null)
    +rw('Apply Date',ipt('snRegDate','','date')+'<div style="color:var(--return);font-size:11.5px;margin-top:2px">'+T('주의! 꼭 필요한 경우만 수정!','Caution! Edit only if really needed!')+'</div>',
        'Group/University',sel('snGroup','<option value="">Select a Group</option>'))
-   +rw('BIRTHDAY (여권 생년월일)<br><i>(citizen number) ※Enter the required · 출발일 기준 만나이 자동계산</i>',ipt('snBirth','','date'),
+   +rw('BIRTHDAY (여권 생년월일)<br><i>(citizen number) ※Enter the required · 오늘 기준 만나이 자동계산</i>',ipt('snBirth','','date'),
        'PASSPORT NUMBER',ipt('snPass')+'<input type="hidden" id="snJumin">')
    +rw('AGE<br><i>생년월일 등록시 자동계산</i>',ipt('snAge','','number','max-width:90px')+' age','SEX'+rq,rad('snGenR',[['M','MALE'],['F','FEMALE']])+'<input type="hidden" id="snGender" value="">')
    +rw('DEPARTURE DATE',ipt('snDep','','date')+'<button type="button" class="btn xs" id="snCalc" style="margin-top:4px">PERIOD CALC</button>',
@@ -11031,8 +11046,8 @@ function openStudentNew(){
   const juminSync=()=>{const b=$('snBirth').value,p=$('snPass').value.trim();$('snJumin').value=b&&p?(b+' / '+p):(b||p);};
   const juminLoad=()=>{const j=$('snJumin').value||'';const m=/^(\d{4}-\d\d-\d\d)(?:\s*\/\s*(.*))?$/.exec(j);
     if(m){$('snBirth').value=m[1];$('snPass').value=m[2]||'';}else{$('snBirth').value='';$('snPass').value=j;}};
-  // 출발일 기준 만나이 자동계산
-  const ageCalc=()=>{const b=$('snBirth').value,base=$('snDep').value||$('snSdate').value||todayS;if(!b)return;
+  // 오늘 기준 만나이 자동계산
+  const ageCalc=()=>{const b=$('snBirth').value,base=_ymd(new Date());if(!b)return;
     const B=new Date(b+'T00:00:00'),D=new Date(base+'T00:00:00');let a=D.getFullYear()-B.getFullYear();
     if(D.getMonth()<B.getMonth()||(D.getMonth()===B.getMonth()&&D.getDate()<B.getDate()))a--;if(a>=0&&a<120)$('snAge').value=a;};
   $('snBirth').oninput=()=>{juminSync();ageCalc();};$('snPass').oninput=juminSync;
@@ -12220,7 +12235,7 @@ function openStudentEdit(row,act){
       ${sec('STUDENT INFORMATION')}
       ${rw('NAME',ipt(g(3,row[2])),'NAME(eng)',ipt(g(2)))}
       ${rw('Apply Date<br><i>주의! 꼭 필요시만 수정</i>',ipt(g(6),'date'),'Group/University',sel(['Select a Group','Manage Group'],'')+' <button class="btn xs">Manage Group</button>')}
-      ${rw('BIRTHDAY (여권 생년월일)<br><i>(citizen number) ※Enter the required · 출발일 기준 만나이 자동계산</i>',`<input id="smiBirth" class="smi-i" type="date" value="${g(17)}"><span id="smiAge" class="smi-chk"></span>`,'PASSPORT NUMBER',`<input id="smiPass" class="smi-i" value="0" autocomplete="off"><span id="smiPassChk" class="smi-chk"></span>`)}
+      ${rw('BIRTHDAY (여권 생년월일)<br><i>(citizen number) ※Enter the required · 오늘 기준 만나이 자동계산</i>',`<input id="smiBirth" class="smi-i" type="date" value="${g(17)}"><span id="smiAge" class="smi-chk"></span>`,'PASSPORT NUMBER',`<input id="smiPass" class="smi-i" value="0" autocomplete="off"><span id="smiPassChk" class="smi-chk"></span>`)}
       ${rw('AGE<br><i>생년월일 등록시 자동계산(수정불가)</i>',`<input id="smiAgeInput" class="smi-i" style="max-width:90px" value="${g(4)}"> age`,'SEX',`${radio('smiSex','MALE',!sexF)} &nbsp;${radio('smiSex','FEMALE',sexF)}`)}
       ${rw('DEPARTURE DATE',ipt(g(7),'date')+' <button class="btn xs">PERIOD CALC</button>','PICKUP SCHEDULE<br><i>(AIRLINE INFO)</i>',`<div class="smi-fl"><input id="smiFlight" class="smi-i smi-pick" placeholder="예 PR489 01:15am(8day) — 등록 가능" value="${esc(flight)}"${isAgencyAcct()?` readonly disabled title="${escA(T('유학원 계정은 항공편 조회만 가능 (3.K4)','Agency accounts can view flights only'))}"`:''}><button class="btn xs" id="smiFlightLive" title="편명 실시간 조회">🔄 실시간</button></div>${flightPrev?`<div class="smi-prev">변경전: <b>${esc(flightPrev)}</b></div>`:''}<div id="smiFlightMsg" class="smi-flmsg"></div>`)}
       ${rw('PERIOD<br><i>입/퇴실일 변경시 기숙사 재설정 필수</i>',`<input id="smiSd" class="smi-i" type=date value="${g(8)}"> ~ <input id="smiEd" class="smi-i" type=date value="${g(9)}"> &nbsp;(<select id="smiWk" class="smi-i" style="width:76px;display:inline-block">${Array.from({length:52},(_,i)=>`<option value="${i+1}"${i+1===wk?' selected':''}>${i+1}</option>`).join('')}</select> weeks)`,'PICKUP DATE<br><i>(픽업일)</i>',`<input class="smi-i smi-pick" type=date value="${esc(pick)}">`)}
@@ -12977,22 +12992,19 @@ function openStudentEdit(row,act){
   loadInvHist();
   // AGENCY ID → 유학원 이름 표시(room → .기숙사예약)
   {const u=ov.querySelector('#smiUhak');if(u)stuAgencyWire(u,ov.querySelector('#smiUhakList'),ov.querySelector('#smiUhakNm'),()=>{if(ov._recalc)ov._recalc();});}  // 유학원 이름 확정 → 계약율 매칭 재계산
-  // 여권 생년월일 → 출발일 기준 만나이 라이브 표시 + row[17] 저장
+  // 여권 생년월일 → 오늘 기준 만나이 라이브 표시 + row[17] 저장
   const birthEl=ov.querySelector('#smiBirth'),ageEl=ov.querySelector('#smiAge'),ageInput=ov.querySelector('#smiAgeInput');
   const depEl2=()=>row[7]||'';
   const chkAge=()=>{const dob=birthEl.value;row[17]=dob;
-    const dep=depEl2(), ref=ageRef(dep), today=_ymd(new Date());
-    const aRef=fullYears(dob,ref), aToday=fullYears(dob,today);
+    const today=ageRef();
+    const aRef=fullYears(dob,today), aToday=aRef;
     if(aRef==null&&aToday==null){                       // 생년월일 없음 → 수동 입력 허용
       ageEl.textContent=dob?'기준일 없음 — 계산 불가':'';ageEl.className='smi-chk';
       if(ageInput){ageInput.disabled=false;ageInput.classList.remove('smi-locked');}
       return;}
-    const main=(aRef!=null?aRef:aToday);                // AGE칸 = 출발일·오늘 중 나중 기준
+    const main=aToday;                                  // AGE칸 = 오늘 기준 만나이
     if(ageInput){ageInput.value=main;ageInput.disabled=true;ageInput.classList.add('smi-locked');row[4]=String(main);}
-    const past=/^\d{4}-\d\d-\d\d$/.test(dep)&&dep<today;
-    const basis=past?`현재일 기준(출발 ${dep} 경과)`:(/^\d{4}-\d\d-\d\d$/.test(dep)?`출발일 ${dep} 기준`:'현재일 기준');
-    const parts=[`적용 <b>만 ${main}세</b> · ${basis}`];
-    if(aToday!=null&&aToday!==main)parts.push(`오늘 만 ${aToday}세`);
+    const parts=[`<b>만 ${main}세</b> · 오늘(${today}) 기준`];
     if(main<18)ageEl.innerHTML=`<span class="age-minor">${parts.join(' · ')} · 미성년(보호자 확인)</span>`;
     else{ageEl.innerHTML=parts.join(' · ');ageEl.className='smi-chk ok';}};
   if(birthEl){birthEl.addEventListener('input',chkAge);chkAge();}
@@ -13217,13 +13229,31 @@ document.addEventListener('keydown',(e)=>{if(e.key==='Escape'){closeCellPop();cl
   let wrap=null,sx=0,sy=0,sl=0,st=0;
   const mv=(ev)=>{if(!wrap)return;ev.preventDefault();
     wrap.scrollLeft=sl-(ev.clientX-sx);wrap.scrollTop=st-(ev.clientY-sy);};
-  const up=()=>{if(!wrap)return;wrap.classList.remove('panning');wrap=null;
+  let tgt=null;
+  // 휠 클릭(드래그 없이 누름) → 그 방(침대 행) 선택 강조: 모달 없이 행+방블록 강조, 그 날짜 점유자(또는 이름칸 학생)도 강조
+  const pick=(t,cx)=>{const tr=t&&t.closest&&t.closest('.gantt tbody.room-block tr');if(!tr)return;
+    const was=tr.classList.contains('rs-hl-row')&&tr.classList.contains('rs-mpick');
+    document.querySelectorAll('.gantt tr.rs-mpick').forEach(x=>x.classList.remove('rs-mpick'));
+    rsClearHl();if(was)return;                           // 같은 행 다시 휠클릭 → 선택 해제
+    let name='';const lane=t.closest('td.dlane');
+    if(lane)name=rsOccAt(tr,rsLaneIdx(lane,cx));
+    else{const seg=t.closest('.rs-nameseg');const nc=tr.querySelector('td.rs-name');
+      name=(seg&&seg.dataset.name)||(nc&&nc.dataset.name)||'';
+      if(name&&name.includes(' / '))name='';}            // 여러 명 묶인 칸은 행만 선택
+    if(name)rsHighlight(name,false);
+    tr.classList.add('rs-hl-row','rs-mpick');
+    const blk=tr.closest('tbody.room-block');if(blk)blk.classList.add('rs-hl-block');};
+  const up=(ev)=>{if(!wrap)return;wrap.classList.remove('panning');
+    const moved=ev&&(Math.abs(ev.clientX-sx)+Math.abs(ev.clientY-sy))>4;
+    if(!moved&&tgt)try{pick(tgt,sx);}catch(_){}
+    wrap=null;tgt=null;
     document.removeEventListener('mousemove',mv,true);document.removeEventListener('mouseup',up,true);};
   document.addEventListener('mousedown',(e)=>{
     if(e.button!==1)return;                              // 가운데(휠) 버튼만
     const w=e.target.closest&&e.target.closest('.twrap.dorm-scroll');
     if(!w)return;
     e.preventDefault();                                  // 브라우저 기본 autoscroll 차단
+    tgt=e.target;
     wrap=w;sx=e.clientX;sy=e.clientY;sl=w.scrollLeft;st=w.scrollTop;
     w.classList.add('panning');
     document.addEventListener('mousemove',mv,true);document.addEventListener('mouseup',up,true);
