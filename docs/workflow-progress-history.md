@@ -1395,3 +1395,4 @@
 - 12-23 방막기 용도 인원(Use as)에 **Single use (BLOCK 1P)** 추가 — 방막기 적요 모달·방 목록 일괄·배치도 방막기 폼 3곳(blkUseOpts, rsUse). API(usePerOf 1~9)·DB 제약(1~9) 이미 허용이라 서버 변경 없음. 모바일 /m/ 은 표시만(useLb → 'BLOCK 1P' 자동).
 - 2026-12-23 방막기 사유에 **Isolation(격리, ISOL)** 추가: 새 방막기 창·방막기 상세 사유 수정 select, 배치도 색(#7c3aed), 모바일 라벨, /api/blocks 허용 목록. DB: migration/schema/room_blocks_isolation_20261223.sql(제약) + room_blocks.sql 의 app.room_block_set 허용 목록 갱신. 라이브 DB 적용 완료(제약에 ISOL·함수 허용 목록 확인). 배포는 승인 대기.
 - 배포: smeag-iqwaxuwrd → smeag-bay alias. 라이브 HTML 에 rsCenterDlabs 반영 확인(화면 스크롤 확인은 안 함).
+- 12-23 모바일 /m/ 방 시트 방막기 줄: [✏ 적요] → [✏ 적요·용도] — 펼친 칸에 **용도 인원 선택(None·Single 1P·2P·3P)** 추가, 저장 시 op:'memo' 후 용도가 바뀐 때만 op:'use'(멱등). 버튼 잠금 더블서밋 가드 유지.

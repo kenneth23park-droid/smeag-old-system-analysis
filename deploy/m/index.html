@@ -2519,7 +2519,7 @@ async function mvUnasLoginPopup(lvl){
       if(sg) occ++;
       var bb = sg ? null : roomBlks(bxOf((REAL.roomstat.groups[item.g]||{}).name, room.no)).filter(function(b){ return b.reason!=='FREEZE' && (!b.bed_no || +b.bed_no===i+1); })[0];
       var ab = sg ? roomBlks(bxOf((REAL.roomstat.groups[item.g]||{}).name, room.no)).filter(function(b){ return b.reason!=='FREEZE' && (!b.bed_no || +b.bed_no===i+1) && (!b.from_date || (b.from_date<=mE && b.to_date>=mS)); })[0] : null;
-      var nm = sg ? '<span class="'+nmCls(sg)+'">'+esc2(sg.nm||'-')+'</span>'+(ab ? ' - <span class="mv-nm-blk">'+esc2(((ab.memo||'').trim())||({MAINT:'Maintenance',CLEAN:'Cleaning',HOLD:'Hold',ISOL:'Isolation',ETC:'Other'}[ab.reason]||'Other'))+'</span>' : '') : (bb ? '<span class="mv-nm-blk">'+esc2(useLb(bb))+'</span>' : '<span class="mv-empty">빈방</span>');
+      var nm = sg ? '<span class="'+nmCls(sg)+'">'+esc2(sg.nm||'-')+'</span>'+(ab ? ' - <span class="mv-nm-blk">'+esc2(((ab.memo||'').trim())||({MAINT:'Maintenance',CLEAN:'Cleaning',HOLD:'Hold',ISOL:'Isolation',ETC:'Other'}[ab.reason]||'Other'))+'</span>' : '') : (bb ? '<span class="mv-nm-blk">'+esc2(((bb.memo||'').trim())||({MAINT:'Maintenance',CLEAN:'Cleaning',HOLD:'Hold',ETC:'Other'}[bb.reason]||'Other'))+'</span>' : '<span class="mv-empty">빈방</span>');
       var st = sg ? '<span class="mv-st">'+esc2(segLabel(sg.st))+'</span>' : '';
       var hold = (sg&&sg.h) ? '<span class="mv-hold">HOLD</span>' : '';
       lines += '<div class="mv-bed"><span class="mv-dot" style="background:'+col+'"></span><span class="mv-nm">'+nm+'</span>'+st+hold+'</div>';
@@ -2632,7 +2632,7 @@ async function mvUnasLoginPopup(lvl){
       body+='<div class="mv-sh-bed"><div class="mv-sh-bedname">❄ '+mvT('프리즈 · 방막기','Freeze · Blocks')+'</div>'
         + bl.map(function(b){ return '<div class="mv-blkli"><span class="'+(b.reason==='FREEZE'?'mv-frz':'mv-blk')+'">'+(b.reason==='FREEZE'?'❄ FREEZE':'🔒 '+esc2(b.reason)+(b.use_per?' · '+esc2(useLb(b)):''))+'</span>'
           +'<span class="d">'+(b.from_date?esc2(b.from_date)+' ~ '+esc2(b.to_date):mvT('무기한','Indefinite'))+(b.bed_no?' · BED '+b.bed_no:'')+(b.memo?' · '+esc2(b.memo):'')+'</span>'
-          +(b.reason!=='FREEZE'?'<button data-blkmemo="'+b.id+'">✏ '+mvT('적요','Memo')+'</button>':'')
+          +(b.reason!=='FREEZE'?'<button data-blkmemo="'+b.id+'">✏ '+mvT('적요·용도','Memo · Use')+'</button>':'')
           +'<button data-blkrel="'+b.id+'">🔓 '+mvT('해제','Release')+'</button></div>'; }).join('')
         +'<div id="mvRelBox"></div></div>';
     }
@@ -2665,16 +2665,24 @@ async function mvUnasLoginPopup(lvl){
   function askMemo(sheet, id, after){
     var box=sheet.querySelector('#mvRelBox'); if(!box) return;
     var b=(MVBLK.list||[]).filter(function(x){ return x.id===id; })[0]||{};
-    box.innerHTML='<div class="mv-frzrow" style="margin-top:8px"><input id="mvMemoIn" class="mv-sel" style="min-height:40px" maxlength="200" placeholder="'+mvT('적요(메모)','Memo')+'" value="'+esc2(b.memo||'')+'">'
+    var cur=b.use_per?String(+b.use_per):'';
+    var useOpts=[['',mvT('— 지정 안 함 —','— None —')],['1',mvT('1인실용 (BLOCK 1P)','Single use (BLOCK 1P)')],['2',mvT('2인실용 (BLOCK 2P)','2-person use (BLOCK 2P)')],['3',mvT('3인실용 (BLOCK 3P)','3-person use (BLOCK 3P)')]]
+      .map(function(o){ return '<option value="'+o[0]+'"'+(o[0]===cur?' selected':'')+'>'+esc2(o[1])+'</option>'; }).join('');
+    box.innerHTML='<div class="mv-frzrow" style="margin-top:8px"><label style="font-size:12.5px;font-weight:700;white-space:nowrap">'+mvT('용도 인원','Use as')+'</label>'
+      +'<select id="mvUseIn" class="mv-sel" style="min-height:40px;flex:1">'+useOpts+'</select></div>'
+      +'<div class="mv-frzrow" style="margin-top:6px"><input id="mvMemoIn" class="mv-sel" style="min-height:40px" maxlength="200" placeholder="'+mvT('적요(메모)','Memo')+'" value="'+esc2(b.memo||'')+'">'
       +'<button class="mv-frzbtn" id="mvMemoGo">💾 '+mvT('저장','Save')+'</button></div>';
-    var inp=box.querySelector('#mvMemoIn'), go=box.querySelector('#mvMemoGo'); inp.focus();
+    var inp=box.querySelector('#mvMemoIn'), sel=box.querySelector('#mvUseIn'), go=box.querySelector('#mvMemoGo'); inp.focus();
+    function post(o){ return fetch('/api/blocks',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-SME-User':blkUser()},
+        body:JSON.stringify(o)}).then(function(r){ return r.json(); }); }
     go.onclick=function(){
-      if(go.disabled) return; go.disabled=true;
-      fetch('/api/blocks',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-SME-User':blkUser()},
-        body:JSON.stringify({op:'memo',ids:[id],memo:inp.value.trim()||null})}).then(function(r){ return r.json(); })
+      if(go.disabled) return; go.disabled=true;                       // 더블서밋 가드
+      var nu=sel.value||'';
+      post({op:'memo',ids:[id],memo:inp.value.trim()||null})
+        .then(function(j){ return (j&&j.ok&&nu!==cur)?post({op:'use',ids:[id],use_per:+nu||0}):j; })   // 용도 바뀐 때만 op:'use'(멱등)
         .then(function(j){
           if(!j||!j.ok){ go.disabled=false; toast(mvT('저장 실패','Save failed'),(j&&j.error)||'',false); return; }
-          toast(mvT('적요 저장','Memo saved'),'',true);
+          toast(mvT('저장 완료','Saved'),'',true);
           blkLoad(true, function(){ var b2=document.querySelector('.mv-roomstat .mv-rs-body'); if(b2) b2.innerHTML=renderResults(); after&&after(); });
         }).catch(function(){ go.disabled=false; toast(mvT('저장 실패','Save failed'),'',false); });
     };
