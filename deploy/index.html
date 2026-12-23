@@ -535,9 +535,9 @@
     text-shadow:0 0 2px var(--surface),0 0 2px var(--surface)}   /* X 무늬 위에서도 읽히도록 얇은 배경 후광 */
   /* z-index 없음(DOM 순서상 막대·X캡 위, 좌측 고정열(z-index:1) 아래) → 라벨이 고정열을 덮지 않는다 */
   .gantt.rs-dlab .dlab{display:block}
-  /* 이름·기간 ON → X 글자 숨김(격자선·입/퇴실 색은 유지), OFF → 전체 X 표시 */
-  .gantt.rs-dlab .dbar{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='19' height='21'><path d='M18.5 0 L18.5 21' stroke='%23d9dee5' stroke-width='1'/></svg>")}
-  .gantt.rs-dlab .dcap{color:transparent}
+  /* 이름·기간 ON → 라벨 글자가 덮는 칸만 X·줄칸 가림(불투명 배경), 그 밖의 칸·입/퇴실 캡은 X 그대로 */
+  .gantt.rs-dlab .dlab{width:auto !important;opacity:1;background:var(--surface);
+    color:color-mix(in srgb,var(--text) calc(var(--dlabop,.5)*100%),transparent)}
   .rs-lblstack{display:inline-flex;flex-direction:column;gap:4px;align-items:stretch}
   .rs-lblrow{display:flex;gap:4px;align-items:center;justify-content:flex-start}
   .rs-lblrow input[type=range]{width:74px;height:16px;accent-color:var(--accent);cursor:pointer}
@@ -3529,7 +3529,10 @@ R.roomstat=()=>{
     }
     // 학생이름·기간 오버레이(구간마다 1개, 표시는 CSS 클래스 rs-dlab 로 토글)
     (occ||[]).forEach(o=>{const nm=o&&o[0];if(!nm)return;const a=o[1],b=o[2];
-      out+=`<span class="dlab" style="left:${a*CELLW}px;width:${(b-a+1)*CELLW}px">${esc(korDisp(nm))} · ${md(dateLabels[a])}~${md(dateLabels[b])}</span>`;});
+      const a0=(p[a]&&p[a]!=='x'&&p[a]!=='e')?a+1:a;   // 시작이 입실 캡이면 캡(X) 다음 칸부터
+      const b0=(b>a0&&p[b]&&p[b]!=='x'&&p[b]!=='e')?b-1:b;   // 끝이 퇴실 캡이면 캡은 덮지 않음
+      if(a0>b0)return;
+      out+=`<span class="dlab" style="left:${a0*CELLW}px;width:${(b0-a0+1)*CELLW}px;max-width:${(b0-a0+1)*CELLW}px">${esc(korDisp(nm))} · ${md(dateLabels[a])}~${md(dateLabels[b])}</span>`;});
     // 기간 블록(app.room_blocks) — 창 밖 구간은 잘라서 표시
     (blks||[]).forEach(b=>{
       let a=DIDX[b.from_date],z=DIDX[b.to_date];
