@@ -449,11 +449,11 @@
   #rsBlockMode.on{background:var(--female);border-color:var(--female);color:#fff}
   .twrap.dorm-scroll.blkmode{cursor:crosshair}
   .twrap.dorm-scroll.blkmode *{cursor:crosshair !important;user-select:none}
-  /* 기간 블록(날짜축 가로 드래그) — 간트 위 빗금 막대 */
+  /* 기간 블록(날짜축 가로 드래그) — 간트 위 단색 막대(빗금 없음) */
   .gantt .dblk{position:absolute;top:1px;bottom:1px;z-index:4;border-radius:3px;cursor:pointer;
     display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;
     font-size:9.5px;font-weight:800;color:#fff;letter-spacing:.2px;
-    background:repeating-linear-gradient(135deg,var(--blkc,var(--female)) 0 6px,color-mix(in srgb,var(--blkc,var(--female)) 58%,#000) 6px 12px);
+    background:var(--blkc,var(--female));
     box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
   .gantt .dblk:hover{filter:brightness(1.15)}
   .gantt .dblk.r-MAINT{--blkc:#e11d48} .gantt .dblk.r-CLEAN{--blkc:#0284c7}
@@ -3588,7 +3588,7 @@ R.roomstat=()=>{
         // 인실 배지는 레거시처럼 침대(행)마다 표시 — 방번호만 rowspan 병합·세로 가운데
         const perCell=`<td class="info c2 rs-room" style="vertical-align:middle;text-align:center" data-room="${esc(r.no)}" title="클릭 → ROOM REPLACEMENT"><span class="per ${r.gender}">${r.per}</span></td>`;
         body+=`<tr data-bed="${bi+1}" data-ridx="${bed.rid||''}">${lead}${perCell}`
-            +`<td class="info name c3${bed.name?' rs-name':''}" data-name="${esc(bed.name||'')}" data-occ="${bed.occ!=null?bed.occ:-1}" data-cur="${esc(bed.name||'')}">${bed.name?'<div class="rs-nmwrap">'+bed.name.split(' / ').map(nm=>`<span class="rs-nameseg${rsNmCls(nm.trim())}" data-name="${esc(nm.trim())}" title="${esc(nm.trim())} — 클릭 → 학생정보">${esc(korDisp(nm.trim()))}</span>`).join('<span class="rs-sep"> - </span>')+'</div>':rsBlkName(bxk,bi+1,cFrom,cHorizon)}</td>`
+            +`<td class="info name c3${bed.name?' rs-name':''}" data-name="${esc(bed.name||'')}" data-occ="${bed.occ!=null?bed.occ:-1}" data-cur="${esc(bed.name||'')}">${bed.name?'<div class="rs-nmwrap">'+bed.name.split(' / ').map(nm=>`<span class="rs-nameseg${rsNmCls(nm.trim())}" data-name="${esc(nm.trim())}" title="${esc(nm.trim())} — 클릭 → 학생정보">${esc(korDisp(nm.trim()))}</span>`).join('<span class="rs-sep"> - </span>')+rsBlkMemoTag(bxk,bi+1,cFrom,cHorizon)+'</div>':rsBlkName(bxk,bi+1,cFrom,cHorizon)}</td>`
             +dcells(bed.pat,(occStore||[])[bed.occ],blkPeriods(bxk,bi+1),bed.fut,bed.out)+`</tr>`;
       });
       body+=`</tbody>`;
@@ -4013,6 +4013,12 @@ function rsBlkName(roomKey,bed,from,to){
   const b=(BLK.list||[]).find(x=>x.room_key===roomKey&&x.reason!=='FREEZE'&&(!x.bed_no||x.bed_no===bed)
     &&(!x.from_date||(x.from_date<=to&&x.to_date>=from)));
   return b?`<span class="rs-blkname" title="${esc(blkReasonLb(b.reason))}${b.from_date?' · '+esc(b.from_date)+'~'+esc(b.to_date):''}${b.memo?' · '+esc(b.memo):''}">${esc(blkUseLb(b))}</span>`:'';}
+
+// 학생 이름 뒤에 붙는 방막기 표시(12-23): 'BLOCK' 대신 적요(memo) — 적요 없으면 사유(Hold 등)
+function rsBlkMemoTag(roomKey,bed,from,to){
+  const b=(BLK.list||[]).find(x=>x.room_key===roomKey&&x.reason!=='FREEZE'&&(!x.bed_no||x.bed_no===bed)
+    &&(!x.from_date||(x.from_date<=to&&x.to_date>=from)));
+  return b?`<span class="rs-sep"> - </span><span class="rs-blkname" title="${esc(blkUseLb(b))} · ${esc(blkReasonLb(b.reason))}${b.from_date?' · '+esc(b.from_date)+'~'+esc(b.to_date):''}">${esc((b.memo||'').trim()||blkReasonLb(b.reason))}</span>`:'';}
 
 async function blkFetch(){
   const r=await fetch('/api/blocks',{headers:{'X-SME-User':blkUser()}});
@@ -10600,6 +10606,9 @@ function rsPinGrpLabels(tw){
 function rsBlkNameCell(cell){try{const tb=cell.closest('tbody.room-block'),tr=cell.closest('tr');
   const d=(typeof roomstatCtx!=='undefined'&&roomstatCtx&&roomstatCtx.dateLabels)||[];
   return tb&&tr&&d.length?rsBlkName(tb.dataset.bx,+tr.dataset.bed||1,d[0],d[d.length-1]):'';}catch(e){return '';}}
+function rsBlkMemoCell(cell){try{const tb=cell.closest('tbody.room-block'),tr=cell.closest('tr');
+  const d=(typeof roomstatCtx!=='undefined'&&roomstatCtx&&roomstatCtx.dateLabels)||[];
+  return tb&&tr&&d.length?rsBlkMemoTag(tb.dataset.bx,+tr.dataset.bed||1,d[0],d[d.length-1]):'';}catch(e){return '';}}
 function rsUpdateNames(tw){
   const store=window._rsOcc;if(!store||!tw)return;
   const cw=+tw.dataset.cellw||22;
@@ -10610,7 +10619,7 @@ function rsUpdateNames(tw){
     const names=_rsOccNameAt(list,refIdx);const key=names.join(' / ');
     if(cell.dataset.cur===key)return;     // 변화 없으면 스킵(성능)
     cell.dataset.cur=key;cell.dataset.name=key;cell.classList.toggle('rs-name',!!key);
-    cell.innerHTML=key?'<div class="rs-nmwrap">'+names.map(nm=>`<span class="rs-nameseg${rsNmCls(nm)}" data-name="${esc(nm)}" title="${esc(nm)} — 클릭 → 학생정보">${esc(korDisp(nm))}</span>`).join('<span class="rs-sep"> - </span>')+'</div>':rsBlkNameCell(cell);
+    cell.innerHTML=key?'<div class="rs-nmwrap">'+names.map(nm=>`<span class="rs-nameseg${rsNmCls(nm)}" data-name="${esc(nm)}" title="${esc(nm)} — 클릭 → 학생정보">${esc(korDisp(nm))}</span>`).join('<span class="rs-sep"> - </span>')+rsBlkMemoCell(cell)+'</div>':rsBlkNameCell(cell);
     if(_rsHlName)cell.querySelectorAll('.rs-nameseg').forEach(g=>{if((g.dataset.name||'').trim()===_rsHlName)g.classList.add('on');}); // 이름칸 재렌더 후 강조 유지
   });}
 function renderAll(){if(!curMenu)curMenu=MENU[curCat][0];renderCats();renderMain();i18nApply(document.body);}
