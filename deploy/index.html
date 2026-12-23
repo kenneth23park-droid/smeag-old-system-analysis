@@ -517,6 +517,10 @@
   .gantt td.dlane{padding:0;position:relative;z-index:0;height:21px;border-right:0;cursor:pointer;
     background:repeating-linear-gradient(90deg,var(--surface) 0 18px,var(--gline) 18px 19px)}
   .gantt td.dlane .dlanein{position:absolute;left:0;top:0;bottom:0;display:block}
+  /* 월 경계 굵은 선 — 막대(dbar/dcap) 위, 방막기·예정 라벨(z4+) 아래 */
+  table.gantt{--monc:color-mix(in srgb,var(--text) 70%,var(--surface))}
+  .gantt td.dlane .dlanein::after{content:'';position:absolute;inset:0;z-index:3;pointer-events:none;background:var(--monln,none)}
+  .gantt thead th.ms{box-shadow:inset 2px 0 0 var(--monc)}
   .gantt .dbar{position:absolute;top:0;bottom:0;background-color:var(--surface);
     background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='19' height='21'><text x='9.5' y='15.2' font-family='Helvetica,Arial' font-size='12' font-weight='900' fill='%23666' text-anchor='middle'>X</text><path d='M18.5 0 L18.5 21' stroke='%23d9dee5' stroke-width='1'/></svg>");
     background-repeat:repeat-x}
@@ -538,7 +542,8 @@
   .gantt.rs-dlab .dlab{display:block}
   /* 이름·기간 ON → 라벨 글자가 덮는 칸만 X·줄칸 가림(불투명 배경), 그 밖의 칸·입/퇴실 캡은 X 그대로 */
   .gantt.rs-dlab .dlab{width:auto !important;opacity:1;background:var(--surface);
-    color:color-mix(in srgb,var(--text) calc(var(--dlabop,.5)*100%),transparent)}
+    font-weight:800;   /* 12-23 진하게: 슬라이더 10~100% → 글자 농도 70~100% (기본 50% → 약 83%) */
+    color:color-mix(in srgb,var(--text) calc(66.7% + var(--dlabop,.5)*33.3%),transparent)}
   .rs-lblstack{display:inline-flex;flex-direction:column;gap:4px;align-items:stretch}
   .rs-lblrow{display:flex;gap:4px;align-items:center;justify-content:flex-start}
   .rs-lblrow input[type=range]{width:74px;height:16px;accent-color:var(--accent);cursor:pointer}
@@ -3563,8 +3568,11 @@ R.roomstat=()=>{
     return `<td class="dlane" colspan="${TOTAL}"><span class="dlanein" style="width:${TOTAL*CELLW}px">${out}</span></td>`;
   };
   const colg=`<colgroup>${CW.map(w=>`<col style="width:${w}px">`).join('')}${Array(TOTAL).fill(`<col style="width:${CELLW}px">`).join('')}</colgroup>`;
-  const monRow=months.map(mo=>`<th class="mon${mo.off===0?' mon-cur':''}" colspan="${mo.days}">${T(mo.y+' 년 '+pad(mo.m)+' 월',monFullEn(mo.m)+' '+mo.y)}</th>`).join('');
-  const dayRow=months.map(mo=>Array.from({length:mo.days},(_,i)=>`<th class="dh">${i+1}</th>`).join('')).join('');
+  // 월 경계 굵은 선(12-23): 각 달 1일 왼쪽(첫 달 제외) — 본문은 레인 위 ::after 그라데이션 1장(DOM 추가 없음), 머리글은 .ms 클래스
+  const monX=[];{let acc=0;months.forEach((mo,i)=>{if(i)monX.push(acc*CELLW);acc+=mo.days;});}
+  const monLn=monX.length?monX.map(x=>`linear-gradient(90deg,transparent ${x}px,var(--monc) ${x}px,var(--monc) ${x+2}px,transparent ${x+2}px)`).join(','):'none';
+  const monRow=months.map((mo,mi)=>`<th class="mon${mo.off===0?' mon-cur':''}${mi?' ms':''}" colspan="${mo.days}">${T(mo.y+' 년 '+pad(mo.m)+' 월',monFullEn(mo.m)+' '+mo.y)}</th>`).join('');
+  const dayRow=months.map(mo=>Array.from({length:mo.days},(_,i)=>`<th class="dh${i===0&&mo!==months[0]?' ms':''}">${i+1}</th>`).join('')).join('');
   // 열 경계 드래그 핸들: data-rz=대상열 · pair=1 이면 이름열과 폭을 주고받아 전체폭 고정(경계만 이동)
   const rzT=T('드래그로 폭 조절 · 더블클릭 초기화','Drag to resize · double-click to reset');
   const rz=(i,side,pair)=>`<span class="rs-rz ${side}" data-rz="${i}"${pair?' data-rzpair="1"':''} title="${rzT}"></span>`;
@@ -3650,7 +3658,7 @@ R.roomstat=()=>{
     <span><i style="background:transparent;box-shadow:inset 0 0 0 2px #ca8a04"></i> →IN ${T('미확정','unconfirmed')}</span>
     <span><i style="background:var(--return);color:#fff">↗</i> →OUT ${T('이 방에서 나갈 예정','leaving')}</span>
   </div>
-  <div class="twrap dorm-scroll" data-mstart="${centerStart}" data-mwidth="${centerWidth}" data-infow="${INFOW}" data-cellw="${CELLW}"><table class="gantt${dlab.on?' rs-dlab':''}" style="width:${INFOW+TOTAL*CELLW}px;--dlabop:${dlab.op/100};${CW.map((w,i)=>`--w${i}:${w}px`).join(';')}" data-gridw="${TOTAL*CELLW}">${colg}${head}${body}</table><div class="rs-botpad" aria-hidden="true"></div></div>`
+  <div class="twrap dorm-scroll" data-mstart="${centerStart}" data-mwidth="${centerWidth}" data-infow="${INFOW}" data-cellw="${CELLW}"><table class="gantt${dlab.on?' rs-dlab':''}" style="width:${INFOW+TOTAL*CELLW}px;--dlabop:${dlab.op/100};--monln:${monLn};${CW.map((w,i)=>`--w${i}:${w}px`).join(';')}" data-gridw="${TOTAL*CELLW}">${colg}${head}${body}</table><div class="rs-botpad" aria-hidden="true"></div></div>`
   :`<div class="rs-placeholder"><div class="rs-ph-ico">🏠</div><b>${T('센터 · 성별 · 그룹을 선택하세요','Select Center · Gender · Group')}</b><div class="rs-ph-sub">${T('상단에서 <b>센터</b>('+esc(centerList({activeOnly:true}).map(c=>c.name).join('·'))+') · <b>성별</b> · <b>그룹</b> <b>3가지를 모두 선택</b>하면 배치도가 표시됩니다.<br>그룹은 <b>Select group</b>에서 특정 그룹 또는 <b>전체 그룹(SELECT ALL)</b> 선택 · 방구분(인실)은 선택적 추가필터 · 초기엔 전체를 불러오지 않아 빠릅니다 · 연월/검색 병행.','Select all <b>3</b> — <b>Center</b>('+esc(centerList({activeOnly:true}).map(c=>c.name).join('·'))+') · <b>Gender</b> · <b>Group</b> — to show the batch calendar.<br>Group: pick a specific one or <b>All groups (SELECT ALL)</b> · Room type is an optional filter · nothing loaded initially for speed · year-month & search supported.')}</div></div>`}
   <div class="note" style="margin-top:12px">${REAL&&REAL.roomstat?REALBADGE+' ':''}${T('레거시 <span class="mono">room_stat3.php</span> 방×일자 배치 캘린더 — <b>선택월 ±6개월(13개월)</b> 표시, 월 클릭 시 <b>그 달 1일이 좌측 고정열 바로 옆으로</b> 정렬 · 좌우 스크롤 · <b>틀 고정</b> · <b>셀 클릭→입/퇴실·방배정·방변경</b>.','Legacy <span class="mono">room_stat3.php</span> room×date calendar — shows <b>±6 months</b> around selected month, click a month to align its <b>1st day next to the frozen columns</b> · horizontal scroll · <b>frozen header</b> · <b>cell click → check-in/out·assign·move</b>.')} ${REAL&&REAL.roomstat?T(`<b>실 MySQL 예약데이터</b>${rsRange}`,`<b>Real MySQL reservations</b>${rsRange}`):T('가상 샘플','sample data')}.</div>`;};
 
