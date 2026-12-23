@@ -1378,3 +1378,9 @@
 - 발행 가드: 4주 금액 비면 발행 금지 · $ 학생에 5,000 이상이면 확인.
 - 라이브 검증(master): juuhak(₩500,000/4주) 2주 학생 → 기본 4주 금액, COM 250,020 ₩ / PERCENT 전환 304,520 ₩ · 정율 유학원 학생 → 기본 PERCENT · 화면 오류 0. 다른 세션 토큰(rpApplyRun·loadCommRules·centersadmin·courses_admin·blkSetMemo) 유지 확인.
 - 남은 확인(원장님): 4주 금액이 정율 부분만 대체(코스·빌딩 정액·입학금 커미션은 추가) 맞는지. 빌딩·코스 정액($)이 ₩·¥ 학생에도 같은 숫자로 더해지는 통화 혼합은 규칙 쪽 기존 문제.
+
+### 2026-12-23 배치도 이름·기간 ON → X 숨김 (OFF → 전체 X)
+- 데스크톱 배치도 `🏷 이름·기간` 켜면 막대 X 무늬(.dbar 배경 글자)·입/퇴실/예약 캡 X 글자(.dcap) 숨김 — 날짜 격자선·상태 색은 유지. 끄면 이전처럼 전체 칸 X.
+- CSS 3줄(`.gantt.rs-dlab .dbar/.dcap`), 재렌더 없음. 모바일 /m/ 은 이 토글이 없어 해당 없음.
+- 배포: smeag-gb3tmispc → smeag-bay alias. 라이브 소스에 `rs-dlab .dcap{color:transparent}` 확인(화면 클릭 확인은 안 함).
+- 배포 유의: Vercel CLI 54.x 는 deploy 결과를 JSON 으로 출력(`tail -1` = `}`) → 주소는 message 줄에서 읽기. 반드시 deploy/ 안에서 실행.
