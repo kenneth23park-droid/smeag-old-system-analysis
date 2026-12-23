@@ -458,6 +458,7 @@
   .gantt .dblk:hover{filter:brightness(1.15)}
   .gantt .dblk.r-MAINT{--blkc:#e11d48} .gantt .dblk.r-CLEAN{--blkc:#0284c7}
   .gantt .dblk.r-HOLD{--blkc:#ca8a04}  .gantt .dblk.r-ETC{--blkc:#64748b}
+  .gantt .dblk.r-ISOL{--blkc:#7c3aed}
   /* ── 도미토리 프리즈(❄) — 클릭 IN → 클릭 OUT 으로 날짜·호실 범위 지정 ── */
   .gantt .dblk.r-FREEZE{--blkc:#0891b2}
   #rsFreezeMode.on{background:#0891b2;border-color:#0891b2;color:#fff}
@@ -3992,7 +3993,7 @@ function blkLocalSet(){try{return new Set(JSON.parse(localStorage.getItem(BLK_LS
 function blkLocalSave(set){try{localStorage.setItem(BLK_LS,JSON.stringify([...set]));}catch(e){}}
 function blkUser(){try{return (JSON.parse(sessionStorage.getItem('adminAuthSession')||'{}').username)||'anonymous';}catch(e){return 'anonymous';}}
 function blkHash(s){let h=5381;for(let i=0;i<s.length;i++){h=((h<<5)+h)^s.charCodeAt(i);h=h>>>0;}return 'k'+h.toString(36)+String(s.length);}
-const BLK_REASON={MAINT:['공사','Maintenance'],CLEAN:['청소','Cleaning'],HOLD:['보류','Hold'],ETC:['기타','Other'],FREEZE:['프리즈','Freeze']};
+const BLK_REASON={MAINT:['공사','Maintenance'],CLEAN:['청소','Cleaning'],HOLD:['보류','Hold'],ISOL:['격리','Isolation'],ETC:['기타','Other'],FREEZE:['프리즈','Freeze']};
 const blkReasonLb=r=>{const x=BLK_REASON[r]||BLK_REASON.ETC;return T(x[0],x[1]);};
 
 // 무기한·방전체 블록 → 기존 Set 계약 유지(배치도 행 강조·DORM LIST 가 그대로 사용)
@@ -4138,6 +4139,7 @@ function blkPeriodDialog(tb,bed,from,to){
           <option value="MAINT">${T('공사 (MAINTENANCE)','Maintenance')}</option>
           <option value="CLEAN">${T('청소 (CLEANING)','Cleaning')}</option>
           <option value="HOLD">${T('보류 (HOLD)','Hold')}</option>
+          <option value="ISOL">${T('격리 (ISOLATION)','Isolation')}</option>
           <option value="ETC" selected>${T('기타 (ETC)','Other')}</option>
           ${window.SMEAG_FREEZE?`<option value="FREEZE">❄ ${T('프리즈 (FREEZE)','Freeze')}</option>`:''}
         </select></div>
@@ -10462,7 +10464,7 @@ function renderMain(){if(isAgencyAcct()&&curKey!=='agency')agencyHome();try{if(t
               <select id="blkUseEd" class="rs-ctrl" style="width:100%">${blkUseOpts(b.use_per||'')}</select></div>
             <button class="btn" data-use>💾 ${T('저장','Save')}</button></div>
           <div style="margin-top:10px"><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('사유','Reason')}</label>
-            <select id="blkReasonEd" class="rs-ctrl" style="width:100%">${['MAINT','CLEAN','HOLD','ETC'].map(k=>`<option value="${k}"${b.reason===k?' selected':''}>${esc(blkReasonLb(k))}</option>`).join('')}</select></div>
+            <select id="blkReasonEd" class="rs-ctrl" style="width:100%">${['MAINT','CLEAN','HOLD','ISOL','ETC'].map(k=>`<option value="${k}"${b.reason===k?' selected':''}>${esc(blkReasonLb(k))}</option>`).join('')}</select></div>
           <div style="display:flex;gap:6px;align-items:flex-end;margin-top:8px">
             <div style="flex:1"><label style="display:block;font-size:11px;font-weight:800;color:var(--dim);margin-bottom:4px">${T('적요(메모)','Memo')}</label>
               <input id="blkMemoEd" class="rs-ctrl" style="width:100%" maxlength="200" value="${esc(b.memo||'')}" placeholder="${T('예: 402호 배관공사 / 가족 예약','e.g. plumbing / family hold')}"></div>
