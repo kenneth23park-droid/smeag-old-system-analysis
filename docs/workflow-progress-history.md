@@ -1373,3 +1373,5 @@
 - 기본값 = 유학원 회원 설정 mb_8(percent|amount)·mb_9(값) — 구전산 실측: percent 1,104 · amount 613(예 ₩450,000/4주). AGENCY ID 바꾸면 다시 기본값.
 - 4주 금액은 정율 부분만 대체 — 코스·빌딩 정액, 입학금 커미션, ETC·HOTEL 은 그대로 합산. SME 등록·보장 연장은 0 유지.
 - 발행 스냅샷 detail.cm = {mode, pct, amt4w, wk} 저장(api/edit.js op=invoice). 모바일은 인보이스 발행 화면이 없어 해당 없음.
+- 12-23 공유용 문서(Claude Docs) 발행: https://claude.ai/artifact/VcDfFukdLMRHko2gpxg7Zg — 위 최종본과 같은 내용(요약표·1~8 체크리스트·운영 유의 5·확인 질문 7). 비공개 상태로 시작, 공유는 사용자가 결정.
+- 다른 세션 4.K1(커미션 방식 선택, feat/1223-commmode) main 병합 동의. 확인 시점 main=a0ed269, 라이브에는 아직 미배포(COMMISSION METHOD 토큰 없음), 내 기능 토큰(rpApplyRun·loadCommRules·centersadmin·courses_admin·blkSetMemo) 라이브 유지.
