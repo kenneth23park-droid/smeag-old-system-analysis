@@ -1368,10 +1368,13 @@
 - 근거: 라이브 로그인 검증 44/44 · [모든 방에 적용] 실행 결과(변경 44실·침대 176, 같음 1,076, 누락 7) · 커미션 교육 문서 기준·DB 공유 저장.
 - 운영 유의 5개(8인실 VIP 단가, 유학원 커미션 표시 정책, 센터 이름 변경, 숨긴 센터 방 생성 서버 미차단, 관리 화면 데스크톱 전용)와 준원장님 확인 질문 7개 정리.
 
-## 2026-12-23 — 4.K1 커미션 방식 발행 시 선택 (브랜치 feat/1223-commmode, 40b59e7 · 라이브 배포 전)
+## 2026-12-23 — 4.K1 커미션 방식 발행 시 선택 (main a0ed269 → smeag-9ywgi25ue, smeag-bay 라이브)
 - 학생 수정 화면 COMMISSION INFO 에 **COMMISSION METHOD** 추가: PERCENT(정율% — 기존 규칙) / **4주 기준 금액**(4주당 금액 × 주수 ÷ 4).
 - 기본값 = 유학원 회원 설정 mb_8(percent|amount)·mb_9(값) — 구전산 실측: percent 1,104 · amount 613(예 ₩450,000/4주). AGENCY ID 바꾸면 다시 기본값.
 - 4주 금액은 정율 부분만 대체 — 코스·빌딩 정액, 입학금 커미션, ETC·HOTEL 은 그대로 합산. SME 등록·보장 연장은 0 유지.
 - 발행 스냅샷 detail.cm = {mode, pct, amt4w, wk} 저장(api/edit.js op=invoice). 모바일은 인보이스 발행 화면이 없어 해당 없음.
 - 12-23 공유용 문서(Claude Docs) 발행: https://claude.ai/artifact/VcDfFukdLMRHko2gpxg7Zg — 위 최종본과 같은 내용(요약표·1~8 체크리스트·운영 유의 5·확인 질문 7). 비공개 상태로 시작, 공유는 사용자가 결정.
 - 다른 세션 4.K1(커미션 방식 선택, feat/1223-commmode) main 병합 동의. 확인 시점 main=a0ed269, 라이브에는 아직 미배포(COMMISSION METHOD 토큰 없음), 내 기능 토큰(rpApplyRun·loadCommRules·centersadmin·courses_admin·blkSetMemo) 라이브 유지.
+- 발행 가드: 4주 금액 비면 발행 금지 · $ 학생에 5,000 이상이면 확인.
+- 라이브 검증(master): juuhak(₩500,000/4주) 2주 학생 → 기본 4주 금액, COM 250,020 ₩ / PERCENT 전환 304,520 ₩ · 정율 유학원 학생 → 기본 PERCENT · 화면 오류 0. 다른 세션 토큰(rpApplyRun·loadCommRules·centersadmin·courses_admin·blkSetMemo) 유지 확인.
+- 남은 확인(원장님): 4주 금액이 정율 부분만 대체(코스·빌딩 정액·입학금 커미션은 추가) 맞는지. 빌딩·코스 정액($)이 ₩·¥ 학생에도 같은 숫자로 더해지는 통화 혼합은 규칙 쪽 기존 문제.
