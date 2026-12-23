@@ -3532,7 +3532,7 @@ R.roomstat=()=>{
       const a0=(p[a]&&p[a]!=='x'&&p[a]!=='e')?a+1:a;   // 시작이 입실 캡이면 캡(X) 다음 칸부터
       const b0=(b>a0&&p[b]&&p[b]!=='x'&&p[b]!=='e')?b-1:b;   // 끝이 퇴실 캡이면 캡은 덮지 않음
       if(a0>b0)return;
-      out+=`<span class="dlab" style="left:${a0*CELLW}px;width:${(b0-a0+1)*CELLW}px;max-width:${(b0-a0+1)*CELLW}px">${esc(korDisp(nm))} · ${md(dateLabels[a])}~${md(dateLabels[b])}</span>`;});
+      out+=`<span class="dlab" data-a="${a0*CELLW}" data-w="${(b0-a0+1)*CELLW}" style="left:${a0*CELLW}px;width:${(b0-a0+1)*CELLW}px;max-width:${(b0-a0+1)*CELLW}px">${esc(korDisp(nm))} · ${md(dateLabels[a])}~${md(dateLabels[b])}</span>`;});
     // 기간 블록(app.room_blocks) — 창 밖 구간은 잘라서 표시
     (blks||[]).forEach(b=>{
       let a=DIDX[b.from_date],z=DIDX[b.to_date];
@@ -10285,9 +10285,9 @@ function renderMain(){if(isAgencyAcct()&&curKey!=='agency')agencyHome();try{if(t
     // 창(선택월 ±6개월)은 그대로라 과거 6개월은 왼쪽으로 스크롤해 계속 조회할 수 있다.
     tw.scrollLeft=Math.max(0,ms);
     // 가로 스크롤 시 이름칸을 좌측 가시일 기준으로 실시간 갱신(rAF 스로틀)
-    let _raf=0;const onSc=()=>{if(_raf)return;_raf=requestAnimationFrame(()=>{_raf=0;rsUpdateNames(tw);rsPinGrpLabels(tw);});};
+    let _raf=0;const onSc=()=>{if(_raf)return;_raf=requestAnimationFrame(()=>{_raf=0;rsUpdateNames(tw);rsPinGrpLabels(tw);rsCenterDlabs(tw);});};
     tw.addEventListener('scroll',onSc,{passive:true});
-    rsUpdateNames(tw);rsPinGrpLabels(tw);
+    rsUpdateNames(tw);rsPinGrpLabels(tw);rsCenterDlabs(tw);
     // ── 방막기(드래그) ──
     //   ① 좌측 고정열(구분·방번호·인실·이름)을 세로 드래그 → 방 전체를 무기한 차단/해제
     //   ② 날짜축(간트)을 가로 드래그      → 그 기간만 차단(사유 선택) — 미팅 요청 ①
@@ -10579,6 +10579,24 @@ function rsHighlight(name,scroll){
 // 현재 스크롤 위치(좌측 가시일)를 기준으로 각 이름칸 재계산 — 값이 바뀐 칸만 갱신
 // 세로 스크롤: 각 그룹의 '화면에 보이는 첫 방'에만 구분 라벨 표시 → 그룹 중간까지 내려가도 라벨이 헤더 아래에 남는다.
 // (rowspan 은 tbody 를 넘을 수 없어 그룹 전체를 한 셀로 만들 수 없으므로, 라벨 위치를 스크롤에 맞춰 옮긴다)
+// 이름·기간 라벨(12-23): 가로 스크롤 시 그 구간 중 화면에 보이는 부분의 가운데로 따라 이동
+//   (오른쪽 스크롤 → 라벨도 구간 안에서 오른쪽, 왼쪽 → 왼쪽). 구간 밖으로는 나가지 않는다.
+//   화면에 걸린 방(tbody)만 계산 → 수천 개 라벨이어도 프레임당 수십 개만 갱신.
+function rsCenterDlabs(tw){
+  const tbl=tw&&tw.querySelector('table.gantt');if(!tbl||!tbl.classList.contains('rs-dlab'))return;
+  const infow=+tw.dataset.infow||0,vL=tw.scrollLeft,vR=vL+tw.clientWidth-infow;
+  const wr=tw.getBoundingClientRect(),todo=[];
+  tbl.querySelectorAll('tbody.room-block').forEach(tb=>{
+    if(tb.style.display==='none')return;
+    const r=tb.getBoundingClientRect();if(r.bottom<wr.top||r.top>wr.bottom)return;
+    tb.querySelectorAll('.dlab[data-a]').forEach(l=>{
+      const a=+l.dataset.a,w=+l.dataset.w;
+      let lw=+l.dataset.lw;if(!lw){lw=Math.min(w,l.offsetWidth||w);if(l.offsetWidth)l.dataset.lw=lw;}
+      const iL=Math.max(a,vL),iR=Math.min(a+w,vR);
+      const x=iL>=iR?a:Math.max(a,Math.min(a+w-lw,(iL+iR)/2-lw/2));
+      todo.push([l,Math.round(x)]);});});
+  todo.forEach(([l,x])=>{const v=x+'px';if(l.style.left!==v)l.style.left=v;});
+}
 function rsPinGrpLabels(tw){
   const tbl=tw&&tw.querySelector('table.gantt');if(!tbl)return;
   const wr=tw.getBoundingClientRect(),th=tbl.querySelector('thead');
@@ -13170,7 +13188,8 @@ document.addEventListener('keydown',(e)=>{if(e.key==='Escape'){closeCellPop();cl
       t.classList.toggle('rs-dlab',!!dlab.on);t.style.setProperty('--dlabop',dlab.op/100);});
     const b=document.getElementById('rsDlab');if(b)b.classList.toggle('on',!!dlab.on);
     const v=document.getElementById('rsDlabOpV');if(v)v.textContent=dlab.op+'%';
-    const r=document.getElementById('rsDlabOp');if(r&&+r.value!==dlab.op)r.value=dlab.op;};
+    const r=document.getElementById('rsDlabOp');if(r&&+r.value!==dlab.op)r.value=dlab.op;
+    document.querySelectorAll('.twrap[data-mstart]').forEach(tw=>{try{rsCenterDlabs(tw);}catch(e){}});};
   const save=()=>{try{localStorage.setItem('smeag-dlab',dlab.on?'1':'0');
       localStorage.setItem('smeag-dlabop',String(dlab.op));}catch(e){}};
   document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#rsDlab');
