@@ -2605,7 +2605,7 @@ async function mvUnasLoginPopup(lvl){
           :'<button class="mv-bed-act" data-mvrid="'+esc2(bed.rid)+'">＋ '+mvT('방배정','Assign')+'</button>';
       }
       body+='<div class="mv-sh-bed"><div class="mv-sh-bedname">'+esc2(bed.name||('BED '+(i+1)))
-        + (cur ? ' <span class="mv-sh-cur" style="color:'+segColor(cur.st)+'">▸ <span class="'+nmCls(cur)+'">'+esc2(cur.nm||'-')+'</span></span>' : ' <span class="mv-empty">빈방</span>')
+        + (cur ? ' <span class="mv-sh-cur" style="color:'+(String(cur.st||'').toUpperCase()==='E'?'#3b0764':segColor(cur.st))+'">▸ <span class="'+nmCls(cur)+'">'+esc2(cur.nm||'-')+'</span></span>' : ' <span class="mv-empty">빈방</span>')
         + act1
         +'</div>';
       var segs=(bed.segs||[]).slice().sort(function(a,b){ return (String(a.s||'')<String(b.s||'')) ? -1 : 1; });
