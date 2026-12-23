@@ -1397,3 +1397,4 @@
 - 배포: smeag-iqwaxuwrd → smeag-bay alias. 라이브 HTML 에 rsCenterDlabs 반영 확인(화면 스크롤 확인은 안 함).
 - 12-23 모바일 /m/ 방 시트 방막기 줄: [✏ 적요] → [✏ 적요·용도] — 펼친 칸에 **용도 인원 선택(None·Single 1P·2P·3P)** 추가, 저장 시 op:'memo' 후 용도가 바뀐 때만 op:'use'(멱등). 버튼 잠금 더블서밋 가드 유지.
 - 12-23 빈 침대 이름칸 방막기도 'BLOCK nP' → 적요(없으면 사유 Hold/Other 등)로 통일(데스크톱·모바일 /m/). 배포 smeag-ani128g45 → smeag-bay, 라이브 확인(307 빈 침대 "Other", 306 적요 "kato twin us").
+- 12-23 배치도 이름칸 방막기 라벨에 용도 인원 덧붙임: `적요(없으면 사유) + nP` (예: 304 "김대희(family) - Hold 2P"), 데스크톱 학생 뒤·빈 침대 둘 다, 모바일 /m/ 동일. 배포 smeag-2cluvdtox → smeag-bay, 라이브 확인.

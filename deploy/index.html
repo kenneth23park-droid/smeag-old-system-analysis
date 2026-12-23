@@ -4013,13 +4013,13 @@ function rsNmCls(nm){const k=(window._rsNmMeta||{})[nm];
 function rsBlkName(roomKey,bed,from,to){
   const b=(BLK.list||[]).find(x=>x.room_key===roomKey&&x.reason!=='FREEZE'&&(!x.bed_no||x.bed_no===bed)
     &&(!x.from_date||(x.from_date<=to&&x.to_date>=from)));
-  return b?`<span class="rs-blkname" title="${esc(blkReasonLb(b.reason))}${b.from_date?' · '+esc(b.from_date)+'~'+esc(b.to_date):''}${b.memo?' · '+esc(b.memo):''} · ${esc(blkUseLb(b))}">${esc((b.memo||'').trim()||blkReasonLb(b.reason))}</span>`:'';}
+  return b?`<span class="rs-blkname" title="${esc(blkReasonLb(b.reason))}${b.from_date?' · '+esc(b.from_date)+'~'+esc(b.to_date):''}${b.memo?' · '+esc(b.memo):''} · ${esc(blkUseLb(b))}">${esc(((b.memo||'').trim()||blkReasonLb(b.reason))+(+b.use_per?' '+(+b.use_per)+'P':''))}</span>`:'';}
 
 // 학생 이름 뒤에 붙는 방막기 표시(12-23): 'BLOCK' 대신 적요(memo) — 적요 없으면 사유(Hold 등)
 function rsBlkMemoTag(roomKey,bed,from,to){
   const b=(BLK.list||[]).find(x=>x.room_key===roomKey&&x.reason!=='FREEZE'&&(!x.bed_no||x.bed_no===bed)
     &&(!x.from_date||(x.from_date<=to&&x.to_date>=from)));
-  return b?`<span class="rs-sep"> - </span><span class="rs-blkname" title="${esc(blkUseLb(b))} · ${esc(blkReasonLb(b.reason))}${b.from_date?' · '+esc(b.from_date)+'~'+esc(b.to_date):''}">${esc((b.memo||'').trim()||blkReasonLb(b.reason))}</span>`:'';}
+  return b?`<span class="rs-sep"> - </span><span class="rs-blkname" title="${esc(blkUseLb(b))} · ${esc(blkReasonLb(b.reason))}${b.from_date?' · '+esc(b.from_date)+'~'+esc(b.to_date):''}">${esc(((b.memo||'').trim()||blkReasonLb(b.reason))+(+b.use_per?' '+(+b.use_per)+'P':''))}</span>`:'';}
 
 async function blkFetch(){
   const r=await fetch('/api/blocks',{headers:{'X-SME-User':blkUser()}});
