@@ -1394,3 +1394,4 @@
 - 12-23 후속: 배치도 이름·기간 라벨이 **가로 스크롤을 따라 이동** — 라벨이 그 구간 중 화면에 보이는 부분의 가운데에 위치(오른쪽 스크롤 → 구간 안에서 오른쪽, 왼쪽 → 왼쪽), 구간 밖으로는 안 나감. `rsCenterDlabs(tw)`(화면에 걸린 tbody만 계산, rAF 스크롤 핸들러·토글 apply 에서 호출), 라벨에 data-a/data-w. 모바일 /m/ 에는 간트 라벨(dlab)이 없어 해당 없음.
 - 12-23 방막기 용도 인원(Use as)에 **Single use (BLOCK 1P)** 추가 — 방막기 적요 모달·방 목록 일괄·배치도 방막기 폼 3곳(blkUseOpts, rsUse). API(usePerOf 1~9)·DB 제약(1~9) 이미 허용이라 서버 변경 없음. 모바일 /m/ 은 표시만(useLb → 'BLOCK 1P' 자동).
 - 2026-12-23 방막기 사유에 **Isolation(격리, ISOL)** 추가: 새 방막기 창·방막기 상세 사유 수정 select, 배치도 색(#7c3aed), 모바일 라벨, /api/blocks 허용 목록. DB: migration/schema/room_blocks_isolation_20261223.sql(제약) + room_blocks.sql 의 app.room_block_set 허용 목록 갱신. 라이브 DB 적용·배포는 사용자 승인 대기.
+- 배포: smeag-iqwaxuwrd → smeag-bay alias. 라이브 HTML 에 rsCenterDlabs 반영 확인(화면 스크롤 확인은 안 함).
