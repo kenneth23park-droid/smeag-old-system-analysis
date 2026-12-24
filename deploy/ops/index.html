@@ -287,11 +287,12 @@ function arrDate(x){const m=String(x.flight).match(/\((\d{1,2})\s*d(ay)?\)/i);co
 const minor=a=>+a>0&&+a<18;
 const ageTd=a=>`<td class="c">${esc(+a>0?a:'')}</td>`;   // 미성년자도 색 구분 없음(12-18)
 const campTd=x=>{const c=campOf(x);return `<td class="c" style="color:${c==='ENCANTO'?'#00b050':'#ff0000'};font-weight:700">${esc(c)}</td>`;};   // ENCANTO=초록
-// PICKUP 칸 뒤 메모(에이전트 코멘트) 중 "with husband pick up" 만 항공편 옆에 표시, 나머지(_add bed 등)는 숨김(12-18)
+// PICKUP 칸 뒤 메모(UM·domestic·한글 메모·with husband 등)는 구전산 픽업일정 글자 그대로 모두 표시(12-24, 12-18 숨김 규칙 폐지)
 const HUS=/(with\s*)?husband|남편/i;
 const pkCore=p=>{const s=String(p||'');const m=s.match(/^[\s\S]*?\(\s*\d{1,2}\s*d(ay)?\s*\)/i);if(m)return m[0].trim();const k=s.search(/\s*(with\s|_|남편)/i);return k>0?s.slice(0,k).trim():s;};
-const husTag=(grp)=>{const h=grp.filter(x=>HUS.test(String(x.p||'').slice(pkCore(x.p).length)));if(!h.length)return '';
- return `<div style="color:#00b050;font-weight:700">with husband pick up${grp.length>1?' ('+h.map(x=>esc(String(x.name).replace(/\(.*$/,'').trim())).join(', ')+')':''}</div>`;};
+const pkMemo=p=>String(p||'').slice(pkCore(p).length).replace(/^[\s,;:·_-]+/,'').trim();
+const husTag=(grp)=>{const h=grp.filter(x=>pkMemo(x.p));if(!h.length)return '';
+ return h.map(x=>`<div style="color:#00b050;font-weight:700;white-space:normal"> ${grp.length>1?esc(String(x.name).replace(/\(.*$/,'').trim())+': ':''}${esc(pkMemo(x.p))}</div>`).join('');};
 const roomOnly=s=>String(s||'').replace(/^.*\/\s*/,'');
 const order=x=>(/no need|outsider/i.test(x.flight)?1:isTBA(x)?2:0);
 const sortNew=a=>[...a].sort((p,q)=>order(p)-order(q)||(arrDate(p)+String(arrTime(p)).padStart(5,'0')).localeCompare(arrDate(q)+String(arrTime(q)).padStart(5,'0')));
