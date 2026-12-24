@@ -10568,6 +10568,7 @@ function rsOccAt(tr,i){                       // 그 날짜를 실제로 점유�
 // 배치도 전 범위(같은 학생이 방을 옮긴 경우 여러 방 행)에서 그 이름의 세그먼트를 찾아 막대 위에 강조 오버레이를 올린다.
 let _rsHlName='';
 function rsClearHl(){_rsHlName='';
+  document.querySelectorAll('.gantt tr.rs-mpick').forEach(x=>x.classList.remove('rs-mpick'));
   document.querySelectorAll('.gantt .rs-hl').forEach(x=>x.remove());
   document.querySelectorAll('.gantt tr.rs-hl-row').forEach(x=>x.classList.remove('rs-hl-row'));
   document.querySelectorAll('.gantt tbody.rs-hl-block').forEach(x=>x.classList.remove('rs-hl-block'));
@@ -13235,11 +13236,12 @@ document.addEventListener('keydown',(e)=>{if(e.key==='Escape'){closeCellPop();cl
     const was=tr.classList.contains('rs-hl-row')&&tr.classList.contains('rs-mpick');
     document.querySelectorAll('.gantt tr.rs-mpick').forEach(x=>x.classList.remove('rs-mpick'));
     rsClearHl();if(was)return;                           // 같은 행 다시 휠클릭 → 선택 해제
-    let name='';const lane=t.closest('td.dlane');
+    let name='',multi=false;const lane=t.closest('td.dlane');
     if(lane)name=rsOccAt(tr,rsLaneIdx(lane,cx));
     else{const seg=t.closest('.rs-nameseg');const nc=tr.querySelector('td.rs-name');
       name=(seg&&seg.dataset.name)||(nc&&nc.dataset.name)||'';
-      if(name&&name.includes(' / '))name='';}            // 여러 명 묶인 칸은 행만 선택
+      if(name&&name.includes(' / ')){name='';multi=true;}} // 여러 명 묶인 칸은 행만 선택
+    if(!name&&!multi)return;                             // 빈 침대·빈 날짜 = 선택 안 함(기존 선택만 해제)
     if(name)rsHighlight(name,false);
     tr.classList.add('rs-hl-row','rs-mpick');
     const blk=tr.closest('tbody.room-block');if(blk)blk.classList.add('rs-hl-block');};
