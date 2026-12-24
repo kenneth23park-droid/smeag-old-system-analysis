@@ -2,7 +2,7 @@
 // /api/watch — CAPITAL 주간 명단 변경감지 + 카카오톡 알림 (서버 실행, 2026-12-17)
 // · 호출자: Supabase pg_cron(매시 07분) → POST /api/watch  (헤더 x-watch-secret = env WATCH_SECRET)
 // · smeadmin(구전산) 화면을 **읽기(GET)만** 한다. 로그인 계정 = env SMEADMIN_ID / SMEADMIN_PW.
-// · 읽는 화면: ROOM M-LIST(IN/MOVE) · 학생등록통합관리 · 연장학생통합관리 (이번 주 목~수, 필리핀 시간)
+// · 읽는 화면: ROOM M-LIST(IN/MOVE · 캐피탈 등록 전체 + 엔칸토 등록 중 캐피탈 방) · 학생등록통합관리 · 연장학생통합관리 (이번 주 목~수, 필리핀 시간)
 // · 직전 명단 = app.watch_snapshot, 카카오 토큰 = app.notify_kakao (만료 시 refresh 후 저장)
 // · 바뀌면 카카오톡 "나에게 보내기" 1회. 로그인 실패 등 오류는 상태가 바뀔 때만 1회 알림(매시간 반복 방지).
 // ============================================================================
@@ -109,14 +109,19 @@ function weekPH() {
 async function snapshot() {
   const [S, E] = weekPH(); const jar = {};
   await login(jar);
-  const A = await readAll(jar, `/adm/room_move_list2.php?s_campus=CAPITAL&check_name=&now_status=&s_date=${S}&e_date=${E}&uhak=&stx=`, /PICKUP/, "NAME");
-  const ix = (k) => A.H.findIndex((h) => h.replace(/0/g, "O").toUpperCase() === k);
   const lines = [], rec = [];
-  A.rows.filter((r) => r[ix("ORDER")] !== "OUT").forEach((r) => {
+  // 등록 캠퍼스는 엔칸토지만 캐피탈 방에 입실·이동하는 학생도 감시(12-24, /ops/ 화면과 같은 기준 GUEST.CAPITAL)
+  const here = (x) => GUEST.CAPITAL.re.test(x || "") && !CAMP.CAPITAL.not.test(x || "");
+  for (const q of ["CAPITAL", CAMP[GUEST.CAPITAL.from].q]) {
+  const A = await readAll(jar, `/adm/room_move_list2.php?s_campus=${q}&check_name=&now_status=&s_date=${S}&e_date=${E}&uhak=&stx=`, /PICKUP/, "NAME");
+  const ix = (k) => A.H.findIndex((h) => h.replace(/0/g, "O").toUpperCase() === k);
+  const guestOk = (r) => (here(r[ix("BEFORE")]) || here(r[ix("AFTER")])) && !(/관리|CHECK/i.test(r[ix("COND")] || "") && r[ix("ORDER")] !== "IN");
+  A.rows.filter((r) => r[ix("ORDER")] !== "OUT" && (q === "CAPITAL" || guestOk(r))).forEach((r) => {
     const o = { src: "M-LIST", order: r[ix("ORDER")], name: r[ix("NAME")], before: r[ix("BEFORE")], after: r[ix("AFTER")], dday: r[ix("D-DAY")], pickup: r[ix("PICKUP")], peri: r[ix("PERI")], cond: r[ix("COND")] };
     rec.push(o);
     lines.push(["M-LIST", o.order, o.name, r[ix("NAT")], r[ix("AGE")], r[ix("SEX")], o.before, o.after, o.dday, o.pickup, o.peri, o.cond].join(" | "));
   });
+  }
   const okRoom = (x) => /CAPITAL|Am-|X-|S-|S hotel|Amethyst|미배정/i.test(x || "") && !/ENCANTO/i.test(x || "");
   for (const [fn, kind] of [["student_tution_fee_list3.php", "등록"], ["student_tution_fee_list4.php", "연장"]]) {
     const B = await readAll(jar, `/adm/${fn}?search_condition=departure&s_date=${S}&e_date=${E}&pay_status=&bank=&uhak=&stx=`, /객실/, "이름");
