@@ -561,6 +561,12 @@
   /* 휠클릭 방 선택: 행 전체 위아래 테두리 + 날짜칸 옅은 강조 */
   .gantt tr.rs-mpick>td{box-shadow:inset 0 2px 0 var(--accent),inset 0 -2px 0 var(--accent)}
   .gantt tr.rs-mpick>td.dlane{background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+  /* 휠클릭 호실 선택: 그 호실 모든 침대 행 옅은 강조 + 호실 테두리 */
+  .gantt tbody.room-block.rs-mpick-room>tr>td{background:color-mix(in srgb,var(--accent) 12%,var(--surface)) !important}
+  .gantt tbody.room-block.rs-mpick-room>tr:first-child>td{box-shadow:inset 0 2px 0 var(--accent)}
+  .gantt tbody.room-block.rs-mpick-room>tr:last-child>td{box-shadow:inset 0 -2px 0 var(--accent)}
+  .gantt tbody.room-block.rs-mpick-room>tr:only-child>td{box-shadow:inset 0 2px 0 var(--accent),inset 0 -2px 0 var(--accent)}
+  .gantt tbody.room-block.rs-mpick-room td.rno{box-shadow:inset 0 2px 0 var(--accent),inset 0 -2px 0 var(--accent),inset 3px 0 0 var(--accent)}
   .gantt .rs-nameseg.on{background:var(--accent);color:#fff;padding:0 3px}
   /* 룰러가 지나가는 셀의 점유자 = 이름칸에서 그 이름만 임시 강조(클릭 강조 .on 과 별개) */
   .gantt .rs-nameseg.hov{background:var(--accent-weak);box-shadow:inset 0 0 0 1px var(--accent);border-radius:3px}
@@ -10569,6 +10575,7 @@ function rsOccAt(tr,i){                       // 그 날짜를 실제로 점유�
 let _rsHlName='';
 function rsClearHl(){_rsHlName='';
   document.querySelectorAll('.gantt tr.rs-mpick').forEach(x=>x.classList.remove('rs-mpick'));
+  document.querySelectorAll('.gantt tbody.rs-mpick-room').forEach(x=>x.classList.remove('rs-mpick-room'));
   document.querySelectorAll('.gantt .rs-hl').forEach(x=>x.remove());
   document.querySelectorAll('.gantt tr.rs-hl-row').forEach(x=>x.classList.remove('rs-hl-row'));
   document.querySelectorAll('.gantt tbody.rs-hl-block').forEach(x=>x.classList.remove('rs-hl-block'));
@@ -13231,20 +13238,28 @@ document.addEventListener('keydown',(e)=>{if(e.key==='Escape'){closeCellPop();cl
   const mv=(ev)=>{if(!wrap)return;ev.preventDefault();
     wrap.scrollLeft=sl-(ev.clientX-sx);wrap.scrollTop=st-(ev.clientY-sy);};
   let tgt=null;
-  // 휠 클릭(드래그 없이 누름) → 그 방(침대 행) 선택 강조: 모달 없이 행+방블록 강조, 그 날짜 점유자(또는 이름칸 학생)도 강조
+  // 휠 클릭(드래그 없이 누름) — 모달 없이 선택만
+  //  · 호실칸(호실번호·n-person) → 그 호실 전체(모든 침대 행) 선택
+  //  · 이름 → 그 학생 이름(+점유구간)만 강조, 행은 선택 안 함
+  //  · 날짜칸 → 그 날짜 점유자 + 그 침대 행 (빈 칸은 해제만)
   const pick=(t,cx)=>{const tr=t&&t.closest&&t.closest('.gantt tbody.room-block tr');if(!tr)return;
-    const was=tr.classList.contains('rs-hl-row')&&tr.classList.contains('rs-mpick');
-    document.querySelectorAll('.gantt tr.rs-mpick').forEach(x=>x.classList.remove('rs-mpick'));
-    rsClearHl();if(was)return;                           // 같은 행 다시 휠클릭 → 선택 해제
-    let name='',multi=false;const lane=t.closest('td.dlane');
-    if(lane)name=rsOccAt(tr,rsLaneIdx(lane,cx));
-    else{const seg=t.closest('.rs-nameseg');const nc=tr.querySelector('td.rs-name');
-      name=(seg&&seg.dataset.name)||(nc&&nc.dataset.name)||'';
-      if(name&&name.includes(' / ')){name='';multi=true;}} // 여러 명 묶인 칸은 행만 선택
-    if(!name&&!multi)return;                             // 빈 침대·빈 날짜 = 선택 안 함(기존 선택만 해제)
-    if(name)rsHighlight(name,false);
-    tr.classList.add('rs-hl-row','rs-mpick');
-    const blk=tr.closest('tbody.room-block');if(blk)blk.classList.add('rs-hl-block');};
+    const blk=tr.closest('tbody.room-block');
+    const roomC=t.closest('td.rs-room');
+    if(roomC){const was=blk&&blk.classList.contains('rs-mpick-room');rsClearHl();
+      if(!was&&blk)blk.classList.add('rs-mpick-room');return;}       // 같은 호실 다시 → 해제
+    const seg=t.closest('.rs-nameseg');
+    if(seg||t.closest('td.name')){const name=seg?(seg.dataset.name||'').trim():'';
+      const was=!!name&&_rsHlName===name&&seg.classList.contains('on')&&!document.querySelector('.gantt tr.rs-mpick');
+      rsClearHl();if(!name||was)return;                // 이름 아닌 빈 곳·같은 이름 다시 → 해제
+      rsHighlight(name,false);
+      document.querySelectorAll('.gantt tr.rs-hl-row').forEach(x=>x.classList.remove('rs-hl-row'));
+      document.querySelectorAll('.gantt tbody.rs-hl-block').forEach(x=>x.classList.remove('rs-hl-block'));
+      return;}
+    const lane=t.closest('td.dlane');if(!lane)return;
+    const was=tr.classList.contains('rs-mpick');rsClearHl();if(was)return; // 같은 행 다시 → 해제
+    const name=rsOccAt(tr,rsLaneIdx(lane,cx));if(!name)return;        // 빈 날짜 = 선택 안 함
+    rsHighlight(name,false);
+    tr.classList.add('rs-hl-row','rs-mpick');if(blk)blk.classList.add('rs-hl-block');};
   const up=(ev)=>{if(!wrap)return;wrap.classList.remove('panning');
     const moved=ev&&(Math.abs(ev.clientX-sx)+Math.abs(ev.clientY-sy))>4;
     if(!moved&&tgt)try{pick(tgt,sx);}catch(_){}
