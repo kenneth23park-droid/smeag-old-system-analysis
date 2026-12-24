@@ -194,7 +194,8 @@ const CAMP = {
 // 등록 캠퍼스는 다르지만 이 캠퍼스 방에 머무는 학생(12-24): M-LIST 의 s_campus 는 '등록 캠퍼스' 기준이라
 //  엔칸토 등록·캐피탈 투숙 학생이 캐피탈 명단에서 빠졌다 → 엔칸토 M-LIST 에서 캐피탈 방이 걸린 줄만 더한다.
 //  임시방(X-)·미배정은 어느 캠퍼스인지 알 수 없어 제외.
-const GUEST = { CAPITAL: { from: "ENCANTO", re: /CAPITAL|Amethyst|Am-|S hotel|Canberry|Citadines|Nap hostel/i } };
+const GUEST = { CAPITAL: { from: "ENCANTO", re: /CAPITAL|Amethyst|Am-|S hotel|Canberry|Citadines|Nap hostel/i },
+  ENCANTO: { from: "CAPITAL", re: /ENCANTO|SPARTA|Casablu|Mark pension/i } };   // 반대 방향(12-24): 캐피탈 등록·엔칸토 투숙
 async function liveScheduleAll(from, to, campus) {
   // 한 번의 검색 = smeadmin 로그인 1회 + 같은 화면(주소)은 한 번만 읽기(캠퍼스 간 공유)
   const jar = {}; await login(jar);
@@ -229,6 +230,10 @@ async function liveSchedule(from, to, campus = "CAPITAL", ctx) {
   const mlist = (q) => rd(`/adm/room_move_list2.php?s_campus=${q}&check_name=&now_status=&s_date=${mFrom}&e_date=${mTo}&uhak=&stx=`, /PICKUP/, "NAME");
   const GU = GUEST[campus], A = await mlist(CP.q);
   const gRead = GU ? mlist(CAMP[GU.from].q) : null; if (gRead) gRead.catch(() => {});   // 아래 조회와 겹쳐 읽기(60초 한도) — 실패는 아래 await 에서 오류로
+  // 졸업 확인용 출발일 범위 목록(가장 큰 조회)도 이어서 미리 읽는다: 앞줄 1 + 뒷줄 1, 요청 수는 그대로(rd 가 같은 주소를 공유)
+  const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10), pTo = addDays(mTo, 14);
+  const qDepart = `search_condition=departure&s_date=${mFrom < today ? mFrom : today}&e_date=${pTo}`;
+  (gRead || Promise.resolve()).then(() => rd(`/adm/student_list.php?${qDepart}`, /연수코스/, "연수코스")).catch(() => {});
   const ixOf = (T) => (k) => T.H.findIndex((h) => h.replace(/0/g, "O").toUpperCase() === k);
   const fee = [];
   for (const [fn, kind] of [["student_tution_fee_list3.php", "reg"], ["student_tution_fee_list4.php", "ext"]]) {
@@ -270,7 +275,8 @@ async function liveSchedule(from, to, campus = "CAPITAL", ctx) {
   const all = A.rows.map(toRow(A, campus));
   const inHere = (x) => GU.re.test(x || "") && !CP.not.test(x || "");
   const gAll = G ? G.rows.map(toRow(G, GU.from)) : [];
-  const guests = gAll.filter((x) => inHere(x.before) || inHere(x.after)).map((x) => ({ ...x, guest: true, toCapital: inHere(x.after), fromCapital: inHere(x.before) }));
+  const guests = gAll.filter((x) => (inHere(x.before) || inHere(x.after)) && !(x.status === "checking" && x.kind !== "IN"))   // '관리' 자리표시(_twin use·쇼룸)의 퇴실·이동은 졸업·이동 아님
+   .map((x) => ({ ...x, guest: true, toCapital: inHere(x.after), fromCapital: inHere(x.before) }));
   all.push(...guests);
   const gNames = new Set(guests.map((x) => norm(x.name)));
   const gElse = gAll.filter((x) => gNames.has(norm(x.name)) && !inHere(x.before) && !inHere(x.after));   // 그 학생의 다른 캠퍼스 줄(졸업 판정용)
@@ -287,13 +293,12 @@ async function liveSchedule(from, to, campus = "CAPITAL", ctx) {
   // ── 종료일 기준 졸업(12-21 사용자 지시: 종료일로 정하고 퇴실일과 교차확인) ──
   //  수강 종료일이 범위 안 + 7일 안에 이어지는 등록(또는 이후 연장 등록) 없음 = 졸업.
   //  이어지는 등록은 캠퍼스 무관(다른 캠퍼스로 옮기는 학생 제외). 퇴실(OUT) 줄과 날짜가 다르거나 없으면 warn.
-  const gEnd = addDays(mTo, -3), pTo = addDays(mTo, 14);
+  const gEnd = addDays(mTo, -3);
   let dateGrads = null, gradOutOnly = [];
   try {
     // 구전산 Period 검색은 '시작일' 범위라 쓸 수 없다 → 후보 = 재학생(CAPITAL) + 출발일 범위 등록(캠퍼스 무관, 객실로 판정).
     //  출발일 범위 [오늘 또는 기간 시작, 끝+14일] 은 '이어지는 등록'(연장은 출발일=시작일) 확인에도 쓴다.
-    const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
-    const qs = [`search_condition=departure&s_date=${mFrom < today ? mFrom : today}&e_date=${pTo}`];   // 오늘~기간 시작 사이에 오는 학생도 후보(아직 재학생 목록에 없음)
+    const qs = [qDepart];   // 오늘~기간 시작 사이에 오는 학생도 후보(아직 재학생 목록에 없음)
     const got = await Promise.all(qs.map((q) => rd(`/adm/student_list.php?${q}`, /연수코스/, "연수코스")));
     const PA = got[0];
     const cols = (T) => { const c = (f) => T.H.findIndex(f); return { en: c((h) => /^이름\(영문\)/.test(h)), ko: c((h) => h === "이름"), nat: c((h) => h === "국적"),
@@ -343,15 +348,16 @@ async function liveSchedule(from, to, campus = "CAPITAL", ctx) {
     gradOutOnly = outG.filter((x) => x.date >= from && x.date <= to && hasReg(x) && !dg.has(norm(x.name)))
       .map((x) => ({ date: x.date, name: x.name, before: x.before, sidx: x.sidx || 0 }));
   } catch (e) { dateGrads = null; console.warn("dateGrads", e && e.message); }
+  const crossed = (x) => { const away = (z) => CP.not.test(z || "") || (campus === "ENCANTO" && GUEST.CAPITAL.re.test(z || "")), b = away(x.before), a = away(x.after); return !(a && b) && (b || !x.toCapital); };
   const gradIn = (a, b) => (dateGrads ? dateGrads.filter((x) => x.date >= a && x.date <= b) : all.filter((x) => x.date >= a && x.date <= b && grad(x)));
   const out = {
     source: "smeadmin", campus, at: new Date().toISOString(), window: { from, to }, gradBasis: dateGrads ? "end" : "out", gradOutOnly,
     newIn: inWin.filter((x) => x.kind === "IN" && !ext(x) && !chk(x) && hasRoom(x)),
     checking: inWin.filter((x) => x.kind === "IN" && (chk(x) || (!ext(x) && !hasRoom(x)))),
     extend: inWin.filter((x) => x.kind === "IN" && ext(x)),
-    // 다른 캠퍼스 방 → 이 캠퍼스 방 이동도 캠퍼스 이동(transfer)
-    roomChange: inWin.filter((x) => x.kind === "MOVE" && x.toCapital && !CP.not.test(x.before)),
-    transfer: inWin.filter((x) => x.kind === "MOVE" && (!x.toCapital || CP.not.test(x.before))),
+    // 다른 캠퍼스 방 → 이 캠퍼스 방 이동도 캠퍼스 이동(transfer). 다른 캠퍼스 안에서만 옮긴 것은 방변경
+    roomChange: inWin.filter((x) => x.kind === "MOVE" && !crossed(x)),
+    transfer: inWin.filter((x) => x.kind === "MOVE" && crossed(x)),
     graduates: gradIn(from, to), status: [],
   };
   // M-LIST 에 없는 방 미배정(Outsider 등) 신규 등록 학생
