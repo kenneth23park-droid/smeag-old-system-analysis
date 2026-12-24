@@ -53,15 +53,16 @@ BIG = {
     "room_elec":            ("re_idx",     "update_timestamp >= %(since)s"),
     "room_change_log":      ("change_idx", None),
     "student_info_history": ("snum",       None),
-    "room_move":            ("m_idx",      "m_date >= %(since)s"),
-    "student_info_invoice": ("no",         None),
     "reserve_info_history": ("sno",        None),
-    "student_change":       ("change_idx", None),
     "g4_point":             ("po_id",      None),
     "g4_visit":             ("vi_id",      None),
-    # rr_idx 는 21억대라 키 워터마크 대신 시각만
-    "room_reserve":         ("rr_idx",     "`timestamp` >= %(since)s"),
 }
+# room_move·student_info_invoice·student_change·room_reserve 는 수정·삭제까지 잡아야 하므로
+# 워터마크가 아니라 A군(3자 비교)으로 처리한다(2026-12-24).
+# 복사하지 않는 칸: 2026-12-23 21:55 구전산 비밀번호 1,796건 일괄 변경(원인 미확인) → 신전산 로그인 보호
+PROTECT_COLS = {"g4_member": {"mb_password"}}
+# 신규 행에는 넣되 기존 행은 덮어쓰지 않는 칸(신전산 권한 보호)
+NO_UPDATE_COLS = {"g4_member": {"mb_level"}}
 # 이관 안 함: 정적/파생/세션/임시
 SKIP = set(EXCLUDE_TABLES) | set(SPECIAL_TABLES) | {
     "zipcode", "g4_visit_sum", "g4_login", "g4_token", "g4_popular",
@@ -96,7 +97,10 @@ class LegacyRO:
             user=os.environ["MYSQL_USER"], password=os.environ["MYSQL_PASS"],
             database=os.getenv("MYSQL_DB", "sunjae2117"), charset="utf8",
             conv=conv, connect_timeout=20, read_timeout=300, autocommit=True)
-        self.q("SET SESSION TRANSACTION READ ONLY")
+        try:
+            self.q("SET SESSION TRANSACTION READ ONLY")
+        except Exception:
+            pass   # MySQL 5.1 은 미지원 → 아래 q() 의 SELECT/SHOW 화이트리스트로만 보장
         try:
             self.q("SET SESSION low_priority_updates = 1")
         except Exception:
@@ -214,7 +218,8 @@ def baseline_index():
                 name = parse_ddl(p).name
             except Exception:
                 continue
-            if name:
+            # 같은 테이블 덤프가 둘이면(room_reserve_old.sql) 파일명이 일치하는 쪽을 기준으로
+            if name and (name not in idx or f == name + ".sql"):
                 idx[name] = p
     return idx
 
@@ -236,7 +241,7 @@ def sync_full(L, pgc, table, base_path, apply, apply_deletes):
     lcols_raw = L.columns(table)
     lmap = {norm_ident(c): c for c in lcols_raw}
     new_cols = [c for c in lmap if c not in ttypes]
-    cols = [c for c in tnames if c in lmap]          # 양쪽에 다 있는 칸만 비교·반영
+    cols = [c for c in tnames if c in lmap and c not in PROTECT_COLS.get(table, ())]  # 양쪽에 다 있는 칸만 비교·반영
     types = [ttypes[c] for c in cols]
 
     cur.execute(f"create temp table _c (like {target}) on commit drop")
@@ -297,7 +302,8 @@ def sync_full(L, pgc, table, base_path, apply, apply_deletes):
         res["sample_pks"] = [list(r) for r in cur.fetchall()]
 
         if apply and (res["new"] or res["changed"]):
-            sets = ", ".join(f'"{c}" = excluded."{c}"' for c in cols if c not in pk)
+            sets = ", ".join(f'"{c}" = excluded."{c}"' for c in cols if c not in pk
+                             and c not in NO_UPDATE_COLS.get(table, ()))
             cur.execute(f"""insert into {target} ({collist})
                 select {', '.join(f'c."{c}"' for c in cols)} from _c c
                 join _chg g on {on.replace('x.', 'c.').replace('y.', 'g.')}
@@ -351,11 +357,12 @@ def sync_big(L, pgc, table, apply):
     types = [ttypes[c] for c in cols]
     new_cols = [c for c in lmap if c not in ttypes]
 
-    cur.execute(f'select max("{key}")::text from {target}')
+    # 9억번대는 신전산 전용 번호 → 워터마크에서 제외
+    cur.execute(f'select max("{key}")::text from {target} where "{key}" < 900000000')
     wm = cur.fetchone()[0]
     since = BASELINE_DATE
     conds, args = [], {"since": since}
-    if table != "room_reserve" and wm is not None:
+    if wm is not None:
         conds.append(f"`{lmap[key]}` > %(wm)s")
         args["wm"] = wm
     if extra:
@@ -424,6 +431,9 @@ def main():
             t0 = time.time()
             try:
                 with pgc:  # 테이블 단위 트랜잭션: 실패하면 그 테이블만 롤백
+                    if args.apply:  # legacy.* 조회전용 잠금의 재이관 전용 통과(이 트랜잭션만)
+                        with pgc.cursor() as g:
+                            g.execute("set local smeag.legacy_write = 'on'")
                     r = (sync_full(L, pgc, t, base[t], args.apply, args.apply_deletes) if kind == "full"
                          else sync_big(L, pgc, t, args.apply))
             except Exception as e:
@@ -437,7 +447,7 @@ def main():
     pgc.close()
 
     os.makedirs(REPORT_DIR, exist_ok=True)
-    stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M")
+    stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S") + f"_{os.getpid()}"
     out = os.path.join(REPORT_DIR, f"legacy_delta_{report['mode']}_{stamp}.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2, default=str)
