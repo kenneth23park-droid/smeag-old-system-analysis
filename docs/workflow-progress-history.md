@@ -1435,3 +1435,45 @@
   - 로컬: smeag-old-system-analysis(.git 포함, worktree·node_modules·정적 sql 제외) ≈ 670MB, smeag system plan(.venv 제외) ≈ 12MB, Claude 메모리.
   - 정적 대용량(sql/, sql.zip, backup/ ≈ 1.4GB)은 static/ 에 최초 1회만 복사.
 - 검증: launchd kickstart 실제 실행 → 실패 0, last exit code 0. 같은 디스크 안 백업이라 디스크 고장 대비는 안 됨(외장/클라우드 복사는 미설정).
+
+## 2026-12-24 구전산 12-22·12-23 변경자료 조회(읽기만)
+- 사용자: "구전산 데이타베이스 22일과 23일 변경된 자료 찾아줘". 구전산 MySQL 직접 접속 **성공**(12-19 의 IP 차단 풀림, 서버 5.1.45 — READ ONLY 세션 미지원이라 SELECT/SHOW 만 실행).
+- 결과: 신규등록 69명(57/12) · 내용 확인된 수정 학생 188명 · 내용불명 30명 · 방배정 162 · 방배정 변경·삭제 이력 155 · 입퇴실·이동 344 · 변경환불 접수 23 · 인보이스 115 · 현지비용 68 · 유학원 커미션 3. 엑셀 `구전산_변경자료_2026-12-22_23.xlsx`(PII, git 제외).
+- ⚠ 12-23 21:55:15(KST) g4_member 1,796개 비밀번호가 한 번에 변경됨(7월 덤프와 일치 0). 실행자·사유 미확인.
+- 시각 유의: student_info_history.sdate 는 필리핀 시각, timestamp·ri_date 등은 서버(KST) = +1시간. 이력은 수정 직전 스냅샷.
+- 신전산(Supabase) 반영은 하지 않음.
+
+## 2026-12-24 구전산 → 신전산 데이터 복사(1차: 삭제가 필요 없는 테이블)
+- 사용자: "구전산에서 신전산으로 데이타베이스 이전하자" → "복사하자는 거야". 구전산은 SELECT/SHOW 만 실행(원본 변경 없음). 반영 전 백업 = ~/SMEAG_Backups/2026-12-24/supabase_2026-12-24_1334.dump.
+- 도구 보완(migration/legacy_delta_sync.py): MySQL 5.1 READ ONLY 미지원 허용 · 반영 트랜잭션에서만 smeag.legacy_write='on' · 9억번대(신전산 전용)를 워터마크에서 제외 · room_move/student_info_invoice/student_change/room_reserve 를 3자 비교로 변경 · 기준 덤프 중복(room_reserve_old) 수정 · g4_member 비밀번호 미복사, 기존 계정 mb_level 미덮어쓰기.
+- ✅ 복사: student_info 신규 3,093·변경 2,731 / student_change 930·16 / student_info_invoice 5,958 / student_payment 3,141 / course_info 1·3 / room_info 6·4 / room_list 15·13 / uhak_agency_com 69·7 / student_counsel 1 / g4_member 54·1,801 / 이력·로그(student_info_history 21,797, room_change_log 22,225, reserve_info_history 7,411, room_elec 51,001, g4_point 5,208, g4_visit 38,058) / g4_write_office_* 4. 건수 대조 일치(student_info 는 구전산에서 삭제된 2명이 신전산에 남아 +2).
+- ⏳ 보류(사본 행 삭제가 필요 → 사용자 확인 대기): reserve_info 신규 4,993·변경 221·삭제 2,054 / room_move 8,321·608·3,325 / room_reserve 175,279·25·86,834 / room_date 31행 교체. 반영 후 `select app.refresh_room_reserve_seg(); select app.refresh_dashboard_mvs();` 필요. 삭제 대상 중 1건(ri_idx 225112)은 app.assignment_terminations 가 참조.
+- 미복사: g4_auth(권한 1건)·g4_config, 새 칸 student_info.s_nation_etc_unit(값 있는 행 32), 새 테이블 g4_local_fee(19행), 구전산 백업용 사본 테이블들, g4_score 는 이 도구 대상 아님.
+- 신규 계정 54개는 비밀번호가 비어 있어 신전산 로그인 불가.
+
+## 2026-12-24 행정매니저 업무 매뉴얼 통합 정리 + Hope 나레이션 발표본
+- 사용자: 첨부 2건(`17.02.14 행정길라잡이-JOON manager.pdf` 17쪽, `행정매니저_업무_매뉴얼.docx`) "내용 잘 정리 + 나레이터 호프 반영 + 속도 반영".
+- PDF 는 pdftotext/pypdf 미설치 → 레포 내 파이썬으로 Flate 스트림 해제 + ToUnicode CMap 파싱해 17쪽 전문 추출(`/tmp/pdf.txt`). docx 는 document.xml 직접 파싱.
+- ✅ 정리본 `docs/admin-manager-manual.md` — 14절. 현행 docx(요일별 루틴·시스템 입력) + 2017 길라잡이(이유·예외 규정)를 합치고 🟢현행 / 🟡2017(금액·담당자 재확인) / ⚠️실수지점 으로 출처 표기. 마지막에 "자주 나오는 실수 10가지" 표 신설.
+- ✅ 발표본 `artifacts/admin-manager-manual/` (index.html + narration.json + audio 28개) → https://claude.ai/code/artifact/ba2748ea-529a-4490-ad32-05d66176814d (비공개). 14장, 가로 스냅 덱, 기본 언어 한국어.
+  · **음성**: ElevenLabs Hope - Natural, Clear and Calm(`OYTbf65OHHFELVut7v2H`) · eleven_multilingual_v2 · REST 각 1테이크, 슬라이드별 한/영 = MP3 28개(18MB). 1.0× 기준 **KO 9:39 / EN 9:00**. 소모 약 13,950자(Creator 잔여 약 73k → 약 59k).
+  · **속도**: 0.75 / 1 / 1.25 / 1.5 / 2× 버튼 + `[` `]` 키, `smeag-admin-speed` 로 유지. 언어 전환(`L`·버튼)은 같은 위치에서 이어재생, `smeag-lang` 공유. CC 자막 토글.
+  · 디자인: 카본지 영수증 컨셉(온기 있는 종이 #FAF6EE · 카본블루 #20457A=현행 · 마닐라 #E3D2B0=2017 · 스탬프레드 #B5342A=경고), 시스템 필드명은 모노. 라이트/다크 3상태 토큰(`--on-accent` 포함).
+  · 로컬 검증: `.claude/launch.json` 의 admin-manual(utf-8 charset 정적 서버, :8778) + Chrome — 1280/390px 가로 넘침 0, 콘솔 오류 0, 오디오 200, 언어·속도·자막 동작 확인.
+- 참고: 2017 자료의 금액·커미션율(중국/대만 26%, 베트남 등 24%)·담당자 이름은 현행 규정 확인 후 사용해야 함.
+
+## 2026-12-24 구전산 → 신전산 데이터 복사(2차: 방배정 4개 테이블) 완료
+- 사용자 승인: "방배정 기록을 보관 후 삭제하고, room_date 31행을 교체한 다음, 구전산의 최신 방배정을 복사해".
+- 신설 `migration/legacy_room_sync.py`(기본 시험 실행=롤백, --apply 반영, 한 트랜잭션, 삭제 한도 초과 시 중단, 끝에 app.refresh_room_reserve_seg()).
+- ✅ reserve_info 삭제 2,054·변경 221·신규 4,998 → 72,294 / room_move 3,325·608·8,333 → 153,862 / room_reserve 86,834·25·175,564 → 715,904 / room_date 31 교체 → 41. 네 테이블 모두 구전산과 행·내용 일치.
+- 삭제한 92,244행은 `app.legacy_deleted_archive`(table_name·row_pk·row_data jsonb, 외부 접근 차단)에 보관. app.assignment_terminations 는 그대로.
+- 검증: 12-24 재실 390명 = 구전산 390명, API(학생·배치도·픽업·입금·변경이력) 200, legacy 잠금 트리거 31개 유지.
+
+## 2026-12-24 Ops 위클리·픽업·셋업: 엔칸토 등록 + 캐피탈 투숙 학생을 캐피탈 명단에 반영
+- 사용자: "위클리,픽업,셋업에서 엔칸토로 등록이 되어 있어도, 해당기간에 캐피탈에 머물면 스케쥴,픽업,셋업에 다 반영하자".
+- 원인: 구전산 M-LIST 의 s_campus 조회는 **등록 캠퍼스** 기준 → 엔칸토 등록·캐피탈 방 학생이 캐피탈 화면에서 빠짐.
+- 수정(deploy/api/watch.js): 캐피탈 조회 때 엔칸토 M-LIST 도 읽어 캐피탈 방(CAPITAL·Amethyst·S hotel·Canberry·Citadines·Nap hostel)이 걸린 입실·이동·퇴실만 합침. 임시방(X-)·미배정은 제외. 엔칸토 ↔ 캐피탈 이동은 양쪽 화면 모두 TRANSFER CAMPUS. '전체'는 같은 학생 1번만.
+- 수정(deploy/ops/index.html): Weekly ROOM CHANGE 에 캠퍼스 이동도 표시. CAMPUS 칸은 등록 캠퍼스(ENCANTO) 그대로.
+- 로컬 비교(구전산 DB SELECT, 4개 주 × 3개 화면): 캐피탈에 12-13 입실 3명(407호)·12-11 이동 1명·12-19 이동 3명·01-02 이동 2명(E220→420)·02-05 졸업 1명 추가, 전체 화면 합계 변화 없음.
+- 미변경: 카카오 1시간 알림(CAPITAL 등록 기준), 반대 방향(캐피탈 등록·엔칸토 투숙).
+- 배포: ✅ smeag-1wla0b7qq → smeag-bay alias. 라이브 API 확인: 캐피탈 12-10주 신입 20→23·이동 0→1, 12-17주 이동 0→3, 12-31주 이동 0→2(E220→420), 전체(12-31주) 합계 동일. 응답 19~28초.

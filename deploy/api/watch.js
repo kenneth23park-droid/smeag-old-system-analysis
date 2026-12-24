@@ -191,6 +191,10 @@ const CAMP = {
   ENCANTO: { q: "SPARTA", re: /ENCANTO|SPARTA/i, not: /CAPITAL/i },
   CLASSIC: { q: "CLASSIC", re: /CLASSIC/i, not: /CAPITAL|ENCANTO/i },
 };
+// 등록 캠퍼스는 다르지만 이 캠퍼스 방에 머무는 학생(12-24): M-LIST 의 s_campus 는 '등록 캠퍼스' 기준이라
+//  엔칸토 등록·캐피탈 투숙 학생이 캐피탈 명단에서 빠졌다 → 엔칸토 M-LIST 에서 캐피탈 방이 걸린 줄만 더한다.
+//  임시방(X-)·미배정은 어느 캠퍼스인지 알 수 없어 제외.
+const GUEST = { CAPITAL: { from: "ENCANTO", re: /CAPITAL|Amethyst|Am-|S hotel|Canberry|Citadines|Nap hostel/i } };
 async function liveScheduleAll(from, to, campus) {
   // 한 번의 검색 = smeadmin 로그인 1회 + 같은 화면(주소)은 한 번만 읽기(캠퍼스 간 공유)
   const jar = {}; await login(jar);
@@ -204,13 +208,16 @@ async function liveScheduleAll(from, to, campus) {
   const parts = [];   // 캠퍼스는 차례로(동시에 3배로 몰리지 않게)
   for (const c of Object.keys(CAMP)) parts.push(await liveSchedule(from, to, c, ctx));
   const out = { ...parts[0], campus: "ALL", status: [] };
-  for (const k of ["newIn", "checking", "extend", "roomChange", "transfer", "graduates"]) out[k] = parts.flatMap((p) => p[k]);
+  // 등록 캠퍼스와 머무는 캠퍼스가 다른 학생은 두 캠퍼스 명단에 다 있다 → 전체에서는 한 번만
+  const uniq = (lists) => { const seen = new Set(); return lists.flatMap((l) => {
+    const add = l.filter((x) => !seen.has(`${x.kind}|${x.date}|${String(x.name || "").trim().toLowerCase()}`));
+    add.forEach((x) => seen.add(`${x.kind}|${x.date}|${String(x.name || "").trim().toLowerCase()}`)); return add; }); };
+  for (const k of ["newIn", "checking", "extend", "roomChange", "transfer", "graduates"]) out[k] = uniq(parts.map((p) => p[k]));
   out.gradOutOnly = parts.flatMap((p) => p.gradOutOnly || []); out.gradBasis = parts.every((p) => p.gradBasis === "end") ? "end" : "out";
   out.status = parts[0].status.map((s0, i) => {
     const ps = parts.map((p) => p.status[i]);
-    return { date: s0.date, from: s0.from, new: ps.reduce((a, p) => a + p.new, 0), extension: ps.reduce((a, p) => a + p.extension, 0),
-      graduation: ps.reduce((a, p) => a + p.graduation, 0),
-      lists: { new: ps.flatMap((p) => p.lists.new), extension: ps.flatMap((p) => p.lists.extension), graduation: ps.flatMap((p) => p.lists.graduation) } };
+    const lists = {}; for (const k of ["new", "extension", "graduation"]) lists[k] = uniq(ps.map((p) => p.lists[k]));
+    return { date: s0.date, from: s0.from, new: lists.new.length, extension: lists.extension.length, graduation: lists.graduation.length, lists };
   });
   return out;
 }
@@ -219,8 +226,10 @@ async function liveSchedule(from, to, campus = "CAPITAL", ctx) {
   const rd = ctx.rd;
   const sat = addDays(from, (6 - new Date(from + "T00:00:00Z").getUTCDay() + 7) % 7);
   const mFrom = addDays(sat, -2) < from ? addDays(sat, -2) : from, mTo = addDays(addDays(sat, 25) > to ? addDays(sat, 25) : to, 3);   // +3일: 기간 끝 퇴실 뒤 이어지는 연장 입실 확인용
-  const A = await rd(`/adm/room_move_list2.php?s_campus=${CP.q}&check_name=&now_status=&s_date=${mFrom}&e_date=${mTo}&uhak=&stx=`, /PICKUP/, "NAME");
-  const ix = (k) => A.H.findIndex((h) => h.replace(/0/g, "O").toUpperCase() === k);
+  const mlist = (q) => rd(`/adm/room_move_list2.php?s_campus=${q}&check_name=&now_status=&s_date=${mFrom}&e_date=${mTo}&uhak=&stx=`, /PICKUP/, "NAME");
+  const GU = GUEST[campus], A = await mlist(CP.q);
+  const gRead = GU ? mlist(CAMP[GU.from].q) : null; if (gRead) gRead.catch(() => {});   // 아래 조회와 겹쳐 읽기(60초 한도) — 실패는 아래 await 에서 오류로
+  const ixOf = (T) => (k) => T.H.findIndex((h) => h.replace(/0/g, "O").toUpperCase() === k);
   const fee = [];
   for (const [fn, kind] of [["student_tution_fee_list3.php", "reg"], ["student_tution_fee_list4.php", "ext"]]) {
     const B = await rd(`/adm/${fn}?search_condition=departure&s_date=${from}&e_date=${to}&pay_status=&bank=&uhak=&stx=`, /객실/, "이름");
@@ -244,7 +253,8 @@ async function liveSchedule(from, to, campus = "CAPITAL", ctx) {
   const norm = (x) => String(x || "").trim().toLowerCase();
   const feeBy = new Map(); fee.forEach((f) => { if (!feeBy.has(norm(f.name))) feeBy.set(norm(f.name), f); });
   const clean = (x) => (/^-+$/.test(String(x || "").trim()) ? "" : String(x || "").trim());
-  const all = A.rows.map((r) => {
+  const G = gRead ? await gRead : null;
+  const toRow = (T, home) => { const ix = ixOf(T); return (r) => {
     const kind = (r[ix("ORDER")] || "").toUpperCase(), name = r[ix("NAME")], kor = r[ix("KOR")];
     const f = feeBy.get(norm(name)) || feeBy.get(norm(kor));
     const cs = course.get(norm(name)) || course.get(norm(kor));
@@ -254,9 +264,17 @@ async function liveSchedule(from, to, campus = "CAPITAL", ctx) {
     return { date: r[ix("D-DAY")], kind, name, kor, nat: (r[ix("NAT")] || "").toUpperCase(), age: r[ix("AGE")], sex: r[ix("SEX")],
       depart: r[ix("DEPA")], flight: clean(r[ix("PICKUP")]), weeks: r[ix("PERI")],
       period: (cs && cs.period) || (f ? `${f.dep}~${f.end}` : ""), course: (cs && cs.course) || "",
-      agency: r[ix("AGENCY")], campus: r[ix("CAMPUS")] || campus, before, after, cond, status: /EXTEND|연장/i.test(cond) ? "extend" : /관리|CHECK/i.test(cond) ? "checking" : "normal",
+      agency: r[ix("AGENCY")], campus: r[ix("CAMPUS")] || home, before, after, cond, status: /EXTEND|연장/i.test(cond) ? "extend" : /관리|CHECK/i.test(cond) ? "checking" : "normal",
       toCapital: okRoom(after), fromCapital: okRoom(before) };
-  });
+  }; };
+  const all = A.rows.map(toRow(A, campus));
+  const inHere = (x) => GU.re.test(x || "") && !CP.not.test(x || "");
+  const gAll = G ? G.rows.map(toRow(G, GU.from)) : [];
+  const guests = gAll.filter((x) => inHere(x.before) || inHere(x.after)).map((x) => ({ ...x, guest: true, toCapital: inHere(x.after), fromCapital: inHere(x.before) }));
+  all.push(...guests);
+  const gNames = new Set(guests.map((x) => norm(x.name)));
+  const gElse = gAll.filter((x) => gNames.has(norm(x.name)) && !inHere(x.before) && !inHere(x.after));   // 그 학생의 다른 캠퍼스 줄(졸업 판정용)
+  if (guests.length) all.sort((p, q) => String(p.date).localeCompare(String(q.date)));
   const inWin = all.filter((x) => x.date >= from && x.date <= to);
   const ext = (x) => x.status === "extend", chk = (x) => x.status === "checking";
   const hasRoom = (x) => String(x.after || "").replace(/[\s\/-]/g, "") !== "";   // 방 비어 있음(예: 수업이 기간 뒤 시작) → 메모로
@@ -264,7 +282,7 @@ async function liveSchedule(from, to, campus = "CAPITAL", ctx) {
   //  연장생의 마지막 퇴실 줄도 COND 가 EXTEND(연장)이라 예전엔 졸업에서 빠졌다(12-21 수정: GE CHEN BO 등 4명).
   const inDates = new Map();
   //  단, 퇴실 뒤 '관리' 기간을 두고 연장 입실하는 경우(예: WANG TINGLIN 12-26 퇴실 → 01-03 연장 입실)는 날짜가 멀어도 졸업 아님.
-  all.filter((x) => x.kind === "IN").forEach((x) => { const k = norm(x.name); if (!inDates.has(k)) inDates.set(k, []); inDates.get(k).push(x); });
+  all.concat(gElse).filter((x) => x.kind === "IN").forEach((x) => { const k = norm(x.name); if (!inDates.has(k)) inDates.set(k, []); inDates.get(k).push(x); });
   const grad = (x) => x.kind === "OUT" && !(inDates.get(norm(x.name)) || []).some((y) => y.date >= x.date && (ext(y) || y.date <= addDays(x.date, 3)));
   // ── 종료일 기준 졸업(12-21 사용자 지시: 종료일로 정하고 퇴실일과 교차확인) ──
   //  수강 종료일이 범위 안 + 7일 안에 이어지는 등록(또는 이후 연장 등록) 없음 = 졸업.
@@ -304,6 +322,7 @@ async function liveSchedule(from, to, campus = "CAPITAL", ctx) {
     for (const [k, x] of best) {
       const cont = (regsBy.get(k) || []).some((y) => y.start && y.start > x.end && (y.start <= addDays(x.end, 7) || /연장|extend/i.test(y.st)));
       if (cont) continue;
+      if (gElse.some((o) => o.kind === "OUT" && norm(o.name) === k && o.date >= addDays(x.end, -14) && o.date <= addDays(x.end, 14))) continue;   // 마지막 퇴실이 다른 캠퍼스 방 → 그쪽 졸업
       const outs = (outsBy.get(k) || []).filter((o) => o.date >= addDays(x.end, -14) && o.date <= addDays(x.end, 14))
         .sort((p, q) => Math.abs(Date.parse(p.date) - Date.parse(x.end)) - Math.abs(Date.parse(q.date) - Date.parse(x.end)));
       const o = outs[0];
@@ -330,8 +349,9 @@ async function liveSchedule(from, to, campus = "CAPITAL", ctx) {
     newIn: inWin.filter((x) => x.kind === "IN" && !ext(x) && !chk(x) && hasRoom(x)),
     checking: inWin.filter((x) => x.kind === "IN" && (chk(x) || (!ext(x) && !hasRoom(x)))),
     extend: inWin.filter((x) => x.kind === "IN" && ext(x)),
-    roomChange: inWin.filter((x) => x.kind === "MOVE" && x.toCapital),
-    transfer: inWin.filter((x) => x.kind === "MOVE" && !x.toCapital),
+    // 다른 캠퍼스 방 → 이 캠퍼스 방 이동도 캠퍼스 이동(transfer)
+    roomChange: inWin.filter((x) => x.kind === "MOVE" && x.toCapital && !CP.not.test(x.before)),
+    transfer: inWin.filter((x) => x.kind === "MOVE" && (!x.toCapital || CP.not.test(x.before))),
     graduates: gradIn(from, to), status: [],
   };
   // M-LIST 에 없는 방 미배정(Outsider 등) 신규 등록 학생
@@ -341,7 +361,7 @@ async function liveSchedule(from, to, campus = "CAPITAL", ctx) {
       depart: f.dep, flight: "", weeks: f.weeks, period: `${f.dep}~${f.end}`, course: ((course.get(norm(f.name)) || {}).course) || "", campus, before: "-", after: f.room, status: "normal", toCapital: true, fromCapital: false }));
   // 아직 과정명이 없는 학생은 이름 검색으로 보완(최대 12명, 동시 4건)
   const miss = [...new Set([...out.newIn, ...out.extend, ...out.transfer, ...out.graduates, ...out.roomChange]
-    .filter((x) => !x.course).map((x) => String(x.name || "").replace(/^for\s+/i, "").trim()).filter(Boolean))].slice(0, 12);
+    .filter((x) => !x.course).sort((p, q) => (q.guest ? 1 : 0) - (p.guest ? 1 : 0)).map((x) => String(x.name || "").replace(/^for\s+/i, "").trim()).filter(Boolean))].slice(0, 12);
   for (let i = 0; i < miss.length; i += 4) {
     await Promise.all(miss.slice(i, i + 4).map(async (nm) => {
       try {
