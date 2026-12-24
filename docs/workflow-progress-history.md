@@ -1427,3 +1427,11 @@
 - 사용자: "위클리 픽업 셋업에서 픽업일정에 있는 모든 내용을 다 반영 — UM 정보 등이 빠져 있어, 무조건 다 반영(한국어 등)".
 - 원인: /ops/ Pick-up 화면이 PICKUP 칸을 `(NNday)` 까지만 잘라 보여 주고, 그 뒤 메모는 "with husband pick up" 만 남기고 숨겼음(12-18 규칙). 구전산 실데이터 확인: `LJ669 00:40am(10day)UM Joon`(JUN JI MIN) → 화면에 "UM Joon" 누락, `PR2845 06:25am(10day) domestic` → "domestic" 누락.
 - 수정(deploy/ops/index.html): `(NNday)` 뒤 메모를 **글자 그대로 모두** 항공편 아래 초록 굵은 줄로 표시(UM·domestic·한글·_add bed 등 숨김 없음). 같은 항공편으로 묶인 칸(n p)은 메모가 있는 학생마다 "이름: 메모" 한 줄씩. 엑셀 내보내기에도 같은 글자 포함. Setup 화면은 이미 원문 전체 표시라 변경 없음.
+
+## 2026-12-24 매일 20:30 자동 백업(Supabase + 로컬)
+- 사용자: "백업은 하고 있나?" → 점검 결과 자동 백업 없음(구전산 덤프 7/11 1개뿐, Supabase 운영 DB 자동백업 여부 미확인). "수파베이스 및 자체 로컬 백업해줘 저녁 8시30분에".
+- 스크립트 migration/scripts/nightly_backup.sh + launchd `com.smeag.nightly-backup`(~/Library/LaunchAgents, 매일 20:30). 보관 ~/SMEAG_Backups/YYYY-MM-DD/, 14일 보관 후 자동 삭제, 로그 ~/SMEAG_Backups/backup.log, 실패 시 맥 알림.
+  - Supabase 운영 DB(bauhnnpioaephlwurxzg) 전체 pg_dump(-Fc, 읽기 전용) ≈ 85MB — app 52·legacy 31·public 31·auth 27·cms 25·storage 10 테이블 데이터 포함 확인.
+  - 로컬: smeag-old-system-analysis(.git 포함, worktree·node_modules·정적 sql 제외) ≈ 670MB, smeag system plan(.venv 제외) ≈ 12MB, Claude 메모리.
+  - 정적 대용량(sql/, sql.zip, backup/ ≈ 1.4GB)은 static/ 에 최초 1회만 복사.
+- 검증: launchd kickstart 실제 실행 → 실패 0, last exit code 0. 같은 디스크 안 백업이라 디스크 고장 대비는 안 됨(외장/클라우드 복사는 미설정).
